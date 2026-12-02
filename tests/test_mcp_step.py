@@ -1,0 +1,95 @@
+"""MCP step: pinned npm install, node registration, same-name servers left alone. Fake claude/npm only."""
+import sys, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tests'))
+
+from fake_claude import FakeClaude  # noqa: E402
+from installer import mcp  # noqa: E402
+from installer.steps import Context, Options, Status  # noqa: E402
+from installer.ui import Ui  # noqa: E402
+
+
+class McpStepTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name) / 'First Last' / '.legion'
+
+    def go(self, fake):
+        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'LEGION_HOME': str(self.home)}, Options())
+        return mcp.step_mcp(ctx)
+
+    def adds(self, fake):
+        return [a for a in fake.mutations if a[1:3] == ['mcp', 'add']]
+
+    def test_fresh_install_runs_npm_with_pinned_versions(self):
+        fake = FakeClaude()
+        self.assertEqual(self.go(fake).status, Status.DONE)
+        npm = [a for a in fake.mutations if a[0] == 'npm']
+        self.assertEqual(len(npm), 2)
+        m = next(a for a in npm if a[-1].startswith('@modelcontextprotocol/server-memory'))
+        self.assertEqual(m[-1], '@modelcontextprotocol/server-memory@2.2.2')
+        self.assertIn('--ignore-scripts', m)
+        self.assertEqual(m[m.index('--prefix') + 1], str(self.home / 'mcp'))
+        self.assertTrue(any(a[-1] == '@modelcontextprotocol/server-sequential-thinking@2.2.0' for a in npm))
+
+    def test_registers_user_scope_with_node_not_npx(self):
+        fake = FakeClaude()
+        self.go(fake)
+        a = next(x for x in self.adds(fake) if 'memory' in x)
+        entry = mcp.entry_path(self.home, '@modelcontextprotocol/server-memory', 'dist/index.js')
+        self.assertEqual(a[a.index('--') + 1:], ['node', str(entry)])
+        self.assertEqual(a[a.index('--scope') + 1], 'user')
+        self.assertIn(f'MEMORY_FILE_PATH={self.home}/memory.jsonl', a)
+        self.assertFalse(any('npx' in x for call in fake.calls for x in call))
+
+    def test_second_run_makes_no_changes(self):
+        fake = FakeClaude()
+        self.go(fake)
+        n = len(fake.mutations)
+        self.assertEqual(self.go(fake).status, Status.ALREADY)
+        self.assertEqual(len(fake.mutations), n)
+
+    def test_existing_server_with_same_name_left_alone(self):
+        fake = FakeClaude(mcps=['memory'])
+        out = self.go(fake)
+        self.assertNotEqual(out.status, Status.FAILED)
+        self.assertIn('Already set up by you, left as it is', out.message)
+        self.assertFalse(any('server-memory' in x or x == 'memory' for a in fake.mutations for x in a))
+        self.assertTrue(any('sequential-thinking' in a for a in self.adds(fake)))
+
+    def test_path_with_spaces(self):
+        fake = FakeClaude()
+        self.go(fake)
+        a = self.adds(fake)[0]
+        self.assertTrue(any(' ' in x and x.endswith('index.js') for x in a))
+
+    def test_node_missing_is_a_plain_problem(self):
+        fake = FakeClaude(node=None)
+        out = self.go(fake)
+        self.assertEqual(out.status, Status.FAILED)
+        self.assertIn('run the installer again', out.message.lower())
+        self.assertEqual(fake.mutations, [])
+
+    def test_node_too_old(self):
+        self.assertEqual(self.go(FakeClaude(node='v20.1.0')).status, Status.FAILED)
+
+    def test_npm_failure_registers_nothing(self):
+        fake = FakeClaude(fail=[('npm', 'install')])
+        self.assertEqual(self.go(fake).status, Status.FAILED)
+        self.assertEqual(self.adds(fake), [])
+
+    def test_partial_state_recovers(self):
+        fake = FakeClaude()
+        self.go(fake)
+        fake.mcps.remove('memory')
+        fake.mutations.clear()
+        self.assertEqual(self.go(fake).status, Status.DONE)
+        self.assertEqual([a[0] for a in fake.mutations], ['claude'])
+
+
+if __name__ == '__main__':
+    unittest.main()
