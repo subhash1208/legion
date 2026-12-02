@@ -19,6 +19,7 @@ Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that make
 generates in your own projects yours (`LICENSE-EXCEPTION.md`).
 
 ## Try it locally
+Do not load the plugin from the folder you are editing: its settings guard protects its own files.
 No install needed. From any scratch folder, load the plugin for one session:
 
 ```

@@ -3,6 +3,12 @@
 The safety floor. Each row is pinned by a case in `tests/test_guards.py` (`RULES`, by ID), and the IDs
 match. "Ask" means Claude Code asks the user to confirm; "block" means the call never runs.
 
+**What these guards are for.** They stop Claude's accidents and the common attack shapes, such as a force push,
+`rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
+spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Legion sets up.
+Every hook runs through `hooks/run.sh`, which finds Python 3.10+. Without one, the guards block every call
+instead of letting it through.
+
 ## safety-guard (shell commands)
 | ID | Rule | Result |
 |---|---|---|
@@ -23,20 +29,31 @@ match. "Ask" means Claude Code asks the user to confirm; "block" means the call 
 | S17 | PowerShell write cmdlet on `.claude/` | ask |
 | S18 | Force push in any form: `--force-with-lease`, `--mirror`, a short flag cluster with `f` (`-uf`), a `+refspec`, also after git global options such as `--git-dir .git` | block |
 | S19 | Write into `.claude/`: `cp` / `Copy-Item` / `rsync` destination, `rm`, `tee`, `truncate`, `touch`, `dd of=`, and `python -c` / `node -e` / `perl -e` / `pwsh -c` one-liners that name `.claude/` with a write call. Reads (`cat`, `ls`, `grep`, `Get-Content`, `git diff`) stay allowed | ask |
-| S20 | Download piped into a shell (`curl … \| sh`, `iwr … \| iex`, `iex (iwr …)`, `bash <(curl …)`) | block |
+| S20 | Download piped into a shell or an interpreter reading stdin (`curl … \| sh`, `\| /bin/sh`, `\| env bash`, `\| python3`, `\| node -`, `iwr … \| iex`, `iex (iwr …)`, `bash <(curl …)`, `source <(curl …)`, `. <(wget …)`) | block |
 | S21 | Permission bypass switches: `--dangerously-skip-permissions`, `bypassPermissions`, `disableBypassPermissionsMode` | block |
-| S22 | Recursive delete (`rm -r`, `Remove-Item -Recurse`, `rd /s`) of the project folder itself or any path outside it, including `/`, `~`, `$HOME` and other drives | block |
+| S22 | Recursive delete (`rm -r`, `Remove-Item -Recurse`, `rd /s`, `find … -delete`, `find … -exec rm`, `shutil.rmtree('…')`, `rmSync('…')`, `rimraf`) of the project folder itself or any path outside it, including `/`, `~`, `$HOME`, `$USERPROFILE` and other drives. Paths inside the system temp folder or `/tmp` are allowed | block |
+| S23 | Nested shells (`bash -c "…"`, `sh -lc`, `pwsh -Command "…"`, `cmd /c …`): the inner command gets every check, up to 3 levels deep; deeper asks | as inner |
+| S24 | Remote branch deletion: `git push --delete`, `-d`, `:branch` | block |
+| S25 | `git checkout .` / `git checkout -- .` / `git restore .` / `git restore --staged --worktree .` (same as `git reset --hard`). One file stays allowed | block |
+| S26 | Recursive delete whose target is unknown until the shell runs: fed by a pipe or `xargs`, or built from a variable (`$DIR/x`, `%VAR%`, `$(…)`) | ask |
 
-S22 resolves each target against the shell's working folder and compares it with `CLAUDE_PROJECT_DIR`.
-Targets built from other variables (`$DIR/x`) are not judged.
+S22 resolves each target against the shell's working folder and compares it with `CLAUDE_PROJECT_DIR`;
+`find` is judged on what lies under its start path, so `find . -name "*.pyc" -delete` stays allowed.
+Lines ending in `\` are joined before any check.
 
 ## settings-guard (Write, Edit, MultiEdit, NotebookEdit and shell commands)
-Blocks any file-tool write to `.claude/settings*.json` (for example `settings.json`, `settings.local.json`),
-and any shell command that names such a file together with a write form: `>`, `>>`, `tee`, `Set-Content`,
-`Out-File`, `Add-Content`, `cp`, `mv`, `Copy-Item`, `Move-Item`, `rm`, `del`, `Remove-Item`, `Rename-Item`,
-`New-Item`, `ln`, `open(`, `writeFile`, `write_text`, `sed -i` or `perl -i`. Reading settings stays allowed.
-The message points to `legion security`, which changes settings from your own terminal. Pinned by
-`tests/test_settings_guard.py`.
+Blocks every write to `.claude/settings*.json` (project or `~/.claude`) and to Legion's own files (under
+`CLAUDE_PLUGIN_ROOT` or any `.claude/plugins/` folder). File-tool paths are matched the way Windows opens
+them: stream suffixes, trailing dots and spaces, `.` and `..`, letter case and links are normalized.
+A shell command that names one of these files, or runs inside one of these folders, is allowed only when
+every part of it is a known reader (`cat`, `type`, `head`, `tail`, `grep`, `findstr`, `ls`, `dir`, `wc`,
+`diff`, `jq`, `Get-Content`, `Select-String`, …) with no `>` to a file, no `$`, backticks, brackets or
+braces. Anything else is blocked: an allowlist, because each new write verb used to be a new way around.
+The Read tool always works. The message points to `legion security`, which changes settings from your own
+terminal. Pinned by `tests/test_settings_guard.py`.
+
+When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
+then protects the files you are editing.
 
 ## secret-path-guard (all tools)
 | ID | Rule | Result |
@@ -47,7 +64,7 @@ The message points to `legion security`, which changes settings from your own te
 | P4 | Credentials files | block |
 | P5 | SSH private keys | block |
 | P6 | `.ssh`, `.aws` or certs directories | block |
-| P7 | Registry credential files | block |
+| P7 | Registry credential files, `_netrc`, `.git-credentials` | block |
 | P8 | Data files named secret, api key or token | block |
 | P9 | `.claude.json` | block |
 | P10 | Backup suffix hiding a secret name | ask |
@@ -55,9 +72,9 @@ The message points to `legion security`, which changes settings from your own te
 | P12 | Grep file glob matching a secret file | ask |
 | P13 | Shell command naming a secret path | ask |
 | P14 | Reading `.env` or key material into the transcript | block |
-| P15 | Environment dump (`env`, `printenv`, `set \| grep`) | block |
-| P16 | Reading a secret-bearing variable | block |
-| P17 | Upload to a remote host | block |
+| P15 | Environment dump: `env`, `printenv`, `set` at a command start (also after `sudo`, `xargs`, `sh -c` or a path), `Get-ChildItem env:`, printing `os.environ` / `process.env`. `python -m venv env` stays allowed | block |
+| P16 | Reading a secret-bearing variable. Inside a curl/wget `-H` header it asks instead, so you see the host | block |
+| P17 | Upload (`-d`, `--data*`, `--json`, `-F`, `--form*`, `-T`) unless every host is local (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`) and nothing reroutes it (`--resolve`, `--connect-to`, `-x`, proxy variables) | block |
 | P18 | AWS keys | block |
 | P19 | GitHub tokens | block |
 | P20 | Live or AI provider keys | block |
@@ -65,3 +82,6 @@ The message points to `legion security`, which changes settings from your own te
 | P22 | Slack token | block |
 | P23 | Inline private key | block |
 | P24 | Nested path in a multi-edit | block |
+| P25 | Live tokens in WebFetch / WebSearch inputs (`url`, `query`, `body`, `prompt`) | block |
+| P26 | CLI credential files: GitHub CLI `hosts.yml`, `.kube/config`, `.docker/config.json`, `.azure/`, gcloud token stores | block |
+| P27 | A dotfile glob that can match `.env` (`cat .e*`, `type .en?`) | block |

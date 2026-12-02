@@ -13,11 +13,11 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-READERS = {"cat", "type", "head", "tail", "less", "more", "grep", "egrep", "rg", "findstr", "ls", "dir", "wc",
-           "diff", "jq", "echo", "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string",
-           "sls", "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
-           "convertfrom-json", "select-object", "where-object", "format-list", "out-string", "write-output"}
-GIT_READS = {"diff", "log", "show", "status", "blame", "ls-files"}
+# Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
+# PowerShell cmdlets that take script blocks). The Read tool covers everything else.
+READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
+           "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls",
+           "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -75,17 +75,11 @@ def touched(text, cwd):
 def read_only(command):
     """True only when every command in the line is a known reader and nothing is written or substituted."""
     command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
-    if re.search(r"\$\(|`|<\(|\$\{", command) or ">" in command:
+    if re.search(r"[$`(){}]", command) or ">" in command:  # substitution, subexpressions, script blocks
         return False
     for part in re.split(r"[;&|\n]+", command):
         words = re.sub(r"[\"']", "", part).split()
-        if not words:
-            continue
-        verb = re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")
-        if verb == "git":
-            if len(words) < 2 or words[1].casefold() not in GIT_READS:
-                return False
-        elif verb not in READERS:
+        if words and re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe") not in READERS:
             return False
     return True
 

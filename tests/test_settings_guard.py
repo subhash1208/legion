@@ -87,7 +87,7 @@ class SettingsGuard(unittest.TestCase):
     def test_reads_with_harmless_redirects_allowed(self):
         for command in ('cat .claude/settings.json 2>&1', 'cat .claude/settings.json 2>/dev/null',
                         'cat .claude/settings.json >&2', 'cat .claude/settings.json 2> /dev/null',
-                        'grep -n allow .claude/settings.json | head -5', 'git diff .claude/settings.json',
+                        'grep -n allow .claude/settings.json | head -5',
                         'jq .permissions .claude/settings.json'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
