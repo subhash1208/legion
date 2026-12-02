@@ -202,7 +202,12 @@ def local_url(word):
 def local_only(command):
     """An allowlist, not a blocklist: patching one reroute flag at a time never converged, so anything not
     listed (an option, a word, a second command) is not local."""
-    if re.search(r"[;&|\n\r()$`<>]|(?i:\w*_proxy=)", command) or len(CLIENT_NAME_RE.findall(command)) != 1:
+    # Reject anything a shell would expand or read differently from shlex: braces, globs, ~, !, #,
+    # backslashes, smart quotes. [::1] is the only bracket form allowed (curl also globs [a-b]).
+    # Quoted text is not expanded by bash ('...' never; "..." unless it holds $ ` \ !), so it is left out.
+    unquoted = re.sub(r"\"[^\"$`\\!]*\"", "", re.sub(r"'[^']*'", "", command)).replace("[::1]", "")
+    if (re.search(r"[;&|\n\r()$`<>{}*?~!#\\\[\]\"'\u2018\u2019\u201c\u201d]|(?i:\w*_proxy=)", unquoted)
+            or re.search(r"[\n\r]", command) or len(CLIENT_NAME_RE.findall(command)) != 1):
         return False
     try:
         words = shlex.split(command, posix=True)
@@ -213,7 +218,7 @@ def local_only(command):
         return False
     kind = "wget" if name == "wget" else "curl" if name == "curl" else "ps" if name in (
         "invoke-webrequest", "iwr", "invoke-restmethod", "irm") else None
-    if kind is None:
+    if kind is None or (kind == "ps" and re.search(r"[\"']", command)):  # PowerShell quoting is not shlex's
         return False
     long_vals, long_flags, short_vals, short_flags = CLIENT_OPTS[kind]
     urls, i = 0, 1
