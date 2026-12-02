@@ -80,15 +80,22 @@ SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
 )]
 
 # Command names ignore case; flags do not (-f and -D are not uploads).
-UPLOAD_RE = re.compile(r"\b(?i:curl|wget|Invoke-WebRequest|iwr)\b[^\n]*(?<![\w-])"
-                       r"(--data[\w-]*|--json|--form[\w-]*|-d|-F|--upload-file|-T)(?![\w-])")
+UPLOAD_RE = re.compile(r"\b(?i:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*(?<![\w-])"
+                       r"(--data[\w-]*|--json|--form[\w-]*|--post-[\w-]*|--body-[\w-]*|-d|-F|--upload-file|-T"
+                       r"|(?i:-Body|-InFile))(?![\w-])")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
-# curl/wget options whose next word is a value, not a URL. An unknown option's value is read as a URL,
-# which only blocks (fails closed).
-VALUE_FLAGS = re.compile(r"-[dHoFTXuAebrwm]|--(?:data[\w-]*|json|header|output|form[\w-]*|upload-file|request"
-                         r"|user|user-agent|referer|cookie|write-out|max-time|retry|post-data|post-file|body-data)")
-REROUTE_RE = re.compile(r"(?<![\w-])(?:--resolve|--connect-to|-x|--proxy|--preproxy|-K|--config|--socks\w*)"
-                        r"(?![\w-])|\b\w*_proxy=", re.I)
+# Options whose next word is a value, not a URL, per client. An unknown option's value is read as a URL,
+# which only blocks (fails closed). PowerShell -Uri is deliberately absent: its value is the URL.
+VALUE_FLAGS = {
+    "curl": re.compile(r"-[dHoFTXuAebrwm]|--(?:data[\w-]*|json|header|output|form[\w-]*|upload-file|request"
+                       r"|user|user-agent|referer|cookie|write-out|max-time|retry)"),
+    "wget": re.compile(r"-[oOaeUTtwPBQ]|--(?:post-data|post-file|body-data|body-file|header|user|password"
+                       r"|user-agent|referer|output-document|output-file|timeout|tries)"),
+    "ps": re.compile(r"-(?:Body|InFile|Headers|Method|OutFile|ContentType|UserAgent|Credential|TimeoutSec)", re.I),
+}
+# -x (proxy) and -K (config) are case-sensitive: curl -X POST and -k are ordinary.
+REROUTE_RE = re.compile(r"(?<![\w-])(?:(?-i:-x|-K)|--resolve|--connect-to|--proxy|--preproxy|--config|--socks\w*"
+                        r"|-Proxy\w*)(?![\w-])|\b\w*_proxy=", re.I)
 HTTP_CLIENT_RE = re.compile(r"\s*(?:\S*[\\/])?(?:curl|wget|http|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)"
                             r"(?:\.exe)?\b", re.I)
 # A curl/wget header argument; variable references inside it are sent, not printed.
@@ -179,27 +186,48 @@ def content_reason(text):
     return None
 
 
+CLIENT_ANYWHERE_RE = re.compile(r"(?<![\w-])(?:curl|wget|http|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)"
+                                r"(?:\.exe)?(?![\w-]|://)", re.I)
+
+
 def local_only(command):
-    """Fails closed: nothing reroutes the request, and every URL argument of every HTTP client is local."""
+    """Fails closed: nothing reroutes the request, every URL in the command is local, every HTTP client
+    sits at the start of a segment (not in bash -c, sudo, $(...), quotes), and each of its words is a local URL."""
     if REROUTE_RE.search(command):
         return False
+    for url in re.findall(r"[\w+.-]+://[^\s\"']*", command):
+        try:
+            if urlsplit(url).hostname not in LOCAL_HOSTS:
+                return False
+        except ValueError:
+            return False
     found = False
+    # shortcut: a client name anywhere else (even inside a JSON body) blocks; allow-list the case if it nags.
+    # shortcut: clustered short flags (-sd @a) read the @ word as a URL and block; parse clusters if it nags.
     for segment in re.split(r"[;&|\n]+", command):
-        if not HTTP_CLIENT_RE.match(segment):
+        is_client = bool(HTTP_CLIENT_RE.match(segment))
+        if len(CLIENT_ANYWHERE_RE.findall(segment)) != is_client:
+            return False
+        if not is_client:
             continue
+        words = re.findall(r"\"[^\"]*\"|'[^']*'|\S+", segment)
+        name = re.sub(r"(?i)\.exe$", "", re.split(r"[\/]", words[0])[-1]).lower()
+        values = VALUE_FLAGS["wget" if name == "wget" else "ps" if name.startswith("i") else "curl"]
         skip = False
-        for word in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", segment)[1:]:
+        for word in words[1:]:
             word = word.strip("\"'")
-            if skip or word.startswith(("-", "@")):
-                skip = not skip and bool(VALUE_FLAGS.fullmatch(word))
-                continue
-            try:
-                host = urlsplit(word if "://" in word else "http://" + word).hostname
-            except ValueError:
-                return False
-            if host not in LOCAL_HOSTS:
-                return False
-            found = True
+            if skip:
+                skip = False
+            elif word.startswith("-"):
+                skip = bool(values.fullmatch(word))
+            else:
+                try:
+                    host = urlsplit(word if "://" in word else "http://" + word).hostname
+                except ValueError:
+                    return False
+                if host not in LOCAL_HOSTS:
+                    return False
+                found = True
     return found
 
 
