@@ -1,0 +1,24 @@
+{
+  "pro": {
+    "main": {"model": "claude-sonnet-5-5", "effort": "high"},
+    "implementer": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "tester": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "reviewer": {"model": "claude-opus-5-5", "effort": "medium"},
+    "scribe": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "memory-updater": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "researcher": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "aws-derived": {"model": "claude-sonnet-5-5", "effort": "medium"},
+    "plan-reviewer": {"model": "claude-sonnet-5-5", "effort": "medium"}
+  },
+  "max": {
+    "main": {"model": "claude-opus-5-5", "effort": "medium"},
+    "implementer": {"model": "claude-sonnet-5-5", "effort": "medium"},
+    "tester": {"model": "claude-sonnet-5-5", "effort": "medium"},
+    "reviewer": {"model": "claude-opus-5-5", "effort": "high"},
+    "scribe": {"model": "claude-haiku-5-5", "effort": "medium"},
+    "memory-updater": {"model": "claude-sonnet-5-5", "effort": "medium"},
+    "researcher": {"model": "claude-sonnet-5-5", "effort": "medium"},
+    "aws-derived": {"model": "claude-sonnet-5-5", "effort": "high"},
+    "plan-reviewer": {"model": "claude-opus-5-5", "effort": "high"}
+  }
+}
