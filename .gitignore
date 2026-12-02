@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.jsonl
+settings.local.json
+.env*
+!.env.example
+.public-check.local
+.claude/logs/

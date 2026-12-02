@@ -1,0 +1,19 @@
+# Contributing to Legion
+
+Thanks for helping. Every idea is welcome.
+
+## How changes get in
+1. Make a branch from `develop`. Any name works; `feature/<what>` or `fix/<what>` helps reviewers.
+2. Open a pull request into `develop`. PRs into `main` are refused; `main` only receives releases from `develop`.
+3. The automatic checks run. If one fails, its comment says what broke, why it matters and how to fix it.
+4. A maintainer reviews and merges.
+
+## Before you open a PR
+- Run the tests: `python -m unittest discover -s tests`
+- Run the public-content check: `python tools/check_public.py`
+- On your first PR, a bot asks you to sign the Contributor License Agreement (CLA). You keep the
+  copyright to your work. The CLA lets the project use it under the project's licenses.
+
+## License
+Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that makes everything Legion
+generates in your own projects yours (`LICENSE-EXCEPTION.md`).
