@@ -33,6 +33,7 @@ PIPE_TO_SHELL = (r"(?<!\|)\|(?!\|)\s*(?:(?:sudo|env|exec)\s+)*(?:[^\s;&|'\"]*[\\
 # A shell run with an inner command string: -c / -lc, -Command, cmd /c. Groups: "inner", 'inner', rest of line.
 NESTED = (r"(?:^|[\s;&|(`'\"])(?:[^\s;&|'\"]*[\\/])?(?:bash|sh|zsh|dash|cmd|pwsh|powershell)(?:\.exe)?"
           r"(?:\s+[^\s;&|'\"]+)*?\s+(?:-[a-z]*c|-command|/c)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n]*))")
+EVAL = r"(?:^|[;&|(`])\s*(?:eval|Invoke-Expression|iex)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n;&|]*))"
 NESTED_DEPTH = 3
 TEMP = [os.path.normcase(os.path.abspath(p)) for p in (tempfile.gettempdir(), "/tmp")]
 WRITE_CALL = (r"open\([^)]*,\s*(?:mode\s*=\s*)?['\"][rbt]*[wax+]|write(?:File|FileSync|_text|_bytes)|appendFile"
@@ -81,13 +82,17 @@ def delete_targets(command):
         name = re.sub(r"\.exe$", "", re.split(r"[\\/]", words[0])[-1].lower())
         if name == "find":
             if "-delete" in words or re.search(r"\s-(?:exec|ok)(?:dir)?\s+(?:\S*[\\/])?rm\s", segment):
+                rest = words[1:]
+                while rest and re.fullmatch(r"-[HLP]|-O\d*|-D", rest[0]):  # find's global options come first
+                    rest = rest[2:] if rest[0] == "-D" else rest[1:]
                 starts = []
-                for w in words[1:]:
+                for w in rest:
                     if re.match(r"[-(!]", w):
                         break
                     starts.append(w)
                 # find removes what lies under its start path, so `find . -delete` in the project is fine.
-                yield [s.rstrip("/\\") + "/x" for s in starts or ["."]]
+                # No start path written: ask rather than guess.
+                yield [s.rstrip("/\\") + "/x" for s in starts]
             continue
         if name not in DELETERS:
             continue
@@ -116,11 +121,12 @@ def wipe_reason(command, cwd, root):
 
 def nested(command):
     """The inner command strings of `bash -c "..."`, `pwsh -Command "..."`, `cmd /c ...`."""
-    for m in re.finditer(NESTED, command, re.I | re.M):
-        if m.group(1) is not None:
-            yield re.sub(r"\\([$`\"\\])", r"\1", m.group(1))
-        else:
-            yield m.group(2) if m.group(2) is not None else m.group(3)
+    for pattern in (NESTED, EVAL):
+        for m in re.finditer(pattern, command, re.I | re.M):
+            if m.group(1) is not None:
+                yield re.sub(r"\\([$`\"\\])", r"\1", m.group(1))
+            else:
+                yield m.group(2) if m.group(2) is not None else m.group(3)
 
 
 def reason_for(command, cwd=None, depth=0):

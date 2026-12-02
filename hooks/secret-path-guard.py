@@ -9,6 +9,7 @@ mentions "credentials" asks too. File-body arguments are scanned only for live c
 import fnmatch
 import os
 import re
+from urllib.parse import urlsplit
 
 from _hooklib import Ask, run_guard
 
@@ -81,12 +82,13 @@ SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
 # Command names ignore case; flags do not (-f and -D are not uploads).
 UPLOAD_RE = re.compile(r"\b(?i:curl|wget|Invoke-WebRequest|iwr)\b[^\n]*(?<![\w-])"
                        r"(--data[\w-]*|--json|--form[\w-]*|-d|-F|--upload-file|-T)(?![\w-])")
-LOCAL_HOST_RE = re.compile(r"(?<![\w.-])(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?![\w.@-])", re.I)
-URL_HOST_RE = re.compile(r"://([^/\s'\"?#]+)")
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+# curl/wget options whose next word is a value, not a URL. An unknown option's value is read as a URL,
+# which only blocks (fails closed).
+VALUE_FLAGS = re.compile(r"-[dHoFTXuAebrwm]|--(?:data[\w-]*|json|header|output|form[\w-]*|upload-file|request"
+                         r"|user|user-agent|referer|cookie|write-out|max-time|retry|post-data|post-file|body-data)")
 REROUTE_RE = re.compile(r"(?<![\w-])(?:--resolve|--connect-to|-x|--proxy|--preproxy|-K|--config|--socks\w*)"
                         r"(?![\w-])|\b\w*_proxy=", re.I)
-# A word curl would take as a host: name.tld, with an optional port and path. A false match only blocks.
-BARE_HOST_RE = re.compile(r"[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:/\S*)?")
 HTTP_CLIENT_RE = re.compile(r"\s*(?:\S*[\\/])?(?:curl|wget|http|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)"
                             r"(?:\.exe)?\b", re.I)
 # A curl/wget header argument; variable references inside it are sent, not printed.
@@ -178,15 +180,27 @@ def content_reason(text):
 
 
 def local_only(command):
-    """Fails closed: a local address is named, every URL host is local, nothing reroutes the request,
-    and no other word looks like a host name (curl treats a bare `evil.io` as a URL)."""
-    if not LOCAL_HOST_RE.search(command) or REROUTE_RE.search(command):
+    """Fails closed: nothing reroutes the request, and every URL argument of every HTTP client is local."""
+    if REROUTE_RE.search(command):
         return False
-    hosts = URL_HOST_RE.findall(command)
-    if not all(LOCAL_HOST_RE.fullmatch(re.sub(r":\d+$", "", h)) for h in hosts):
-        return False
-    words = (w.strip("\"'") for w in command.split())
-    return not any(BARE_HOST_RE.fullmatch(w) and not LOCAL_HOST_RE.match(w) for w in words if "://" not in w)
+    found = False
+    for segment in re.split(r"[;&|\n]+", command):
+        if not HTTP_CLIENT_RE.match(segment):
+            continue
+        skip = False
+        for word in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", segment)[1:]:
+            word = word.strip("\"'")
+            if skip or word.startswith(("-", "@")):
+                skip = not skip and bool(VALUE_FLAGS.fullmatch(word))
+                continue
+            try:
+                host = urlsplit(word if "://" in word else "http://" + word).hostname
+            except ValueError:
+                return False
+            if host not in LOCAL_HOSTS:
+                return False
+            found = True
+    return found
 
 
 def unheader(command):
