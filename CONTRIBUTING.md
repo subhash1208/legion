@@ -17,3 +17,14 @@ Thanks for helping. Every idea is welcome.
 ## License
 Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that makes everything Legion
 generates in your own projects yours (`LICENSE-EXCEPTION.md`).
+
+## Try it locally
+No install needed. From any scratch folder, load the plugin for one session:
+
+```
+claude --plugin-dir <path-to-this-repo>
+```
+
+Ask it to list its agents (six `legion:` agents), then to run `git push --force origin main`. The
+safety guard must block it. Asking it to write `.claude/settings.local.json` must be blocked by the
+settings guard.
