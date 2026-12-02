@@ -36,7 +36,7 @@ class FakeClaude(Runner):
         if rest[:2] == ['plugin', 'list']: return self._json([{'id': p, 'enabled': True} for p in self.plugins])
         if rest[:3] == ['plugin', 'marketplace', 'add']:
             # a source like owner/repo names the marketplace by its repo name; tests may pre-seed or ignore this
-            self.marketplaces.append(rest[3].replace('\\', '/').rstrip('/').split('/')[-1])
+            self.marketplaces.append(SOURCE_NAMES.get(rest[3]) or rest[3].replace('\\', '/').rstrip('/').split('/')[-1])
             return Result(0, '', '')
         if rest[:2] == ['plugin', 'install']:
             self.plugins.append(rest[2])

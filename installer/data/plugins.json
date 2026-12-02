@@ -1,0 +1,21 @@
+{
+  "legion_marketplace_source": "subhash1208/legion",
+  "marketplaces": {
+    "claude-plugins-official": "anthropics/claude-plugins-official",
+    "ponytail": "DietrichGebert/ponytail",
+    "trailofbits": "trailofbits/skills",
+    "pstack-claude": "michael-denyer/pstack-claude"
+  },
+  "mandatory": [
+    "legion@legion",
+    "context7@claude-plugins-official",
+    "security-guidance@claude-plugins-official",
+    "ponytail@ponytail",
+    "property-based-testing@trailofbits",
+    "mutation-testing@trailofbits"
+  ],
+  "optional": {
+    "superpowers": "superpowers@claude-plugins-official",
+    "pstack": "pstack@pstack-claude"
+  }
+}
