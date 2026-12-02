@@ -1,5 +1,5 @@
 """MCP step: pinned npm install, node registration, same-name servers left alone. Fake claude/npm only."""
-import sys, tempfile, unittest
+import json, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +10,9 @@ from fake_claude import FakeClaude  # noqa: E402
 from installer import mcp  # noqa: E402
 from installer.steps import Context, Options, Status  # noqa: E402
 from installer.ui import Ui  # noqa: E402
+
+
+LOCK = ROOT / 'installer' / 'data' / 'mcp-lock'
 
 
 class McpStepTest(unittest.TestCase):
@@ -25,16 +28,22 @@ class McpStepTest(unittest.TestCase):
     def adds(self, fake):
         return [a for a in fake.mutations if a[1:3] == ['mcp', 'add']]
 
-    def test_fresh_install_runs_npm_with_pinned_versions(self):
+    def test_fresh_install_runs_one_locked_npm_ci(self):
         fake = FakeClaude()
         self.assertEqual(self.go(fake).status, Status.DONE)
         npm = [a for a in fake.mutations if a[0] == 'npm']
-        self.assertEqual(len(npm), 2)
-        m = next(a for a in npm if a[-1].startswith('@modelcontextprotocol/server-memory'))
-        self.assertEqual(m[-1], '@modelcontextprotocol/server-memory@2.2.2')
-        self.assertIn('--ignore-scripts', m)
-        self.assertEqual(m[m.index('--prefix') + 1], str(self.home / 'mcp'))
-        self.assertTrue(any(a[-1] == '@modelcontextprotocol/server-sequential-thinking@2.2.0' for a in npm))
+        self.assertEqual(npm, [['npm', 'ci', '--ignore-scripts', '--prefix', str(self.home / 'mcp')]])
+        for f in ('package.json', 'package-lock.json'):
+            self.assertEqual((self.home / 'mcp' / f).read_bytes(), (LOCK / f).read_bytes())
+
+    def test_lock_matches_mcp_json_and_has_integrity(self):
+        lock = json.loads((LOCK / 'package-lock.json').read_text(encoding='utf-8'))['packages']
+        for s in mcp.load_servers().values():
+            self.assertEqual(lock[f'node_modules/{s["package"]}']['version'], s['version'])
+        for path, p in lock.items():
+            if path: self.assertTrue(p.get('integrity', '').startswith('sha'), path)
+        deps = json.loads((LOCK / 'package.json').read_text(encoding='utf-8'))
+        self.assertEqual(deps['dependencies'], {s['package']: s['version'] for s in mcp.load_servers().values()})
 
     def test_registers_user_scope_with_node_not_npx(self):
         fake = FakeClaude()
@@ -78,7 +87,7 @@ class McpStepTest(unittest.TestCase):
         self.assertEqual(self.go(FakeClaude(node='v20.1.0')).status, Status.FAILED)
 
     def test_npm_failure_registers_nothing(self):
-        fake = FakeClaude(fail=[('npm', 'install')])
+        fake = FakeClaude(fail=[('npm', 'ci')])
         self.assertEqual(self.go(fake).status, Status.FAILED)
         self.assertEqual(self.adds(fake), [])
 

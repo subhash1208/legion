@@ -1,0 +1,9 @@
+{
+  "name": "legion-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/server-memory": "2.2.2",
+    "@modelcontextprotocol/server-sequential-thinking": "2.2.0"
+  }
+}

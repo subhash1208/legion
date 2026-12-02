@@ -9,11 +9,14 @@ from installer.runner import Result, Runner
 SOURCE_NAMES = {'anthropics/claude-plugins-official': 'claude-plugins-official', 'trailofbits/skills': 'trailofbits',
                 'michael-denyer/pstack-claude': 'pstack-claude', 'DietrichGebert/ponytail': 'ponytail',
                 'subhash1208/legion': 'legion'}
+SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}
 
 
 class FakeClaude(Runner):
-    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False):
+    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None):
         self.plugins, self.marketplaces, self.mcps = list(plugins), list(marketplaces), list(mcps)
+        # marketplace name -> source it points to; names not given default to their real public source
+        self.sources = dict(sources or {})
         self.fail = {tuple(f) for f in fail}  # argv prefixes that exit 1
         self.node = node  # None means node is not installed
         self.garbage = garbage  # list commands print non-JSON
@@ -32,7 +35,8 @@ class FakeClaude(Runner):
         if exe == 'npm': return self._npm(rest)
         if exe != 'claude': return Result(127, '', f'{exe} not found')
         if rest == ['--version']: return Result(0, '2.1.334 (Claude Code)\n', '')
-        if rest[:3] == ['plugin', 'marketplace', 'list']: return self._json([{'name': m} for m in self.marketplaces])
+        if rest[:3] == ['plugin', 'marketplace', 'list']: return self._json([{'name': m, 'source': 'github', 'repo': self.sources.get(m, SOURCE_OF.get(m, m)),
+                                                                              'installLocation': f'/fake/{m}'} for m in self.marketplaces])
         if rest[:2] == ['plugin', 'list']: return self._json([{'id': p, 'enabled': True} for p in self.plugins])
         if rest[:3] == ['plugin', 'marketplace', 'add']:
             # a source like owner/repo names the marketplace by its repo name; tests may pre-seed or ignore this
@@ -53,10 +57,10 @@ class FakeClaude(Runner):
         return Result(0, 'not json' if self.garbage else json.dumps(data), '')
 
     def _npm(self, rest):
-        if rest[:1] != ['install'] or '--prefix' not in rest: return Result(2, '', f'unexpected npm: {rest}')
+        if rest[:1] != ['ci'] or '--prefix' not in rest: return Result(2, '', f'unexpected npm: {rest}')
         prefix = Path(rest[rest.index('--prefix') + 1])
-        for spec in (a for a in rest if a.startswith('@') or (a[:1].isalpha() and '@' in a)):
-            entry = prefix / 'node_modules' / spec.rsplit('@', 1)[0] / 'dist' / 'index.js'
+        for pkg in ('@modelcontextprotocol/server-memory', '@modelcontextprotocol/server-sequential-thinking'):
+            entry = prefix / 'node_modules' / pkg / 'dist' / 'index.js'
             entry.parent.mkdir(parents=True, exist_ok=True)
             entry.write_text('// fake\n', encoding='utf-8')
         return Result(0, '', '')

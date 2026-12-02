@@ -1,4 +1,4 @@
-"""Two MCP servers, installed once with npm at a pinned version and run with node (never npx)."""
+"""Two MCP servers, installed once with npm from a lock file and run with node (never npx)."""
 import json
 from pathlib import Path
 
@@ -22,6 +22,20 @@ def _node_ok(ctx: Context) -> bool:
     return bool(v and v[:len(MIN_NODE)] >= MIN_NODE)
 
 
+def _npm_ci(ctx: Context, home: Path) -> str | None:
+    """Copy the lock files into <home>/mcp and run `npm ci`. Returns an error text, or None on success."""
+    dest = home / 'mcp'
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        for f in ('package.json', 'package-lock.json'):
+            src = (Path(__file__).parent / 'data' / 'mcp-lock' / f).read_bytes()
+            if not (dest / f).exists() or (dest / f).read_bytes() != src: (dest / f).write_bytes(src)
+    except OSError as e:
+        return str(e)
+    r = ctx.run.run(['npm', 'ci', '--ignore-scripts', '--prefix', str(dest)], changes=True)
+    return None if r.code == 0 else (r.err.strip() or 'no details')
+
+
 def step_mcp(ctx: Context) -> Outcome:
     home, cli = legion_home(ctx.env), ClaudeCli(ctx.run)
     left, added, problems = [], [], []
@@ -32,15 +46,15 @@ def step_mcp(ctx: Context) -> Outcome:
     if todo and not _node_ok(ctx):
         return Outcome(Status.FAILED, f'Node.js {MIN_NODE[0]} or newer is needed for the MCP servers and was not found. '
                                       'Run the installer again after Node.js is installed.')
+    npm_err = None
+    if any(not entry_path(home, s['package'], s['entry']).exists() for s in todo.values()):
+        ctx.ui.say('  Installing the MCP servers with their exact pinned dependencies.')
+        npm_err = _npm_ci(ctx, home)
     for name, s in todo.items():
         entry = entry_path(home, s['package'], s['entry'])
         if not entry.exists():
-            ctx.ui.say(f'  Installing {name} ({s["package"]} {s["version"]}).')
-            r = ctx.run.run(['npm', 'install', '--prefix', str(home / 'mcp'), '--ignore-scripts',
-                             f'{s["package"]}@{s["version"]}'], changes=True)
-            if r.code != 0:
-                problems.append(f'{name}: npm could not install {s["package"]} ({r.err.strip() or "no details"})')
-                continue
+            problems.append(f'{name}: npm could not install {s["package"]} ({npm_err or "no details"})')
+            continue
         env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
         r = cli.mcp_add(name, 'node', [str(entry)], env)
         if r.code != 0:
