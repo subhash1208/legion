@@ -1,0 +1,156 @@
+import json, re, tempfile, unittest
+from pathlib import Path
+
+from installer import floor
+from installer.runner import Runner
+from installer.steps import Context, Options, Status
+from installer.ui import Ui
+
+WELL_FORMED = re.compile(r'^(Bash|PowerShell|Read|Edit|Write)\(.+\)$')
+
+
+def glob_re(pattern: str) -> re.Pattern:
+    """Gitignore-style: ** crosses folders, * stays inside one."""
+    out, i = '', 0
+    while i < len(pattern):
+        if pattern.startswith('**/', i): out += '(?:.*/)?'; i += 3
+        elif pattern.startswith('**', i): out += '.*'; i += 2
+        elif pattern[i] == '*': out += '[^/]*'; i += 1
+        else: out += re.escape(pattern[i]); i += 1
+    return re.compile(out + '$')
+
+
+def ctx(home: Path, dry_run=False) -> Context:
+    return Context(Ui(True, False, out=lambda s: None), Runner(), {'CLAUDE_CONFIG_DIR': str(home)},
+                   Options(assume_yes=True, dry_run=dry_run))
+
+
+class FloorData(unittest.TestCase):
+    def test_every_category_has_bash_and_powershell_rules(self):
+        data = floor.load_floor()
+        for cat in ('wipe', 'force_push', 'pipe_to_shell'):
+            self.assertTrue(any(r.startswith('Bash(') for r in data[cat]), cat)
+            self.assertTrue(any(r.startswith('PowerShell(') for r in data[cat]), cat)
+        self.assertTrue(any(r.startswith('Read(') for r in data['secrets']))
+        weak = data['weaken_permissions']
+        self.assertTrue(any(r.startswith('Edit(') and 'settings*.json' in r for r in weak))
+        self.assertTrue(any('--dangerously-skip-permissions' in r for r in weak))
+        # Edit rules cover Write and shell redirects/tee (docs); a Write(path) rule would never match
+        self.assertTrue(any(r.startswith('Edit(') and r.endswith('.legion/security.json)') for r in weak))
+
+    def test_secret_rules_block_env_but_not_example(self):
+        res = [glob_re(r[5:-1]) for r in floor.load_floor()['secrets'] if r.startswith('Read(')]
+        hit = lambda p: any(x.match(p) for x in res)
+        for p in ('.env', 'a/.env', '.env.local', '.env.production', 'x/.env.test'): self.assertTrue(hit(p), p)
+        self.assertFalse(hit('.env.example'))
+        self.assertFalse(hit('a/.env.example'))
+
+    def test_force_with_lease_not_denied(self):
+        for r in floor.load_floor()['force_push']:
+            self.assertNotIn('lease', r)
+            self.assertFalse(r.startswith(('Bash(git push --force*', 'PowerShell(git push --force*')), r)
+
+    def test_all_rules_are_well_formed(self):
+        rules = [r for v in floor.load_floor().values() for r in v]
+        self.assertEqual(len(rules), len(set(rules)))
+        for r in rules: self.assertRegex(r, WELL_FORMED)
+
+
+class Merge(unittest.TestCase):
+    def test_merge_adds_only_missing_and_keeps_order(self):
+        s, added = floor.merge_floor({'permissions': {'deny': ['Bash(x)']}}, ['Bash(x)', 'Read(y)'])
+        self.assertEqual(s['permissions']['deny'], ['Bash(x)', 'Read(y)'])
+        self.assertEqual(added, ['Read(y)'])
+
+    def test_merge_keeps_other_keys(self):
+        src = {'model': 'm', '//note': 'keep', 'permissions': {'allow': ['A'], 'defaultMode': 'default'}}
+        s, _ = floor.merge_floor(src, ['Read(y)'])
+        self.assertEqual({k: v for k, v in s.items() if k != 'permissions'}, {'model': 'm', '//note': 'keep'})
+        self.assertEqual(s['permissions']['allow'], ['A'])
+        self.assertEqual(s['permissions']['defaultMode'], 'default')
+        self.assertNotIn('deny', src['permissions'])  # input not mutated
+
+    def test_merge_second_time_adds_nothing(self):
+        s, _ = floor.merge_floor({}, floor.floor_rules())
+        s2, added = floor.merge_floor(s, floor.floor_rules())
+        self.assertEqual(added, [])
+        self.assertEqual(s, s2)
+
+    def test_merge_rejects_bad_shapes(self):
+        for bad in ({'permissions': []}, {'permissions': {'deny': 'x'}}):
+            with self.assertRaises(floor.FloorError): floor.merge_floor(bad, ['Read(y)'])
+
+
+class StepTests(unittest.TestCase):
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory(); self.addCleanup(self._t.cleanup)
+        self.home = Path(self._t.name) / 'claude'
+        self.home.mkdir()
+        self.f = self.home / 'settings.json'
+        self.bak = self.home / 'settings.json.legion-backup'
+
+    def test_step_creates_missing_file(self):
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.DONE)
+        self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'], floor.floor_rules())
+        self.assertFalse(self.bak.exists())
+
+    def test_step_empty_file_treated_as_empty_object(self):
+        self.f.write_text('')
+        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.DONE)
+        self.assertIn('deny', json.loads(self.f.read_text('utf-8'))['permissions'])
+
+    def test_step_accepts_bom(self):
+        self.f.write_bytes(b'\xef\xbb\xbf{"model":"m"}')
+        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.DONE)
+        self.assertEqual(json.loads(self.f.read_text('utf-8'))['model'], 'm')
+
+    def test_step_backs_up_once_then_writes(self):
+        orig = b'{"model": "m", "//note": "keep"}'
+        self.f.write_bytes(orig)
+        floor.step_floor(ctx(self.home))
+        self.assertEqual(self.bak.read_bytes(), orig)
+        data = json.loads(self.f.read_text('utf-8'))
+        self.assertEqual((data['model'], data['//note']), ('m', 'keep'))
+
+    def test_step_second_run_is_already_and_writes_nothing(self):
+        self.f.write_text('{"model": "m"}')
+        floor.step_floor(ctx(self.home))
+        before = (self.f.read_bytes(), self.f.stat().st_mtime_ns, self.bak.read_bytes(), self.bak.stat().st_mtime_ns)
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.ALREADY)
+        self.assertEqual(before, (self.f.read_bytes(), self.f.stat().st_mtime_ns,
+                                  self.bak.read_bytes(), self.bak.stat().st_mtime_ns))
+
+    def test_step_invalid_json_untouched(self):
+        self.f.write_bytes(b'{oops')
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.FAILED)
+        self.assertEqual(self.f.read_bytes(), b'{oops')
+        self.assertIn('settings.json', o.message)
+        self.assertIn('fix or delete it, then run the installer again', o.message.lower())
+        self.assertFalse(self.bak.exists())
+
+    def test_step_bad_shape_untouched(self):
+        self.f.write_text('{"permissions": []}')
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.FAILED)
+        self.assertEqual(self.f.read_text(), '{"permissions": []}')
+
+    def test_step_dry_run_writes_nothing(self):
+        self.f.write_text('{"model": "m"}')
+        o = floor.step_floor(ctx(self.home, dry_run=True))
+        self.assertIn('Would add', o.message)
+        self.assertEqual(self.f.read_text(), '{"model": "m"}')
+        self.assertFalse(self.bak.exists())
+
+    def test_write_json_atomic_leaves_no_temp_files(self):
+        floor.write_json_atomic(self.home / 'sub' / 'x.json', {'a': 1})
+        self.assertEqual([p.name for p in (self.home / 'sub').iterdir()], ['x.json'])
+
+    def test_step_registered_shape(self):
+        self.assertEqual((floor.STEP.key, floor.STEP.mandatory), ('floor', True))
+
+
+if __name__ == '__main__':
+    unittest.main()

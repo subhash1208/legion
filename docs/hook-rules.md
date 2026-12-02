@@ -85,3 +85,36 @@ then protects the files you are editing.
 | P25 | Live tokens in WebFetch / WebSearch inputs (`url`, `query`, `body`, `prompt`) | block |
 | P26 | CLI credential files: GitHub CLI `hosts.yml`, `.kube/config`, `.docker/config.json`, `.azure/`, gcloud token stores | block |
 | P27 | A dotfile glob that can match `.env` (`cat .e*`, `type .en?`) | block |
+
+## Permission deny rules written by the installer
+`installer/data/floor.json` holds the deny rules the installer merges into the user's `settings.json`
+(`permissions.deny`, append only). They back the hooks above with Claude Code's own enforcement. Syntax
+verified on 2026-12-03 against https://code.claude.com/docs/en/permissions :
+
+- **Wildcard form:** `Bash(cmd *)`, a space before the `*`. The `:*` suffix is an equivalent legacy spelling at the
+  end of a pattern only. `Bash(ls *)` also matches bare `ls` and not `lsof`; `Bash(ls*)` matches both.
+- **PowerShell rules exist:** `PowerShell(Remove-Item *)`, same shape as Bash; matching is case-insensitive and
+  cmdlet aliases are canonicalized (`PowerShell(Get-ChildItem *)` also matches `gci`, `ls`, `dir`).
+- **Paths (Read/Edit):** gitignore syntax. `~/path` is the home folder, `//path` an absolute path, `/path` is
+  relative to the settings source (in user settings, `~/.claude/path`), `path` or `./path` is relative to the
+  working folder. `**` crosses folders, `*` stays in one. A bare filename such as `.env` matches at any depth, so
+  `Read(**/.env)` is the same as `Read(.env)`. `*` inside a name works (`Read(**/id_rsa*)`).
+- **Write is not a path tool for rules:** `Write(path)` is accepted but never matched. `Edit(path)` covers Edit,
+  Write and NotebookEdit, and also shell redirects and `tee` that Claude Code can analyze. A `Read` deny also blocks
+  Edit/Write on that path. So the floor uses `Edit(...)`, not `Write(...)`.
+- **Precedence:** deny, then ask, then allow; the first match wins and an allow cannot carve an exception out of
+  a deny, at any settings level. This is why `.env.example` stays readable: no deny rule matches it.
+- **Compound commands:** Claude Code splits on `&&`, `||`, `;`, `|`, `|&`, `&` and newlines, and a deny rule fires
+  if any subcommand matches. It also strips `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`,
+  `xargs` and a leading `VAR=x`.
+- **Limits (docs, "What a Bash rule doesn't match"):** `/bin/rm`, `bash -c 'rm ...'` and `git -C . push` are not
+  matched. The rules are a second net behind the hooks (S1, S18, S20, S22, settings-guard, secret-path-guard),
+  not a security boundary; the sandbox and the hooks are the real ones.
+
+Floor design notes:
+- Force push: `--force-with-lease` is not denied (the hooks decide on the branch), so rules are the exact forms
+  `git push --force`, `-f`, and the same with arguments before or after, plus `+refspec`.
+- Pipe to shell: because `|` splits a command, a `curl ... | sh` rule is best effort (S20 is the reliable check).
+- Wipe rules name exact targets (`rm -rf /`, `~`, `$HOME`); a rule like `rm -rf /*` would also block `rm -rf /tmp/x`.
+- The recorded security mode `~/.legion/security.json` is protected by `Edit(~/.legion/security.json)`. A custom
+  `LEGION_HOME` is not covered (known limit).
