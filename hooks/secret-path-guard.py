@@ -10,7 +10,6 @@ import fnmatch
 import os
 import re
 import shlex
-from urllib.parse import urlsplit
 
 from _hooklib import Ask, run_guard
 
@@ -84,7 +83,8 @@ SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
 UPLOAD_RE = re.compile(r"\b(?i:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)\b[^\n]*(?<![\w-])"
                        r"(--data[\w-]*|--json|--form[\w-]*|--post-[\w-]*|--body-[\w-]*|-d|-F|--upload-file|-T"
                        r"|(?i:-Body|-InFile))(?![\w-])")
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+LOCAL_URL_RE = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d{1,5})?"
+                          r"(?:/[\w./%~-]*)?(?:\?[\w=&%.-]*)?", re.I)
 HTTP_CLIENT_RE = re.compile(r"\s*(?:\S*[\\/])?(?:curl|wget|http|Invoke-WebRequest|iwr|Invoke-RestMethod|irm)"
                             r"(?:\.exe)?\b", re.I)
 # A curl/wget header argument; variable references inside it are sent, not printed.
@@ -192,11 +192,26 @@ CLIENT_NAME_RE = re.compile(r"(?<![\w-])(?:curl|wget|http|Invoke-WebRequest|iwr|
 
 
 def local_url(word):
-    try:
-        parts = urlsplit(word if "://" in word else "http://" + word)
-        return "@" not in parts.netloc and parts.hostname in LOCAL_HOSTS
-    except ValueError:
-        return False
+    """A strict shape, not a parser: curl globs {} and [] in URLs, so only plain local URLs pass."""
+    return bool(LOCAL_URL_RE.fullmatch(word))
+
+
+def bash_unquoted(command):
+    """The characters bash reads outside quotes, scanning the way bash does ('...' is literal; "..." is
+    literal except $ ` \\ !, which make the result None). None also for an unclosed quote."""
+    out, quote = [], None
+    for ch in command:
+        if quote == "'":
+            quote = None if ch == "'" else quote
+        elif quote == '"':
+            if ch in "$`\\!":
+                return None
+            quote = None if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        else:
+            out.append(ch)
+    return None if quote else "".join(out)
 
 
 def local_only(command):
@@ -204,9 +219,10 @@ def local_only(command):
     listed (an option, a word, a second command) is not local."""
     # Reject anything a shell would expand or read differently from shlex: braces, globs, ~, !, #,
     # backslashes, smart quotes. [::1] is the only bracket form allowed (curl also globs [a-b]).
-    # Quoted text is not expanded by bash ('...' never; "..." unless it holds $ ` \ !), so it is left out.
-    unquoted = re.sub(r"\"[^\"$`\\!]*\"", "", re.sub(r"'[^']*'", "", command)).replace("[::1]", "")
-    if (re.search(r"[;&|\n\r()$`<>{}*?~!#\\\[\]\"'\u2018\u2019\u201c\u201d]|(?i:\w*_proxy=)", unquoted)
+    unquoted = bash_unquoted(command)
+    if unquoted is None:
+        return False
+    if (re.search(r"[;&|\n\r()$`<>{}*?~!#\\\[\]\u2018\u2019\u201c\u201d]|(?i:\w*_proxy=)", unquoted.replace("[::1]", ""))
             or re.search(r"[\n\r]", command) or len(CLIENT_NAME_RE.findall(command)) != 1):
         return False
     try:
