@@ -4,10 +4,14 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
 
 
-def run(tool, **tool_input):
-    payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': os.getcwd()}
+def run(tool, _cwd=None, _plugin_root=None, **tool_input):
+    payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
+               'cwd': _cwd or os.getcwd()}
+    env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PLUGIN_ROOT'}
+    if _plugin_root:
+        env['CLAUDE_PLUGIN_ROOT'] = _plugin_root
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
-                          capture_output=True, timeout=60)
+                          capture_output=True, timeout=60, env=env)
 
 
 class SettingsGuard(unittest.TestCase):
@@ -45,6 +49,71 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Write', file_path='package.json', content='{}'))
         self.assertAllowed(run('Write', file_path='docs/settings.json', content='{}'))
         self.assertAllowed(run('Bash', command='echo {} > settings.json'))
+
+    def test_blocks_file_tool_path_spellings(self):
+        proj = os.getcwd()
+        for path in (proj + '\\.claude\\settings.json.', proj + '\\.claude\\settings.json::$DATA',
+                     proj + '\\.claude\\.\\settings.json', proj + '/.claude/../.claude/settings.json',
+                     proj + '\\.Claude\\Settings.JSON', proj + '\\.claude.\\settings.local.json ',
+                     'sub/../.claude/settings.json'):
+            with self.subTest(path=path):
+                self.assertBlocked(run('Write', file_path=path, content='{}'))
+
+    def test_relative_path_resolves_against_payload_cwd(self):
+        claude_dir = os.path.join(os.getcwd(), '.claude')
+        self.assertBlocked(run('Write', _cwd=claude_dir, file_path='settings.json', content='{}'))
+        self.assertBlocked(run('Bash', _cwd=claude_dir, command='echo {} > settings.json'))
+
+    def test_blocks_shell_bypasses(self):
+        for command in ('echo {} > ~/.claude/"settings.json"',
+                        "echo {} > ~/.claude/'settings'.json",
+                        'cd ~/.claude && echo {} > settings.json',
+                        'echo {} > .claude/settings.json.',
+                        'echo {} > .claude/./settings.json',
+                        'echo {} > .claude./settings.json',
+                        'python -c "import shutil;shutil.copy(\'x\',\'.claude/settings.json\')"',
+                        'python -c "import shutil;shutil.move(\'x\',\'.claude/settings.json\')"',
+                        'python -c "import shutil;shutil.copyfile(\'x\',\'.claude/settings.json\')"',
+                        'python -c "import os;os.rename(\'x\',\'.claude/settings.json\')"',
+                        'python -c "import os;os.replace(\'x\',\'.claude/settings.json\')"',
+                        'python -c "from pathlib import Path;Path(\'.claude/settings.json\').open(\'w\')"',
+                        'node -e "require(\'fs\').copyFileSync(\'x\',\'.claude/settings.json\')"',
+                        'node -e "require(\'fs\').renameSync(\'x\',\'.claude/settings.json\')"',
+                        'cat .claude/settings.json 2>&1 > .claude/settings.local.json',
+                        'cat x >& .claude/settings.json'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+
+    def test_reads_with_harmless_redirects_allowed(self):
+        for command in ('cat .claude/settings.json 2>&1', 'cat .claude/settings.json 2>/dev/null',
+                        'cat .claude/settings.json >&2', 'cat .claude/settings.json 2> /dev/null',
+                        'python -c "print(open(\'.claude/settings.json\').read())"'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+        self.assertAllowed(run('PowerShell', command='Get-Content .claude\\settings.json 2>$null'))
+        self.assertAllowed(run('PowerShell', command='Get-Content .claude\\settings.json 2>nul'))
+
+    def test_blocks_writes_to_plugin_files(self):
+        root = os.path.join(os.getcwd(), 'tmp-plugin-root')
+        home_plugins = os.path.join(os.path.expanduser('~'), '.claude', 'plugins', 'cache', 'legion', 'x.py')
+        for tool in ('Write', 'Edit', 'MultiEdit'):
+            for path in (os.path.join(root, 'hooks', 'settings-guard.py'), root + '\\hooks\\_hooklib.py.',
+                         home_plugins, '~/.claude/plugins/legion/hooks/hooks.json'):
+                with self.subTest(tool=tool, path=path):
+                    self.assertBlocked(run(tool, _plugin_root=root, file_path=path, content=''))
+        self.assertBlocked(run('NotebookEdit', _plugin_root=root, notebook_path=os.path.join(root, 'a.ipynb')))
+        for command in ('echo x > ' + os.path.join(root, 'hooks', 'settings-guard.py'),
+                        'rm ~/.claude/plugins/cache/legion/hooks/hooks.json',
+                        'cp x "' + root + '/hooks/safety-guard.py"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _plugin_root=root, command=command))
+
+    def test_reading_plugin_files_allowed(self):
+        root = os.path.join(os.getcwd(), 'tmp-plugin-root')
+        self.assertAllowed(run('Read', _plugin_root=root, file_path=os.path.join(root, 'hooks', 'x.py')))
+        self.assertAllowed(run('Bash', _plugin_root=root, command='cat ' + os.path.join(root, 'hooks', 'x.py')))
+        self.assertAllowed(run('Bash', command='cat ~/.claude/plugins/legion/hooks/hooks.json'))
+        self.assertAllowed(run('Write', _plugin_root=root, file_path=root + '-other/x.py', content=''))
 
     def test_block_message_points_to_terminal(self):
         self.assertIn(b'legion security', run('Write', file_path='.claude/settings.json', content='{}').stderr)
