@@ -65,7 +65,7 @@ def step_plugins(ctx: Context) -> Outcome:
     if failed or wrong:
         msg = [f'could not add {", ".join(failed)}. Run the installer again to retry.'] if failed else []
         return Outcome(Status.FAILED, '\n'.join([*msg, *(f'{w}.' for w in wrong), *notes]))
-    msg = [f'{"would install" if ctx.options.dry_run else "installed"} {len(todo)} plugin(s): {", ".join(todo)}.'] if todo else []
+    msg = [f'{"Would install" if ctx.options.dry_run else "Installed"} {len(todo)} plugin(s): {", ".join(todo)}.'] if todo else []
     return Outcome(Status.DONE if todo else Status.ALREADY, '\n'.join(msg + notes))
 
 

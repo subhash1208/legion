@@ -66,7 +66,7 @@ class McpStepTest(unittest.TestCase):
         fake = FakeClaude(mcps=['memory'])
         out = self.go(fake)
         self.assertNotEqual(out.status, Status.FAILED)
-        self.assertIn('Already set up by you, left as it is', out.message)
+        self.assertIn('Already set up, left as it is', out.message)
         self.assertFalse(any('server-memory' in x or x == 'memory' for a in fake.mutations for x in a))
         self.assertTrue(any('sequential-thinking' in a for a in self.adds(fake)))
 

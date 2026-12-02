@@ -63,7 +63,7 @@ def step_mcp(ctx: Context) -> Outcome:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)
     msg = ''
-    if left: msg += f'Already set up by you, left as it is: {", ".join(left)}. '
+    if left: msg += f'Already set up, left as it is: {", ".join(left)}. '
     if added: msg += f'Added: {", ".join(added)}. '
     if problems:
         return Outcome(Status.FAILED, '; '.join(problems) + '. Run the installer again to retry. ' + msg.strip())
