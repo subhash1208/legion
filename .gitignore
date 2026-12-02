@@ -6,3 +6,4 @@ settings.local.json
 !.env.example
 .public-check.local
 .claude/logs/
+tests/_hooks_*/

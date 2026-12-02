@@ -21,6 +21,22 @@ match. "Ask" means Claude Code asks the user to confirm; "block" means the call 
 | S15 | In-place edit under `.claude/` | ask |
 | S16 | Redirection into `.claude/` | ask |
 | S17 | PowerShell write cmdlet on `.claude/` | ask |
+| S18 | Force push in any form: `--force-with-lease`, `--mirror`, a short flag cluster with `f` (`-uf`), a `+refspec`, also after git global options such as `--git-dir .git` | block |
+| S19 | Write into `.claude/`: `cp` / `Copy-Item` / `rsync` destination, `rm`, `tee`, `truncate`, `touch`, `dd of=`, and `python -c` / `node -e` / `perl -e` / `pwsh -c` one-liners that name `.claude/` with a write call. Reads (`cat`, `ls`, `grep`, `Get-Content`, `git diff`) stay allowed | ask |
+| S20 | Download piped into a shell (`curl … \| sh`, `iwr … \| iex`, `iex (iwr …)`, `bash <(curl …)`) | block |
+| S21 | Permission bypass switches: `--dangerously-skip-permissions`, `bypassPermissions`, `disableBypassPermissionsMode` | block |
+| S22 | Recursive delete (`rm -r`, `Remove-Item -Recurse`, `rd /s`) of the project folder itself or any path outside it, including `/`, `~`, `$HOME` and other drives | block |
+
+S22 resolves each target against the shell's working folder and compares it with `CLAUDE_PROJECT_DIR`.
+Targets built from other variables (`$DIR/x`) are not judged.
+
+## settings-guard (Write, Edit, MultiEdit, NotebookEdit and shell commands)
+Blocks any file-tool write to `.claude/settings*.json` (for example `settings.json`, `settings.local.json`),
+and any shell command that names such a file together with a write form: `>`, `>>`, `tee`, `Set-Content`,
+`Out-File`, `Add-Content`, `cp`, `mv`, `Copy-Item`, `Move-Item`, `rm`, `del`, `Remove-Item`, `Rename-Item`,
+`New-Item`, `ln`, `open(`, `writeFile`, `write_text`, `sed -i` or `perl -i`. Reading settings stays allowed.
+The message points to `legion security`, which changes settings from your own terminal. Pinned by
+`tests/test_settings_guard.py`.
 
 ## secret-path-guard (all tools)
 | ID | Rule | Result |
