@@ -10,7 +10,7 @@ ENDMARK="# legion: end mise shims"
 DL=${LEGION_DOWNLOAD_CMD:-curl}
 OS=${LEGION_OS:-$(uname -s)}
 [ -n "$LEGION_FAKE_HOME" ] && HOME=$LEGION_FAKE_HOME && export HOME
-TMPD=${TMPDIR:-/tmp}/legion-install.$$
+TMPD=
 DRY=
 YES=
 for a in "$@"; do
@@ -22,7 +22,7 @@ done
 case $0 in */*) ROOT=${0%/*} ;; *) ROOT=. ;; esac
 
 say() { printf '%s\n' "$*"; }
-cleanup() { if [ -d "$TMPD" ]; then rm -rf "$TMPD"; fi; }
+cleanup() { if [ -n "$TMPD" ] && [ -d "$TMPD" ]; then rm -rf "$TMPD"; fi; }
 trap cleanup EXIT
 trap 'cleanup; exit 1' INT TERM
 die() { say "Problem: $*"; exit 1; }
@@ -31,7 +31,8 @@ run() {
   if [ -n "$DRY" ]; then say "would run: $*"; return 0; fi
   "$@"
 }
-mk_tmp() { [ -d "$TMPD" ] || (umask 077; mkdir "$TMPD") || die "cannot make a temp folder at $TMPD."; }
+# A fresh private folder from mktemp, never a predictable name that someone else could create first.
+mk_tmp() { [ -n "$TMPD" ] || TMPD=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/legion-install.XXXXXX") || die "cannot make a temp folder."; }
 
 # fetch_run <url> <file name> <interpreter>: download to a file, then run that file.
 fetch_run() {

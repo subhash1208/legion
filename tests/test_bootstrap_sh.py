@@ -45,7 +45,7 @@ class BootstrapTest(unittest.TestCase):
         self.log = self.tmp / "log"
         self.log.write_text("")
         real = os.path.dirname(SH)
-        for name in ("uname", "mkdir", "rm", "env"):
+        for name in ("uname", "mkdir", "mktemp", "rm", "env"):
             path = shutil.which(name, path=real)
             if not path:
                 self.skipTest(f"no real {name} next to sh")
