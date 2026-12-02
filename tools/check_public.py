@@ -2,7 +2,8 @@
 
 Usage: python tools/check_public.py [root]   (default: the repo root)
 Personal and company terms are never written here: put them, one per line,
-in <root>/.public-check.local (gitignored).
+in <root>/.public-check.local (gitignored). A line `allow: <exact text>` permits that text, such as
+the repo's own address, while the term stays private everywhere else.
 """
 import re, sys
 from pathlib import Path
@@ -31,7 +32,7 @@ EXPLAIN = {
 }
 
 
-def local_terms(root):
+def local_lines(root):
     f = root / LOCAL
     if not f.is_file():
         return []
@@ -39,9 +40,18 @@ def local_terms(root):
     return [line for line in lines if line and not line.startswith('#')]
 
 
+def local_terms(root):
+    return [line for line in local_lines(root) if not line.startswith('allow:')]
+
+
+def local_allowed(root):
+    return [line.removeprefix('allow:').strip() for line in local_lines(root) if line.startswith('allow:')]
+
+
 def problems(root, extra=None):
     root = Path(root)
     terms = list(extra or []) + local_terms(root)
+    allowed = re.compile('|'.join(map(re.escape, local_allowed(root))), re.I) if local_allowed(root) else None
     # Leading boundary only: a term also catches longer forms of itself, but not words that merely end with it.
     patterns = dict(PATTERNS, **({'private term': r'(?i)\b(' + '|'.join(map(re.escape, terms)) + ')'} if terms else {}))
     found = []
@@ -51,6 +61,7 @@ def problems(root, extra=None):
             continue
         text = f'{rel.as_posix()}\n' + f.read_text(encoding='utf-8', errors='replace')
         for number, line in enumerate(text.splitlines()):  # line 0 is the file's own path
+            line = allowed.sub('', line) if allowed else line
             found += [f'{rel.as_posix()}:{number} {kind}' for kind, p in patterns.items() if re.search(p, line)]
     return found
 

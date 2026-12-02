@@ -32,12 +32,22 @@ class CheckPublicTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn('a.md:1', result.stdout)
 
+    def test_allow_lines_permit_only_that_exact_text(self):
+        # an allowed phrase (the repo's own address) passes; the same term anywhere else is still found
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / '.public-check.local').write_text('acme\nallow: acme/tool\n', encoding='utf-8')
+            (Path(d) / 'a.md').write_text('install from acme/tool\n', encoding='utf-8')
+            self.assertEqual(problems(Path(d)), [])
+            (Path(d) / 'b.md').write_text('install from acme/tool, ask Acme\n', encoding='utf-8')
+            self.assertEqual(problems(Path(d)), ['b.md:1 private term'])
+
     def test_source_has_no_personal_terms(self):
         local = ROOT / '.public-check.local'
         source = SCRIPT.read_text(encoding='utf-8').lower()
         if local.exists():
-            for term in local.read_text(encoding='utf-8').split():
-                self.assertNotIn(term.lower(), source)
+            for line in local.read_text(encoding='utf-8').splitlines():
+                for term in line.removeprefix('allow:').split():
+                    self.assertNotIn(term.lower(), source)
         self.assertNotIn('company term', PATTERNS)
         self.assertNotIn('owner detail', PATTERNS)
 
