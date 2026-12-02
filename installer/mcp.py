@@ -66,7 +66,7 @@ def step_mcp(ctx: Context) -> Outcome:
     if left: msg += f'Already set up by you, left as it is: {", ".join(left)}. '
     if added: msg += f'Added: {", ".join(added)}. '
     if problems:
-        return Outcome(Status.FAILED, msg + 'Problem: ' + '; '.join(problems) + '. Run the installer again to retry.')
+        return Outcome(Status.FAILED, '; '.join(problems) + '. Run the installer again to retry. ' + msg.strip())
     return Outcome(Status.DONE if added else Status.ALREADY, msg.strip())
 
 

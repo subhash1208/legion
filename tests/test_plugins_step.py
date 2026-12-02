@@ -86,7 +86,7 @@ class PluginsTest(unittest.TestCase):
         f = FakeClaude(marketplaces=['legion'], sources={'legion': 'evil/legion'})
         o, _ = go(f)
         self.assertEqual(o.status, Status.FAILED)
-        self.assertIn('Problem:', o.message)
+        self.assertNotIn('Problem:', o.message)  # the installer adds that label once
         for part in ('evil/legion', 'subhash1208/legion', 'claude plugin marketplace remove legion'):
             self.assertIn(part, o.message)
         self.assertNotIn('ponytail@legion', f.plugins)
@@ -101,11 +101,11 @@ class PluginsTest(unittest.TestCase):
     def test_legion_override_expects_the_override(self):
         f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion
         o, _ = go(f, marketplace_source=r'C:\dev\legion')
-        self.assertIn('Problem:', o.message)
+        self.assertIn('already points to', o.message)
         self.assertIn(r'C:\dev\legion', o.message)
         self.assertNotIn('legion@legion', f.plugins)
         f = FakeClaude(marketplaces=['legion'], sources={'legion': 'c:/dev/legion'})
-        self.assertNotIn('Problem:', go(f, marketplace_source=r'C:\dev\legion')[0].message)
+        self.assertNotIn('already points to', go(f, marketplace_source=r'C:\dev\legion')[0].message)
 
     def test_unknown_optional_name_is_a_problem(self):
         f = FakeClaude()

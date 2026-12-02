@@ -88,7 +88,9 @@ class McpStepTest(unittest.TestCase):
 
     def test_npm_failure_registers_nothing(self):
         fake = FakeClaude(fail=[('npm', 'ci')])
-        self.assertEqual(self.go(fake).status, Status.FAILED)
+        o = self.go(fake)
+        self.assertEqual(o.status, Status.FAILED)
+        self.assertNotIn('Problem:', o.message)  # the installer adds that label once
         self.assertEqual(self.adds(fake), [])
 
     def test_partial_state_recovers(self):

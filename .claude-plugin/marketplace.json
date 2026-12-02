@@ -24,7 +24,7 @@
       "description": "Write, review and triage property-based tests (Trail of Bits). Pinned community plugin.",
       "source": {
         "source": "git-subdir",
-        "url": "trailofbits/skills",
+        "url": "https://github.com/trailofbits/skills.git",
         "path": "plugins/property-based-testing",
         "sha": "149d7b21f4067765b82e67029730b42d228ef4b4"
       }
@@ -34,7 +34,7 @@
       "description": "Configure mutation testing campaigns and analyze surviving mutants (Trail of Bits). Pinned community plugin.",
       "source": {
         "source": "git-subdir",
-        "url": "trailofbits/skills",
+        "url": "https://github.com/trailofbits/skills.git",
         "path": "plugins/mutation-testing",
         "sha": "149d7b21f4067765b82e67029730b42d228ef4b4"
       }
@@ -44,7 +44,7 @@
       "description": "Rigorous agent workflows, a Claude Code port of poteto's pstack. Pinned community plugin.",
       "source": {
         "source": "git-subdir",
-        "url": "michael-denyer/pstack-claude",
+        "url": "https://github.com/michael-denyer/pstack-claude.git",
         "path": "plugins/pstack",
         "sha": "5925d7b031ec66744684f232b5b2b60df9558b9f"
       }

@@ -14,7 +14,20 @@ class Missing(Runner):
         return Result(127, '', 'claude not found')
 
 
+class Listing(Runner):
+    def __init__(self, out): self.out = out
+    def run(self, argv, **kw): return Result(0, self.out, '')
+
+
 class ClaudeCliTests(unittest.TestCase):
+    def test_marketplace_sources_reads_each_kind(self):
+        # real list --json shapes: github has repo, a local folder has path (seen live), git has url
+        out = ('[{"name": "a", "source": "github", "repo": "o/r"},'
+               ' {"name": "b", "source": "directory", "path": "D:\\\\x\\\\legion"},'
+               ' {"name": "c", "source": "git", "url": "https://h/o/r.git"}]')
+        self.assertEqual(ClaudeCli(Listing(out)).marketplace_sources(),
+                         {'a': 'o/r', 'b': r'D:\x\legion', 'c': 'https://h/o/r.git'})
+
     def test_marketplace_names_parsed(self):
         self.assertEqual(ClaudeCli(FakeClaude(marketplaces=['a', 'b'])).marketplace_names(), {'a', 'b'})
 
@@ -50,8 +63,9 @@ class ClaudeCliTests(unittest.TestCase):
         fake = FakeClaude()
         cli = ClaudeCli(fake)
         cli.mcp_add('memory', 'node', ['/x/index.js'], {'MEMORY_FILE_PATH': '/h/m.jsonl'})
-        self.assertEqual(fake.mutations[-1], ['claude', 'mcp', 'add', '--scope', 'user', '-e',
-                                              'MEMORY_FILE_PATH=/h/m.jsonl', 'memory', '--', 'node', '/x/index.js'])
+        # the name comes before -e: -e takes several values and would swallow a name after it (seen live)
+        self.assertEqual(fake.mutations[-1], ['claude', 'mcp', 'add', '--scope', 'user', 'memory', '-e',
+                                              'MEMORY_FILE_PATH=/h/m.jsonl', '--', 'node', '/x/index.js'])
         self.assertTrue(cli.mcp_exists('memory'))
         self.assertFalse(cli.mcp_exists('other'))
 

@@ -48,8 +48,11 @@ class FakeClaude(Runner):
         if rest[:2] == ['mcp', 'get']:
             return Result(0, rest[2], '') if rest[2] in self.mcps else Result(1, '', f'No MCP server named "{rest[2]}"')
         if rest[:2] == ['mcp', 'add']:
-            i = rest.index('--')  # name is the item just before it
-            self.mcps.append(rest[i - 1])
+            # Like the real CLI: -e takes several values, so a name placed after -e is swallowed (an error).
+            words = [w for w in rest[2:rest.index('--')] if w not in ('--scope', 'user')]
+            if not words or words[0] == '-e':
+                return Result(1, '', 'Invalid environment variable format')
+            self.mcps.append(words[0])
             return Result(0, '', '')
         return Result(2, '', f'unexpected: {argv}')
 

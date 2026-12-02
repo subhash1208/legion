@@ -22,10 +22,10 @@ class ClaudeCli:
         return self._names(['plugin', 'marketplace', 'list', '--json'], 'name')
 
     def marketplace_sources(self) -> dict[str, str]:
-        """Marketplace name -> where it points (repo, else source). Unreadable output gives {}."""
+        """Marketplace name -> where it points (repo, path or url, else source). Unreadable output gives {}."""
         r = self.run.run(['claude', 'plugin', 'marketplace', 'list', '--json'])
         try:
-            return {str(x['name']): str(x.get('repo') or x['source']) for x in json.loads(r.out)} if r.code == 0 else {}
+            return {str(x['name']): str(x.get('repo') or x.get('path') or x.get('url') or x['source']) for x in json.loads(r.out)} if r.code == 0 else {}
         except (ValueError, KeyError, TypeError):
             return {}
 
@@ -43,6 +43,7 @@ class ClaudeCli:
         return self.run.run(['claude', 'mcp', 'get', name]).code == 0
 
     def mcp_add(self, name: str, command: str, args: list[str], env: dict[str, str]) -> Result:
-        # --scope user always (default is local); everything after -- is the server's own command line
+        # --scope user always (default is local); everything after -- is the server's own command line.
+        # The name comes before -e: -e takes several values and would swallow a name placed after it.
         e = [x for k, v in env.items() for x in ('-e', f'{k}={v}')]
-        return self.run.run(['claude', 'mcp', 'add', '--scope', 'user', *e, name, '--', command, *args], changes=True)
+        return self.run.run(['claude', 'mcp', 'add', '--scope', 'user', name, *e, '--', command, *args], changes=True)

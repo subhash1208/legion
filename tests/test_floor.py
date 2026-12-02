@@ -26,6 +26,10 @@ def ctx(home: Path, dry_run=False) -> Context:
 
 
 class FloorData(unittest.TestCase):
+    def test_no_rule_ends_in_backslash_paren(self):
+        # Claude Code drops a rule such as PowerShell(... C:\) when it rewrites settings (seen live)
+        self.assertFalse([r for r in floor.floor_rules() if r.endswith('\\)')])
+
     def test_every_category_has_bash_and_powershell_rules(self):
         data = floor.load_floor()
         for cat in ('wipe', 'force_push', 'pipe_to_shell'):

@@ -39,5 +39,13 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(missing, set())
 
 
+class SubdirSourceTest(unittest.TestCase):
+    def test_git_subdir_urls_are_full_https(self):
+        # the owner/repo shorthand failed live with "Could not read from remote repository"
+        for p in load('.claude-plugin/marketplace.json')['plugins']:
+            src = p['source']
+            if isinstance(src, dict) and src.get('source') == 'git-subdir':
+                self.assertRegex(src['url'], r'^https://github\.com/[\w.-]+/[\w.-]+\.git$', p['name'])
+
 if __name__ == '__main__':
     unittest.main()
