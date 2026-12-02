@@ -1,5 +1,5 @@
 import json, re, tempfile, unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from installer import floor
 from installer.runner import Runner
@@ -92,7 +92,8 @@ class StepTests(unittest.TestCase):
     def test_step_creates_missing_file(self):
         o = floor.step_floor(ctx(self.home))
         self.assertIs(o.status, Status.DONE)
-        self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'], floor.floor_rules())
+        self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'],
+                         floor.floor_rules() + floor.custom_rules({'CLAUDE_CONFIG_DIR': str(self.home)}))
         self.assertFalse(self.bak.exists())
 
     def test_step_empty_file_treated_as_empty_object(self):
@@ -147,6 +148,26 @@ class StepTests(unittest.TestCase):
     def test_write_json_atomic_leaves_no_temp_files(self):
         floor.write_json_atomic(self.home / 'sub' / 'x.json', {'a': 1})
         self.assertEqual([p.name for p in (self.home / 'sub').iterdir()], ['x.json'])
+
+    def test_custom_folders_get_edit_rules(self):
+        legion = Path(self._t.name) / 'my legion'
+        c = Context(Ui(True, False, out=lambda s: None), Runner(),
+                    {'CLAUDE_CONFIG_DIR': str(self.home), 'LEGION_HOME': str(legion)}, Options(assume_yes=True))
+        floor.step_floor(c)
+        deny = json.loads(self.f.read_text('utf-8'))['permissions']['deny']
+        a, b = floor.abs_rule(self.home / 'settings*.json'), floor.abs_rule(legion / 'security.json')
+        self.assertIn(a, deny); self.assertIn(b, deny)
+        self.assertTrue(a.startswith('Edit(//') and b.startswith('Edit(//'))
+        self.assertNotIn('\\', a + b)
+        self.assertIs(floor.step_floor(c).status, Status.ALREADY)
+        self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'], deny)
+
+    def test_default_folders_add_no_extra_rules(self):
+        self.assertEqual(floor.custom_rules({}), [])
+
+    def test_abs_rule_windows_form(self):
+        self.assertEqual(floor.abs_rule(PureWindowsPath(r'D:\x y\z') / 'security.json'), 'Edit(//d/x y/z/security.json)')
+        self.assertEqual(floor.abs_rule(PurePosixPath('/home/a/.legion/security.json')), 'Edit(//home/a/.legion/security.json)')
 
     def test_step_registered_shape(self):
         self.assertEqual((floor.STEP.key, floor.STEP.mandatory), ('floor', True))

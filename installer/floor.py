@@ -1,8 +1,8 @@
 """Safety floor: deny rules merged into the user's settings.json without touching anything else."""
-import copy, json, os, shutil, tempfile
-from pathlib import Path
+import copy, json, os, re, shutil, tempfile
+from pathlib import Path, PurePath
 
-from .paths import claude_home
+from .paths import claude_home, legion_home
 from .steps import Context, Outcome, Status, Step
 
 
@@ -16,6 +16,20 @@ def load_floor() -> dict[str, list[str]]:
 
 def floor_rules() -> list[str]:
     return list(dict.fromkeys(r for rules in load_floor().values() for r in rules))
+
+
+def abs_rule(path: PurePath) -> str:
+    """Edit rule for an absolute path: `//` + path (docs/hook-rules.md). Windows D:/x becomes //d/x.
+    # shortcut: the docs give no Windows form; verify against Claude Code before relying on it."""
+    return 'Edit(/' + re.sub(r'^([A-Za-z]):', lambda m: '/' + m[1].lower(), path.as_posix()) + ')'
+
+
+def custom_rules(env) -> list[str]:
+    """Protect settings and the security record in custom config folders; the defaults are in floor.json."""
+    rules = []
+    if claude_home(env) != Path.home() / '.claude': rules.append(abs_rule(claude_home(env) / 'settings*.json'))
+    if legion_home(env) != Path.home() / '.legion': rules.append(abs_rule(legion_home(env) / 'security.json'))
+    return rules
 
 
 def write_json_atomic(path: Path, obj) -> None:
@@ -63,7 +77,7 @@ def read_settings(path: Path) -> dict:
 def step_floor(ctx: Context) -> Outcome:
     path = claude_home(ctx.env) / 'settings.json'
     try:
-        merged, added = merge_floor(read_settings(path), floor_rules())
+        merged, added = merge_floor(read_settings(path), floor_rules() + custom_rules(ctx.env))
     except FloorError as e:
         msg = str(e)
         if str(path) not in msg: msg = f'{path}: {msg}. Fix or delete it, then run the installer again.'
