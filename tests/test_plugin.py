@@ -28,7 +28,6 @@ class PluginTest(unittest.TestCase):
         self.assertTrue(cmds)
         self.assertEqual([c for c in cmds if not COMMAND.match(c)], [])
 
-    @unittest.expectedFailure  # passes once Task 8 has added every hook script
     def test_hook_scripts_exist(self):
         missing = {COMMAND.match(c).group(1) for c in commands()} - {p.name for p in (ROOT / 'hooks').glob('*.py')}
         self.assertEqual(missing, set())
