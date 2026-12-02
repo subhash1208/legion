@@ -83,7 +83,7 @@ class SecurityStepTest(unittest.TestCase):
                 want = security.load_modes()[mode]['settings']
                 self.assertEqual(s['permissions']['defaultMode'], want['permissions']['defaultMode'])
                 if mode == 'automatic': self.assertEqual(s['permissions']['defaultMode'], 'auto')
-                if mode == 'manual': self.assertEqual(s['permissions']['allow'], want['permissions']['allow'])
+                if mode == 'manual': self.assertNotIn('allow', s['permissions'])  # read-only commands never ask; a wildcard allow such as git diff * could write files with --output
                 if mode == 'sandboxed': self.assertEqual(s['sandbox'], want['sandbox'])
                 self.assertEqual(list(s)[:2], ['model', '//note'])
 
