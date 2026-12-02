@@ -2,7 +2,7 @@ import json, re, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMAND = re.compile(r'^python "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/([a-z-]+\.py)"$')
+COMMAND = re.compile(r'^sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/run\.sh" ([a-z-]+)$')
 
 
 def load(rel):
@@ -29,7 +29,7 @@ class PluginTest(unittest.TestCase):
         self.assertEqual([c for c in cmds if not COMMAND.match(c)], [])
 
     def test_hook_scripts_exist(self):
-        missing = {COMMAND.match(c).group(1) for c in commands()} - {p.name for p in (ROOT / 'hooks').glob('*.py')}
+        missing = {COMMAND.match(c).group(1) + '.py' for c in commands()} - {p.name for p in (ROOT / 'hooks').glob('*.py')}
         self.assertEqual(missing, set())
 
 

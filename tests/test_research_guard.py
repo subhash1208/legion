@@ -75,7 +75,7 @@ class ResearchGuardTest(unittest.TestCase):
     def test_registered_in_plugin_hooks(self):
         groups = json.loads((ROOT / 'hooks/hooks.json').read_text(encoding='utf-8-sig'))['hooks']['PreToolUse']
         matchers = [g['matcher'].split('|') for g in groups
-                    if any('research-write-guard.py' in h['command'] for h in g['hooks'])]
+                    if any('run.sh" research-write-guard' in h['command'] for h in g['hooks'])]
         for tool in ('Write', 'Edit', 'Bash', 'PowerShell', 'Monitor'):
             self.assertTrue([m for m in matchers if tool in m], tool)
 
