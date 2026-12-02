@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/session-rules.py\"", "timeout": 10 },
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/memory-guard.py\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/secret-path-guard.py\"", "timeout": 15 }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/safety-guard.py\"", "timeout": 15 }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/research-write-guard.py\"", "timeout": 15 },
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/settings-guard.py\"", "timeout": 15 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__memory__(create_entities|create_relations|add_observations|delete_entities|delete_relations|delete_observations)",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/validate-memory.py\"", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

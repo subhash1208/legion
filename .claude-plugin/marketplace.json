@@ -1,0 +1,14 @@
+{
+  "name": "legion",
+  "description": "Legion: an agentic crew setup that takes one prompt to production.",
+  "owner": {
+    "name": "Legion contributors"
+  },
+  "plugins": [
+    {
+      "name": "legion",
+      "source": "./",
+      "description": "An agentic crew setup that takes one prompt to production."
+    }
+  ]
+}
