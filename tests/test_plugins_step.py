@@ -13,7 +13,7 @@ from installer.steps import Context, Options, Status  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
 MANDATORY = set(plugins.DATA['mandatory'])
-SUPERPOWERS, PSTACK = 'superpowers@claude-plugins-official', 'pstack@pstack-claude'
+SUPERPOWERS, PSTACK = 'superpowers@claude-plugins-official', 'pstack@legion'
 
 
 def go(fake, answers=(), interactive=False, **opts):
@@ -31,7 +31,7 @@ class PluginsTest(unittest.TestCase):
         o, _ = go(f)
         self.assertEqual(o.status, Status.DONE)
         self.assertEqual(set(f.plugins), MANDATORY)
-        self.assertEqual(set(f.marketplaces), {'legion', 'claude-plugins-official', 'ponytail', 'trailofbits'})
+        self.assertEqual(set(f.marketplaces), {'legion', 'claude-plugins-official'})
 
     def test_second_run_makes_no_changes(self):
         f = FakeClaude()
@@ -42,9 +42,9 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(o.status, Status.ALREADY)
 
     def test_one_failure_does_not_stop_the_others(self):
-        f = FakeClaude(fail=[('claude', 'plugin', 'install', 'ponytail@ponytail')])
+        f = FakeClaude(fail=[('claude', 'plugin', 'install', 'ponytail@legion')])
         o, _ = go(f)
-        self.assertEqual(set(f.plugins), MANDATORY - {'ponytail@ponytail'})
+        self.assertEqual(set(f.plugins), MANDATORY - {'ponytail@legion'})
         self.assertEqual(o.status, Status.FAILED)
         self.assertIn('ponytail', o.message)
         self.assertIn('Run the installer again', o.message)
@@ -83,20 +83,20 @@ class PluginsTest(unittest.TestCase):
         self.assertFalse([m for m in f.mutations if 'context7@claude-plugins-official' in m])
 
     def test_existing_marketplace_with_other_source_is_not_used(self):
-        f = FakeClaude(marketplaces=['ponytail'], sources={'ponytail': 'evil/ponytail'})
+        f = FakeClaude(marketplaces=['legion'], sources={'legion': 'evil/legion'})
         o, _ = go(f)
         self.assertEqual(o.status, Status.FAILED)
         self.assertIn('Problem:', o.message)
-        for part in ('ponytail', 'evil/ponytail', 'DietrichGebert/ponytail', 'claude plugin marketplace remove ponytail'):
+        for part in ('evil/legion', 'subhash1208/legion', 'claude plugin marketplace remove legion'):
             self.assertIn(part, o.message)
-        self.assertNotIn('ponytail@ponytail', f.plugins)
-        self.assertIn('legion@legion', f.plugins)  # other marketplaces continue
+        self.assertNotIn('ponytail@legion', f.plugins)
+        self.assertIn('context7@claude-plugins-official', f.plugins)  # other marketplaces continue
 
     def test_same_source_spelled_differently_is_fine(self):
-        f = FakeClaude(marketplaces=['ponytail'], sources={'ponytail': 'https://github.com/dietrichgebert/Ponytail.git'})
+        f = FakeClaude(marketplaces=['legion'], sources={'legion': 'https://github.com/Subhash1208/Legion.git'})
         o, _ = go(f)
         self.assertEqual(o.status, Status.DONE)
-        self.assertIn('ponytail@ponytail', f.plugins)
+        self.assertIn('ponytail@legion', f.plugins)
 
     def test_legion_override_expects_the_override(self):
         f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion
@@ -120,10 +120,18 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(o.status, Status.DONE)
 
     def test_installed_version_not_downgraded_or_reinstalled(self):
-        f = FakeClaude(plugins=['legion@legion', 'ponytail@ponytail'], marketplaces=['legion', 'ponytail'])
+        f = FakeClaude(plugins=['legion@legion', 'ponytail@legion'], marketplaces=['legion'])
         go(f)
-        for pid in ('legion@legion', 'ponytail@ponytail'):
+        for pid in ('legion@legion', 'ponytail@legion'):
             self.assertFalse([m for m in f.mutations if pid in m])
+
+    def test_same_plugin_name_from_any_marketplace_is_left_alone(self):
+        f = FakeClaude(plugins=['ponytail@ponytail'], marketplaces=['ponytail'])
+        o, _ = go(f)
+        self.assertNotIn('ponytail@legion', f.plugins)
+        self.assertFalse([m for m in f.mutations if 'ponytail@legion' in m])
+        self.assertIn('ponytail: already installed from ponytail; left as it is.', o.message)
+        self.assertIn('mutation-testing@legion', f.plugins)
 
 
 if __name__ == '__main__':

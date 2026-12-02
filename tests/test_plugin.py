@@ -23,6 +23,12 @@ class PluginTest(unittest.TestCase):
         plugins = load('.claude-plugin/marketplace.json')['plugins']
         self.assertTrue([p for p in plugins if p['name'] == 'legion' and p['source'] == './'])
 
+    def test_pinned_marketplace_entries_have_full_sha(self):
+        pinned = [p for p in load('.claude-plugin/marketplace.json')['plugins'] if isinstance(p['source'], dict)]
+        self.assertEqual({p['name'] for p in pinned}, {'ponytail', 'property-based-testing', 'mutation-testing', 'pstack'})
+        for p in pinned:
+            self.assertRegex(p['source']['sha'], r'^[0-9a-f]{40}$', p['name'])
+
     def test_hook_commands_braced_and_quoted(self):
         cmds = commands()
         self.assertTrue(cmds)

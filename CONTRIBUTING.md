@@ -14,6 +14,12 @@ Thanks for helping. Every idea is welcome.
 - On your first PR, a bot asks you to sign the Contributor License Agreement (CLA). You keep the
   copyright to your work. The CLA lets the project use it under the project's licenses.
 
+## Moving a plugin pin
+Community plugins are pinned to a reviewed commit in `.claude-plugin/marketplace.json`. To move one:
+run `python tools/plugin_pins.py check`, read the compare link for that plugin, and only if the changes
+are fine run `python tools/plugin_pins.py bump <plugin> <sha>`. Pins never move on their own.
+See `docs/pinned-plugins.md`.
+
 ## License
 Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that makes everything Legion
 generates in your own projects yours (`LICENSE-EXCEPTION.md`).

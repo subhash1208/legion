@@ -10,9 +10,15 @@ DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(en
 
 def plan(installed_ids: set[str], marketplaces: set[str], wanted: list[str]) -> tuple[list[str], list[str]]:
     """(marketplace names to add, plugin ids to install), in order, skipping what is already there."""
-    todo = [p for p in wanted if p not in installed_ids]
+    todo = [p for p in wanted if p not in installed_ids and not same_name(p, installed_ids)]
     adds = list(dict.fromkeys(m for m in (p.rsplit('@', 1)[1] for p in todo) if m not in marketplaces))
     return adds, todo
+
+
+def same_name(plugin_id: str, installed_ids: set[str]) -> str | None:
+    """The installed id with the same plugin name from another marketplace, if any (it is left alone)."""
+    name = plugin_id.rsplit('@', 1)[0]
+    return next((i for i in sorted(installed_ids) if i != plugin_id and i.rsplit('@', 1)[0] == name), None)
 
 
 def same_source(a: str, b: str) -> bool:
@@ -39,6 +45,9 @@ def step_plugins(ctx: Context) -> Outcome:
             notes.append(f'Optional extras not installed. To add them: --with {",".join(optional)}')
     sources = {**DATA['marketplaces'], 'legion': opts.marketplace_source or DATA['legion_marketplace_source']}
     adds, todo = plan(have, cli.marketplace_names(), DATA['mandatory'] + extras)
+    for p in DATA['mandatory'] + extras:
+        other = same_name(p, have)
+        if other: notes.append(f'{p.rsplit("@", 1)[0]}: already installed from {other.rsplit("@", 1)[1]}; left as it is.')
     if todo: ui.say("Adding the Legion plugin and its helpers: your crew's agents, skills and safety checks.")
     bad_markets, failed, wrong = set(), [], []
     for m, have_src in cli.marketplace_sources().items():

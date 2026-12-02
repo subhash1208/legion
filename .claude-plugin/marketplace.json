@@ -9,6 +9,45 @@
       "name": "legion",
       "source": "./",
       "description": "An agentic crew setup that takes one prompt to production."
+    },
+    {
+      "name": "ponytail",
+      "description": "Lazy senior dev mode: the smallest change that fully solves the task. Pinned community plugin.",
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail",
+        "sha": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
+      }
+    },
+    {
+      "name": "property-based-testing",
+      "description": "Write, review and triage property-based tests (Trail of Bits). Pinned community plugin.",
+      "source": {
+        "source": "git-subdir",
+        "url": "trailofbits/skills",
+        "path": "plugins/property-based-testing",
+        "sha": "149d7b21f4067765b82e67029730b42d228ef4b4"
+      }
+    },
+    {
+      "name": "mutation-testing",
+      "description": "Configure mutation testing campaigns and analyze surviving mutants (Trail of Bits). Pinned community plugin.",
+      "source": {
+        "source": "git-subdir",
+        "url": "trailofbits/skills",
+        "path": "plugins/mutation-testing",
+        "sha": "149d7b21f4067765b82e67029730b42d228ef4b4"
+      }
+    },
+    {
+      "name": "pstack",
+      "description": "Rigorous agent workflows, a Claude Code port of poteto's pstack. Pinned community plugin.",
+      "source": {
+        "source": "git-subdir",
+        "url": "michael-denyer/pstack-claude",
+        "path": "plugins/pstack",
+        "sha": "5925d7b031ec66744684f232b5b2b60df9558b9f"
+      }
     }
   ]
 }
