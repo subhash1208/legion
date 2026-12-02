@@ -20,6 +20,18 @@ run `python tools/plugin_pins.py check`, read the compare link for that plugin, 
 are fine run `python tools/plugin_pins.py bump <plugin> <sha>`. Pins never move on their own.
 See `docs/pinned-plugins.md`.
 
+## Testing the installer
+Never run it against your real settings. Point it at temp folders and preview first:
+
+```
+CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l python -m installer --dry-run
+CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l python -m installer --yes --marketplace-source <path-to-this-repo>
+```
+
+(Windows PowerShell: set `$env:CLAUDE_CONFIG_DIR` and `$env:LEGION_HOME` first.) `--dry-run` only prints what would happen.
+`--marketplace-source <path>` installs Legion's plugins from a local checkout instead of GitHub. The unit and end-to-end
+tests use a fake `claude` and need none of this: `python -m unittest discover -s tests`.
+
 ## License
 Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that makes everything Legion
 generates in your own projects yours (`LICENSE-EXCEPTION.md`).

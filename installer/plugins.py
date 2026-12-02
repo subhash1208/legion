@@ -69,5 +69,5 @@ def step_plugins(ctx: Context) -> Outcome:
     return Outcome(Status.DONE if todo else Status.ALREADY, '\n'.join(msg + notes))
 
 
-STEP = Step('plugins', 'Plugins', 'Legion and the helper plugins it relies on are added from their marketplaces.',
+STEP = Step('plugins', 'Plugins', 'Plugins are add-ons for Claude Code (agents, skills, safety checks); Legion and its helpers are added from their marketplaces.',
             True, step_plugins)

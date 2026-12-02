@@ -46,9 +46,11 @@ def step_mcp(ctx: Context) -> Outcome:
     if todo and not _node_ok(ctx):
         return Outcome(Status.FAILED, f'Node.js {MIN_NODE[0]} or newer is needed for the MCP servers and was not found. '
                                       'Run the installer again after Node.js is installed.')
+    if todo and ctx.options.dry_run:  # no folder, no npm: say what would happen
+        return Outcome(Status.DONE, f'Would add: {", ".join(todo)}.')
     npm_err = None
     if any(not entry_path(home, s['package'], s['entry']).exists() for s in todo.values()):
-        ctx.ui.say('  Installing the MCP servers with their exact pinned dependencies.')
+        ctx.ui.say('  Installing the MCP servers (helper programs Claude can call) with their exact pinned dependencies.')
         npm_err = _npm_ci(ctx, home)
     for name, s in todo.items():
         entry = entry_path(home, s['package'], s['entry'])
