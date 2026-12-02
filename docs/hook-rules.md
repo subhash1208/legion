@@ -118,3 +118,29 @@ Floor design notes:
 - Wipe rules name exact targets (`rm -rf /`, `~`, `$HOME`); a rule like `rm -rf /*` would also block `rm -rf /tmp/x`.
 - The recorded security mode `~/.legion/security.json` is protected by `Edit(~/.legion/security.json)`. A custom
   `LEGION_HOME` is not covered (known limit).
+
+## Security modes written by the installer
+`installer/data/modes.json` holds the user-settings keys for each mode. Verified on 2026-12-03:
+
+- **`permissions.defaultMode`** values: `default` (alias `manual`), `acceptEdits`, `plan`, `auto`, `dontAsk`,
+  `bypassPermissions`. `auto` takes effect only from user or managed settings, never project or local. Since Claude
+  Code 2.1.283 auto is the built-in starting mode, so Manual and Sandboxed set `default` explicitly.
+  https://code.claude.com/docs/en/permission-modes , https://code.claude.com/docs/en/settings
+- **Auto mode off:** `disableAutoMode: "disable"` (shown under `permissions` in the permission-modes page, top level in
+  the settings index) removes auto from the cycle; a session asking for auto then starts in Manual. Admins set it in
+  managed settings. The docs give no error string or command to detect "unavailable", so the installer only reads that
+  key in the user's own `settings.json`. A managed or server-side block is not detected (shortcut).
+  https://code.claude.com/docs/en/permission-modes
+- **`skipAutoPermissionPrompt`** (user or managed only) just skips a one-time notice; the installer does not write it.
+  https://code.claude.com/docs/en/settings-reference
+- **Sandbox keys** (all usable in any settings file): `sandbox.enabled` (default off), `sandbox.autoAllowBashIfSandboxed`
+  (sandboxed commands run without a prompt), `sandbox.allowUnsandboxedCommands` (default on; `false` forbids the retry
+  outside the sandbox), `sandbox.failIfUnavailable` (default `false`; `true` refuses to start without a sandbox).
+  Values are JSON booleans per the docs' examples; the docs do not state a type table or the default of
+  `autoAllowBashIfSandboxed`, so the installer sets all four explicitly. Commands matching `excludedCommands` and
+  content-scoped ask rules still prompt. https://code.claude.com/docs/en/sandboxing , /settings-reference
+- **Sandbox platforms:** macOS, Linux, WSL2 (need `bubblewrap` and `socat` on Linux/WSL2); not WSL1, not native Windows.
+  `failIfUnavailable: true` means Claude Code exits at startup if the sandbox cannot start. https://code.claude.com/docs/en/sandboxing
+- **Manual allow list:** the same rule syntax as the floor (`Bash(git status *)`); a built-in set of read-only commands
+  and file reads in the project never ask, so the list is only `git status`, `git diff`, `git log`.
+  https://code.claude.com/docs/en/permissions
