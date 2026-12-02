@@ -18,6 +18,12 @@ class ClaudeCliTests(unittest.TestCase):
     def test_marketplace_names_parsed(self):
         self.assertEqual(ClaudeCli(FakeClaude(marketplaces=['a', 'b'])).marketplace_names(), {'a', 'b'})
 
+    def test_marketplace_sources_parsed(self):
+        cli = ClaudeCli(FakeClaude(marketplaces=['a', 'legion'], sources={'a': 'o/r'}))
+        self.assertEqual(cli.marketplace_sources(), {'a': 'o/r', 'legion': 'subhash1208/legion'})
+        self.assertEqual(ClaudeCli(FakeClaude(marketplaces=['a'], garbage=True)).marketplace_sources(), {})
+        self.assertEqual(ClaudeCli(Missing()).marketplace_sources(), {})
+
     def test_plugin_ids_parsed(self):
         self.assertEqual(ClaudeCli(FakeClaude(plugins=['x@m'])).plugin_ids(), {'x@m'})
 

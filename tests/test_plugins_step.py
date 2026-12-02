@@ -82,6 +82,31 @@ class PluginsTest(unittest.TestCase):
         go(f)
         self.assertFalse([m for m in f.mutations if 'context7@claude-plugins-official' in m])
 
+    def test_existing_marketplace_with_other_source_is_not_used(self):
+        f = FakeClaude(marketplaces=['ponytail'], sources={'ponytail': 'evil/ponytail'})
+        o, _ = go(f)
+        self.assertEqual(o.status, Status.FAILED)
+        self.assertIn('Problem:', o.message)
+        for part in ('ponytail', 'evil/ponytail', 'DietrichGebert/ponytail', 'claude plugin marketplace remove ponytail'):
+            self.assertIn(part, o.message)
+        self.assertNotIn('ponytail@ponytail', f.plugins)
+        self.assertIn('legion@legion', f.plugins)  # other marketplaces continue
+
+    def test_same_source_spelled_differently_is_fine(self):
+        f = FakeClaude(marketplaces=['ponytail'], sources={'ponytail': 'https://github.com/dietrichgebert/Ponytail.git'})
+        o, _ = go(f)
+        self.assertEqual(o.status, Status.DONE)
+        self.assertIn('ponytail@ponytail', f.plugins)
+
+    def test_legion_override_expects_the_override(self):
+        f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion
+        o, _ = go(f, marketplace_source=r'C:\dev\legion')
+        self.assertIn('Problem:', o.message)
+        self.assertIn(r'C:\dev\legion', o.message)
+        self.assertNotIn('legion@legion', f.plugins)
+        f = FakeClaude(marketplaces=['legion'], sources={'legion': 'c:/dev/legion'})
+        self.assertNotIn('Problem:', go(f, marketplace_source=r'C:\dev\legion')[0].message)
+
     def test_unknown_optional_name_is_a_problem(self):
         f = FakeClaude()
         o, _ = go(f, with_optional=('nope',))

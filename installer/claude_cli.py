@@ -21,6 +21,14 @@ class ClaudeCli:
     def marketplace_names(self) -> set[str]:
         return self._names(['plugin', 'marketplace', 'list', '--json'], 'name')
 
+    def marketplace_sources(self) -> dict[str, str]:
+        """Marketplace name -> where it points (repo, else source). Unreadable output gives {}."""
+        r = self.run.run(['claude', 'plugin', 'marketplace', 'list', '--json'])
+        try:
+            return {str(x['name']): str(x.get('repo') or x['source']) for x in json.loads(r.out)} if r.code == 0 else {}
+        except (ValueError, KeyError, TypeError):
+            return {}
+
     def marketplace_add(self, source: str) -> Result:
         return self.run.run(['claude', 'plugin', 'marketplace', 'add', source, '--scope', 'user'], changes=True)
 

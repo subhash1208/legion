@@ -1,5 +1,5 @@
 """Step: add the marketplaces and install Legion's plugins. Existing ones are left alone."""
-import json
+import json, re
 from pathlib import Path
 
 from .claude_cli import ClaudeCli
@@ -13,6 +13,14 @@ def plan(installed_ids: set[str], marketplaces: set[str], wanted: list[str]) -> 
     todo = [p for p in wanted if p not in installed_ids]
     adds = list(dict.fromkeys(m for m in (p.rsplit('@', 1)[1] for p in todo) if m not in marketplaces))
     return adds, todo
+
+
+def same_source(a: str, b: str) -> bool:
+    def norm(s: str) -> str:
+        s = s.strip().replace('\\', '/').rstrip('/').lower()
+        s = re.sub(r'^https://github\.com/', '', s)
+        return s[:-4] if s.endswith('.git') else s
+    return norm(a) == norm(b)
 
 
 def step_plugins(ctx: Context) -> Outcome:
@@ -32,7 +40,12 @@ def step_plugins(ctx: Context) -> Outcome:
     sources = {**DATA['marketplaces'], 'legion': opts.marketplace_source or DATA['legion_marketplace_source']}
     adds, todo = plan(have, cli.marketplace_names(), DATA['mandatory'] + extras)
     if todo: ui.say("Adding the Legion plugin and its helpers: your crew's agents, skills and safety checks.")
-    bad_markets, failed = set(), []
+    bad_markets, failed, wrong = set(), [], []
+    for m, have_src in cli.marketplace_sources().items():
+        if m in sources and m not in adds and any(p.endswith('@' + m) for p in todo) and not same_source(have_src, sources[m]):
+            bad_markets.add(m)
+            wrong.append(f'the marketplace "{m}" already points to {have_src}, but Legion expects {sources[m]}. '
+                         f'To fix it, run: claude plugin marketplace remove {m}  then run the installer again')
     for m in adds:
         if m not in sources or cli.marketplace_add(sources[m]).code != 0:
             bad_markets.add(m)
@@ -40,8 +53,9 @@ def step_plugins(ctx: Context) -> Outcome:
     for pid in todo:
         if pid.rsplit('@', 1)[1] in bad_markets: continue
         if cli.plugin_install(pid).code != 0: failed.append(pid)
-    if failed:
-        return Outcome(Status.FAILED, '\n'.join([f'could not add {", ".join(failed)}. Run the installer again to retry.', *notes]))
+    if failed or wrong:
+        msg = [f'could not add {", ".join(failed)}. Run the installer again to retry.'] if failed else []
+        return Outcome(Status.FAILED, '\n'.join([*msg, *(f'Problem: {w}.' for w in wrong), *notes]))
     msg = [f'installed {len(todo)} plugin(s).'] if todo else []
     return Outcome(Status.DONE if todo else Status.ALREADY, '\n'.join(msg + notes))
 
