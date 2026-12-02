@@ -22,7 +22,7 @@
         ]
       },
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor",
         "hooks": [
           { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/research-write-guard.py\"", "timeout": 15 },
           { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/settings-guard.py\"", "timeout": 15 }

@@ -52,19 +52,20 @@ class ResearchGuardTest(unittest.TestCase):
                         r'Get-Date *> src\a.py', r'"x" | Tee-Object -FilePath src\a.py', r'Set-Content -LiteralPath:src\a.py x'):
             self.assertEqual(self.ps(command), 2, command)
 
-    def test_researcher_shell_write_into_research_allowed(self):
-        for command in ('echo x > docs/research/n.md', 'git log 2>&1 | tee docs/research/t/n.md',
-                        'cp src/a.md docs/research/n.md', 'ls 2>/dev/null > docs/research/n.md'):
-            self.assertEqual(self.bash(command), 0, command)
-        for command in (r'Set-Content docs\research\n.md x', r'Get-ChildItem 2>$null | Out-File -FilePath docs\research\n.md'):
-            self.assertEqual(self.ps(command), 0, command)
+    def test_researcher_has_no_shell_at_all(self):
+        # nested interpreters and expansions cannot be parsed safely, so no shell call is judged, all are blocked
+        for command in ('echo x > docs/research/n.md', 'git log', 'ls docs', 'bash -c "rm -rf src"',
+                        'eval "$X"', 'rm src/a.py', "sed -i 's/a/b/' src/a.py", 'echo x > $HOME/a.md'):
+            self.assertEqual(self.bash(command), 2, command)
+        for command in ('Get-ChildItem docs', 'iex $x', r'Remove-Item src\a.py'):
+            self.assertEqual(self.ps(command), 2, command)
+        self.assertEqual(self.call('Monitor', {'command': 'ls'}), 2)
 
-    def test_researcher_read_only_shell_allowed(self):
-        for command in ('git log', 'ls docs', 'grep -r "a > b" src', 'git log 2>&1 | head',
-                        """python -c "print(open('src/a.py').read())" """):
-            self.assertEqual(self.bash(command), 0, command)
-        for command in ('Get-ChildItem docs', r'Get-Content src\a.py'):
-            self.assertEqual(self.ps(command), 0, command)
+    def test_researcher_tools_have_no_shell(self):
+        frontmatter = (ROOT / 'agents/researcher.md').read_text(encoding='utf-8-sig').split('---')[1]
+        tools = next(line for line in frontmatter.splitlines() if line.startswith('tools:'))
+        for shell in ('Bash', 'PowerShell', 'Monitor'):
+            self.assertNotIn(shell, tools)
 
     def test_other_agents_shell_not_limited(self):
         for agent in (None, 'implementer', 'legion:tester'):
@@ -75,7 +76,7 @@ class ResearchGuardTest(unittest.TestCase):
         groups = json.loads((ROOT / 'hooks/hooks.json').read_text(encoding='utf-8-sig'))['hooks']['PreToolUse']
         matchers = [g['matcher'].split('|') for g in groups
                     if any('research-write-guard.py' in h['command'] for h in g['hooks'])]
-        for tool in ('Write', 'Edit', 'Bash', 'PowerShell'):
+        for tool in ('Write', 'Edit', 'Bash', 'PowerShell', 'Monitor'):
             self.assertTrue([m for m in matchers if tool in m], tool)
 
     def test_researcher_agent_file_has_no_hooks(self):
