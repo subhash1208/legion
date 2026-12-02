@@ -98,22 +98,37 @@ def classify(lowered):
     return None
 
 
+def windows_name(path):
+    """The file Windows actually opens: NTFS stream suffixes (a:b, a::$DATA) and trailing dots/spaces dropped."""
+    drive, rest = (path[:2], path[2:]) if re.match(r"[A-Za-z]:", path) else ("", path)
+    parts = re.split(r"([\\/])", rest)
+    for i, part in enumerate(parts):
+        if part not in ("\\", "/"):
+            part = part.split(":", 1)[0]
+            parts[i] = part if part in (".", "..") else part.rstrip(". ")
+    return drive + "".join(parts)
+
+
 def token_reason(token):
-    """Both backslash readings: path separator, or shell no-op."""
+    """Both backslash readings: path separator, or shell no-op; and the name Windows really opens."""
     if not token:
         return None
-    reason = classify(token.replace("\\", "/").lower())
-    if reason is None and "\\" in token:
-        reason = classify(token.replace("\\", "").lower())
-    return reason
+    for candidate in dict.fromkeys((token, windows_name(token))):
+        reason = classify(candidate.replace("\\", "/").lower())
+        if reason is None and "\\" in candidate:
+            reason = classify(candidate.replace("\\", "").lower())
+        if reason:
+            return reason
+    return None
 
 
 # The project-guardrail rules (PATH_RULES, CONTENT_RULES, SHELL_RULES) block; the
 # golden token scan (classify) asks, as the golden guard did.
 def path_reason(raw, cwd):
-    for pattern, why in PATH_RULES:
-        if pattern.search(raw):
-            return f"tool target {raw!r} is protected. {why}"
+    for candidate in dict.fromkeys((raw, windows_name(raw))):
+        for pattern, why in PATH_RULES:
+            if pattern.search(candidate):
+                return f"tool target {raw!r} is protected. {why}"
     resolved = os.path.normpath(os.path.join(cwd, os.path.expanduser(raw)))
     reason = token_reason(raw) or token_reason(resolved)
     if reason:
