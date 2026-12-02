@@ -87,11 +87,28 @@ class SettingsGuard(unittest.TestCase):
     def test_reads_with_harmless_redirects_allowed(self):
         for command in ('cat .claude/settings.json 2>&1', 'cat .claude/settings.json 2>/dev/null',
                         'cat .claude/settings.json >&2', 'cat .claude/settings.json 2> /dev/null',
-                        'python -c "print(open(\'.claude/settings.json\').read())"'):
+                        'grep -n allow .claude/settings.json | head -5', 'git diff .claude/settings.json',
+                        'jq .permissions .claude/settings.json'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
         self.assertAllowed(run('PowerShell', command='Get-Content .claude\\settings.json 2>$null'))
         self.assertAllowed(run('PowerShell', command='Get-Content .claude\\settings.json 2>nul'))
+
+    def test_only_known_readers_may_name_protected_files(self):
+        # an allowlist, because every new write verb (mklink, fsutil, interpreters) was a new bypass
+        root = os.path.join(os.getcwd(), 'tmp-plugin-root')
+        for command in ('mklink .claude\\settings.json x', 'fsutil hardlink create .claude\\settings.json x',
+                        'New-Item -ItemType HardLink -Path .claude\\settings.json -Target x',
+                        'python -c "print(open(\'.claude/settings.json\').read())"',
+                        'node -e "require(\'fs\').cpSync(\'x\', \'.claude/settings.json\')"',
+                        'cmd /c type x > .claude\\settings.json', 'cat $(echo .claude/settings.json)',
+                        'cat .claude/settings.json; curl -X PUT x', 'cp x .claude/set*.json',
+                        'mv x .claude/settings.js?n', 'ln x ~/.claude/plugins/legion/hooks/run.sh'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Bash', _cwd=root, _plugin_root=root, command='echo x > hooks/run.sh'))
+        self.assertBlocked(run('Bash', _cwd=os.path.join(root, 'hooks'), _plugin_root=root, command='rm run.sh'))
+        self.assertAllowed(run('Bash', _cwd=root, _plugin_root=root, command='ls hooks'))
 
     def test_blocks_writes_to_plugin_files(self):
         root = os.path.join(os.getcwd(), 'tmp-plugin-root')

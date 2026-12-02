@@ -13,9 +13,11 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-WRITE = (r">|\b(?:tee|Set-Content|Out-File|Add-Content|cp|mv|Copy-Item|Move-Item|rm|del|Remove-Item|Rename-Item"
-         r"|New-Item|ln)\b|\bopen\([^)]*,|\.open\(\s*[^)\s]|write(?:File|_text|_bytes)|appendFile|createWriteStream"
-         r"|\b(?:copy\w*|move|rename\w*|replace|unlink|remove)\(|\b(?:sed|gsed|perl)\b[^;&|]*\s(?:-[a-z]*i|--in-place)")
+READERS = {"cat", "type", "head", "tail", "less", "more", "grep", "egrep", "rg", "findstr", "ls", "dir", "wc",
+           "diff", "jq", "echo", "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string",
+           "sls", "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
+           "convertfrom-json", "select-object", "where-object", "format-list", "out-string", "write-output"}
+GIT_READS = {"diff", "log", "show", "status", "blame", "ls-files"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -51,24 +53,47 @@ def protected(path, cwd):
     return None
 
 
-def shell_reason(command, cwd):
-    text = re.sub(r"[\"'`]", "", command)  # quotes may split a name: .claude/"settings".json
-    if not re.search(WRITE, re.sub(SAFE_REDIRECT, " ", text, flags=re.I), re.I):
-        return None
-    if re.search(SETTINGS, text, re.I):
+def touched(text, cwd):
+    """The block reason if the command names a protected file or runs inside a protected folder."""
+    if re.search(SETTINGS, text, re.I) or protected("settings.json", cwd) == MESSAGE:
         return MESSAGE
-    if re.search(PLUGINS, text, re.I):
+    if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
     for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
-        reason = protected(token, cwd)
         bare = not re.search(r"[\\/]", token)
-        if reason and not (bare and reason == PLUGIN_MESSAGE):  # bare words resolve into cwd: too broad for plugins
+        if not bare and (reason := protected(token, cwd)):
             return reason
+        if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
+            return MESSAGE  # a glob or variable under .claude could expand to a settings file
         # shortcut: a bare settings name only counts when the command names .claude (cd ~/.claude && ...);
         # cd via a variable ($CLAUDE_CONFIG_DIR) gets through, upgrade to real cd tracking if that shows up.
         if bare and ".claude" in text.casefold() and re.fullmatch(SETTINGS_NAME, windows_name(token).casefold()):
             return MESSAGE
     return None
+
+
+def read_only(command):
+    """True only when every command in the line is a known reader and nothing is written or substituted."""
+    command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
+    if re.search(r"\$\(|`|<\(|\$\{", command) or ">" in command:
+        return False
+    for part in re.split(r"[;&|\n]+", command):
+        words = re.sub(r"[\"']", "", part).split()
+        if not words:
+            continue
+        verb = re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")
+        if verb == "git":
+            if len(words) < 2 or words[1].casefold() not in GIT_READS:
+                return False
+        elif verb not in READERS:
+            return False
+    return True
+
+
+def shell_reason(command, cwd):
+    # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
+    reason = touched(re.sub(r"[\"'`]", "", command), cwd)  # quotes may split a name: .claude/"settings".json
+    return None if reason is None or read_only(command) else reason
 
 
 def check(tool, args, data):
