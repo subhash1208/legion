@@ -111,12 +111,10 @@ class MainTest(unittest.TestCase):
         self.assertEqual(log, ['prereqs'])
 
     def test_every_step_has_plain_title_and_why(self):
-        if not main.STEPS: self.skipTest('no real steps registered yet')
         for s in main.STEPS:
             for text in (s.title, s.why): self.assertTrue(0 < len(text) < 200, s.key)
 
     def test_real_step_order(self):
-        if not main.STEPS: self.skipTest('no real steps registered yet')
         self.assertEqual([s.key for s in main.STEPS], ['prereqs', 'plugins', 'mcp', 'floor', 'security'])
 
     def test_security_flag_parsed(self):

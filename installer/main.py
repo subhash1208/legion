@@ -6,7 +6,9 @@ from .runner import DryRunner, Runner
 from .steps import Context, Options, Outcome, Status, Step
 from .ui import Ui
 
-STEPS: list[Step] = []  # registered later: prereqs, plugins, mcp, floor, security
+from . import floor, mcp, plugins, prereqs, security
+
+STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP]
 CLOSING = 'Open Claude Code anywhere and say hi.'
 
 
