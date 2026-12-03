@@ -101,6 +101,17 @@ class RoutingApply(unittest.TestCase):
         (self.claude / 'agents' / 'legion-reviewer.md').unlink()
         self.assertTrue(self.apply())  # the situation changed, so it speaks again
 
+    def test_update_line_after_plugin_update(self):
+        self.assertIn('I set up', self.apply()[0])
+        (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'More.\n', encoding='utf-8')
+        self.assertIn("I updated Legion's agents", self.apply()[0])
+
+    def test_unreadable_agent_file_does_not_crash(self):
+        (self.claude / 'agents').mkdir(parents=True)
+        (self.claude / 'agents' / 'legion-reviewer.md').write_bytes(bytes([255, 254]) + b' not utf-8')
+        lines = self.apply()
+        self.assertTrue(any('legion-reviewer' in l and 'left it as it is' in l for l in lines), lines)
+
     def test_idempotent(self):
         self.assertTrue(self.apply('max'))
         files = list((self.claude / 'agents').glob('*.md')) + [self.claude / 'settings.json', self.legion / 'applied.json']

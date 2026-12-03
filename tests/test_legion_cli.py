@@ -41,7 +41,7 @@ class LegionCli(unittest.TestCase):
 
     def test_no_profile_yet(self):
         code, out = cli(self.home, 'profile')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)  # not set up yet is a normal state, not an error
         self.assertIn('/legion:start', out)
 
     def test_invalid_file_is_reported_not_crashed(self):

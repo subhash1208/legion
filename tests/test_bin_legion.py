@@ -25,7 +25,7 @@ class BinLegion(unittest.TestCase):
         env = {**os.environ, 'LEGION_HOME': home.as_posix()}
         r = subprocess.run([SH, (plugin / 'bin' / 'legion').as_posix(), 'profile'], capture_output=True, text=True,
                            env=env, timeout=60, cwd=tmp, stdin=subprocess.DEVNULL)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('No Legion profile yet', r.stdout)
 
 

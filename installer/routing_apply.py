@@ -36,7 +36,7 @@ def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
     lines, version, sources = [], _version(plugin_root), sorted((plugin_root / 'agent-templates').glob('*.md'))
     for src in sources:
         target = agents_dir / (PREFIX + src.stem + '.md')
-        current = target.read_text(encoding='utf-8') if target.exists() else None
+        current = target.read_text(encoding='utf-8', errors='replace') if target.exists() else None
         if current is not None and MARKER not in current:
             lines.append(f'You have your own {target.stem} agent, so I left it as it is.')
             continue
@@ -94,5 +94,6 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
         write_json_atomic(rec_path, new_record)
     out = kept if kept != record.get('said') else []
     if changed:
-        out.insert(0, f'I set up Legion\'s agents with the models for the {plan.capitalize()} plan.')
+        verb = 'updated' if record.get('version') else 'set up'  # a record means Legion ran here before
+        out.insert(0, f'I {verb} Legion\'s agents with the models for the {plan.capitalize()} plan.')
     return out

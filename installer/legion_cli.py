@@ -57,7 +57,10 @@ def parse(argv):
 def show(home) -> int:
     data = profile.read(home)
     if data is None:
-        print(BAD_PROFILE if profile.path(home).exists() else NO_PROFILE)
+        if not profile.path(home).exists():
+            print(NO_PROFILE)
+            return 0  # not set up yet is a normal state, not an error
+        print(BAD_PROFILE)
         return 1
     for key, label in LABELS.items():
         if key in data:
