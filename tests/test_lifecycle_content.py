@@ -48,6 +48,19 @@ class LifecycleContent(unittest.TestCase):
             self.assertIn(t.stem, produced)
             self.assertIn('## ', t.read_text(encoding='utf-8'), t.name)
 
+    def test_dropped_files_are_not_imported(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import import_aidlc
+        src = ROOT.parent / 'reference-repos' / 'aidlc-workflows'
+        if not src.exists():
+            self.skipTest('aidlc-workflows checkout not present')
+        generated = {rel for rel, _ in import_aidlc.jobs(src)}
+        self.assertTrue(import_aidlc.DROPPED)
+        for rel in import_aidlc.DROPPED:
+            self.assertNotIn(rel, generated)
+            self.assertFalse((LIFE / rel).exists(), rel)
+
     def test_credits(self):
         text = (ROOT / 'docs' / 'credits.md').read_text(encoding='utf-8')
         for word in ('AWS AI-DLC', 'b79f4317188f597e4f43def9483647dcaa8e0a0f', 'MIT-0'):

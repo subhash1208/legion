@@ -27,6 +27,9 @@ PROTOCOLS = {'stage-definition': 'stage-definition', 'stage-protocol': 'stage-pr
              'stage-protocol-checkpoint': 'checkpoint', 'stage-protocol-reviewer': 'reviewer',
              'stage-protocol-recovery': 'recovery', 'stage-protocol-loopback': 'loopback',
              'stage-protocol-summary': 'summary', 'stage-protocol-construction': 'construction'}
+# engine machinery with no Legion equivalent: never imported
+DROPPED = {'knowledge/shared/audit-format.md', 'knowledge/shared/state-template.md',
+           'knowledge/shared/worktree-info-schema.md', 'knowledge/shared/adding-a-repo.md'}
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
 
 CREDITS = f"""# Credits
@@ -115,7 +118,9 @@ def jobs(src):
         if name != 'shared' and name not in keep:
             continue
         for p in sorted(d.rglob('*.md')):
-            yield f'knowledge/{name}/{p.relative_to(d).as_posix()}', stamp(convert(read(p)))
+            rel = f'knowledge/{name}/{p.relative_to(d).as_posix()}'
+            if rel not in DROPPED:
+                yield rel, stamp(convert(read(p)))
 
 
 def used_roles(core):
