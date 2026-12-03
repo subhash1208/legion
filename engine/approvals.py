@@ -53,7 +53,9 @@ def flat(text):
 def is_legion_run(raw):
     """True for a plain `legion run ...` part: no substitution, redirect or subshell outside single quotes.
     `.<backslash>legion run` and `legion.cmd run` count."""
-    if re.search(r'[$`()<>{}]', re.sub(r"'[^']*'", '', raw)):
+    # only $( and backticks run inside double quotes, so a double-quoted span without them is plain text
+    literal = re.sub(r"'[^']*'|\"(?:(?!\$\(|`)[^\"])*\"", '', raw)
+    if re.search(r'[$`()<>{}]', literal):
         return False
     return bool(re.match(LEGION_RUN, re.sub(r'["\'`]', '', raw).replace(chr(92), '/'), re.I))
 
