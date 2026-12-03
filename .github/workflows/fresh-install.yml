@@ -64,7 +64,10 @@ jobs:
         shell: powershell
         run: |
           $env:Path = [Environment]::ExpandEnvironmentVariables([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User'))
-          powershell -ExecutionPolicy Bypass -File install.ps1 -Yes -Security manual -MarketplaceSource $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath second.log
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # cmd captures both streams: PowerShell 5.1 turns each stderr line (mise progress) into a stopping error
+          cmd /c "powershell -ExecutionPolicy Bypass -File install.ps1 -Yes -Security manual -MarketplaceSource %GITHUB_WORKSPACE% > second.log 2>&1"
+          $code = $LASTEXITCODE
+          Get-Content second.log
+          if ($code -ne 0) { exit 1 }
           $bad = Select-String -Path second.log -Pattern '^(Done|Problem)'
           if ($bad) { $bad; Write-Host 'WHAT: the second run changed something or failed (lines above).'; exit 1 }
