@@ -14,14 +14,15 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 91262e8028b06131b43c34da961c4c6559599b91 -->
-# feature scope
+# feature work type
 
-The full-lifecycle scope for new feature work at practical depth. Like
+The full-lifecycle work type for new feature work at practical depth. Like
 `enterprise`, it runs every stage in the graph, but the stage bodies apply
-Standard rather than Comprehensive depth — lighter ceremony, the same
+Standard rather than Comprehensive depth: lighter ceremony, the same
 end-to-end coverage from ideation through operation.
 
-Guard Policy defaults to off: changed inputs are recorded and announced, the run continues, and plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
+By default, changes to earlier inputs are recorded and announced and the run
+continues, without extra approval stops. The user stays in the loop.
 
 ## Why every stage
 
@@ -29,10 +30,9 @@ A new feature still needs the full arc: understand the problem
 (ideation), design it (inception), build and test it (construction), and
 operate it (operation). `feature` keeps all of those so nothing silently
 drops. The difference from `enterprise` is depth, expressed in the stage
-bodies and the org/team rule layers, not in which stages run.
+bodies, not in which stages run.
 
 ## Membership
 
-`feature` marks all 33 stages EXECUTE. It remains the implicit freeform fallback
-and is also available through `--scope feature` and the `/aidlc-feature` runner.
-There are no keyword triggers of its own.
+`feature` marks all 33 stages EXECUTE. It is the default work type when
+nothing else fits. There are no keyword triggers of its own.

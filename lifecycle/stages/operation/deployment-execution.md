@@ -35,104 +35,50 @@ scopes:
   - workshop
   - express
 inputs: CD pipeline config from deployment-pipeline stage, provisioned environments from environment-provisioning stage, built artifacts from Construction
-outputs: deployment-log.md, smoke-test-results.md, health-check-report.md, deployment-execution-questions.md (under this stage's record dir, engine-resolved)
+outputs: deployment-log.md, smoke-test-results.md, health-check-report.md, deployment-execution-questions.md under .legion/operation/deployment-execution/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: d8f707a34840b75cc0e1f99ed38ee3f1244cbe1a -->
 # Deployment Execution
 
+Lead: `pipeline-deploy`, with `legion-implementer` for fixes. Push the built artifacts to the target environment, check that they work, and record what happened. If there is no real deployment target, run `legion run skip deployment-execution --reason "<plain reason>"` and stop.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read CD pipeline config and deployment strategy from `<record>/operation/deployment-pipeline/` (if they exist)
-- Read environment inventory from `<record>/operation/environment-provisioning/` (if exists)
-- Read build/test results from `<record>/construction/build-and-test/` (if exists)
-- Read rollback runbook (if exists)
+- Read the CD config, deployment strategy and rollback runbook from `.legion/operation/deployment-pipeline/` (if they exist).
+- Read the environment inventory from `.legion/operation/environment-provisioning/` (if it exists).
+- Read the build and test results from `.legion/construction/build-and-test/` (if they exist).
 
-Incremental scopes (`bugfix`, `refactor`, and `security-patch`) plus `express`
-retain Build and Test but skip Environment Provisioning by design; `infra`
-retains both. Deployment Pipeline may also report skipped when the
-workspace's existing pipeline is already adequate; in that case its absent
-`cd-config` and `deployment-strategy` artifacts are expected, and this stage
-must inspect and use the real pipeline configuration in the workspace instead
-of invoking missing-artifact recovery. Inventory actual target environments
-from that workspace configuration and any approved Deployment Pipeline
-artifacts. For Express greenfield, deployment proceeds only when those files
-identify a real target; otherwise this CONDITIONAL stage reports skipped.
-Never invent an environment inventory or deployment path.
+Some work types skip environment provisioning or the deployment pipeline on purpose, or the pipeline already in the repository is adequate. In that case those artifacts are absent: read the real pipeline configuration in the repository and the target environments it names. Never invent an environment inventory or a deployment path. If nothing identifies a real target, skip the stage as above. Ask for the deployment host and the budget only if they are not already decided in earlier artifacts, through `legion run wait "<question>"`.
 
-### Step 2: Pre-Deployment Checks
+### Step 2: Pre-Deployment Checks and Questions
 
-When the deployment targets AWS (the pipeline or the deploy commands use the
-AWS CLI, CDK, SAM, or CloudFormation), first check the AWS identity from your
-own shell, before writing any question: run `aws sts get-caller-identity`
-with the profile and region the deployment will use (the same `AWS_PROFILE`
-and `AWS_REGION`, or the `--profile` and `--region` the pipeline names). A
-person's terminal can be signed in while the shell your harness runs commands
-in cannot see those credentials, and finding that out only when the deploy
-starts costs the time of every answer before it.
-
-- If the `aws` command itself is not installed, skip this check and go on: CDK
-  and SAM can deploy without the AWS CLI.
-- If it succeeds, go on. Never write the account ID or the full ARN into an
-  artifact, a questions file, or the audit: when you note the identity, keep
-  only the last four digits of the account (`********1234`) and the role or
-  user name.
-- If it fails (`NoCredentials`, `ExpiredToken`, `AccessDenied`, a missing
-  profile), do not ask any deployment question yet. Ask one question through
-  the stage-protocol.md question flow that says what failed, in the error's own
-  words, and the fix: the credentials must be visible to the shell this agent
-  runs commands in, so the person signs in again for that profile (for
-  example `aws sso login --profile <profile>`), makes the profile and region
-  available where the harness starts its shell (or restarts the harness from a
-  terminal where they are set), and replies when it is done. Then run the
-  check again; deploy only after it succeeds.
-
-The same failure later in this stage (a token that expires mid-deploy) is
-handled the same way: stop, ask with the fix, check again, then carry on.
-
-Create questions file covering:
+Write `.legion/operation/deployment-execution/deployment-execution-questions.md` with these questions, each with the answer you can support:
 - Are all pre-deployment checks passing?
 - Are database migrations required and tested?
 - Are dependent services available and healthy?
 - What is the deployment window?
 
-Follow stage-protocol.md question flow.
+If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`.
 
-### Step 3: Execute Deployment
+If the host is AWS, hand the identity and credential check to `legion-aws-platform` before anything else, and keep account IDs and full ARNs out of every artifact (last four digits at most). If a credential check fails at any point, including a token that expires mid-deploy, stop, tell the user plainly what failed and how to fix it through `legion run wait "<question>"`, and check again before going on.
 
-Push artifacts through the pipeline. Run smoke tests. Validate health checks. Execute database migrations if needed.
+### Step 3: Get the User's Approval, then Deploy
 
-### Step 4: Generate Artifacts
+Deploying is never automatic. Ask the user in plain words: what will be deployed, to which environment, at what cost if any, and whether a rollback is ready. Wait for an explicit yes through `legion run wait "<question>"`. When the user says yes, run `legion run approve deploy --said "<their exact words>"` (add `legion run approve spend --said "<their words>"` when the deployment costs money), and only then deploy. A guard blocks deploy, paid and destructive commands that have no recorded approval. If the answer is no or unclear, stop and do not deploy.
 
-Create deployment execution log, smoke test results, health check validation report, and database migration log (if applicable).
+After the approval, push the artifacts through the pipeline, run the migrations if needed, run the smoke tests and validate the health checks. If a smoke test or health check fails, roll back with the runbook and report the failure; never press on.
 
-### Step 5: Completion Handoff
+### Step 4: Write the Artifacts
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage deployment-execution --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+Under `.legion/operation/deployment-execution/` write:
+- `deployment-log.md`: what was deployed, where, when, the approval, and any migration log.
+- `smoke-test-results.md`: each smoke test and its result.
+- `health-check-report.md`: the health checks and what they showed.
 
-### Step 6: Present Completion & Request Approval
+### Last Step: Finish
 
-Completion emoji: :package:
-Review path: `<record>/operation/deployment-execution/`
-Standard 2-option approval (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/operation/deployment-execution/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `cd-config`, `deployment-strategy`, `environment-inventory`, `build-test-results`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: what was deployed, where, and whether the checks passed. Then run `legion run done deployment-execution`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

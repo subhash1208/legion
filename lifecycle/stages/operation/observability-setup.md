@@ -37,68 +37,48 @@ scopes:
   - workshop
   - express
 inputs: NFR design from nfr-design stage, infrastructure design from infrastructure-design stage, deployed application
-outputs: dashboards.md, alarms.md, slo-config.md, log-queries.md, tracing-config.md, anomaly-config.md, observability-setup-questions.md (under this stage's record dir, engine-resolved)
+outputs: dashboards.md, alarms.md, slo-config.md, log-queries.md, tracing-config.md, anomaly-config.md, observability-setup-questions.md under .legion/operation/observability-setup/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 84563dbfca5fe2fc9f51dad9dbe62f28fad702f2 -->
 # Observability Setup
 
+Lead: `operations`. Decide what to watch on the running system and set up your host's monitoring to do it: dashboards, alerts, service-level goals, logs and traces. If no deployed target exists, run `legion run skip observability-setup --reason "<plain reason>"` and stop.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read NFR design (observability strategy) from `<record>/construction/nfr-design/`
-- Read infrastructure design from `<record>/construction/infrastructure-design/`
-- Read deployment execution log from `<record>/operation/deployment-execution/`
+- Read the NFR design (the observability strategy) from `.legion/construction/nfr-design/`.
+- Read the infrastructure design from `.legion/construction/infrastructure-design/`.
+- Read the deployment log from `.legion/operation/deployment-execution/`.
 
-`express` skips NFR Design and Infrastructure Design by design. When those
-artifacts are absent, derive the minimum observable surface from approved
-requirements, the deployed application's workspace configuration, Build and
-Test results, and the Deployment Execution evidence. Ask for any SLO, signal,
-retention, or escalation decision that cannot be observed from those sources;
-never invent a missing design artifact. If no deployed target exists, this
-CONDITIONAL stage reports skipped.
+Some work types skip NFR and infrastructure design. When those are absent, derive the minimum observable surface from the approved requirements, the application's configuration in the repository, the build and test results and the deployment evidence. Decide any missing SLO, signal, retention or escalation point yourself and write it down as an assumption; never invent a missing design artifact.
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Open Points
 
-Create questions file covering:
-- What are the golden signals to track (latency, traffic, errors, saturation)?
-- What SLOs/SLIs are defined?
-- What dashboard layouts does the team need?
+Write `.legion/operation/observability-setup/observability-setup-questions.md` with these questions, each with the answer you can support:
+- Which golden signals do we track (latency, traffic, errors, saturation)?
+- Which SLOs and SLIs are defined?
+- Which dashboards does the team need?
 - What log retention and aggregation rules apply?
-- What distributed tracing instrumentation is needed?
+- What tracing is needed?
 
-Follow stage-protocol.md question flow.
+If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`.
 
-### Step 3: Generate Artifacts
+### Step 3: Write the Artifacts
 
-Create CloudWatch dashboard configurations, alarm definitions (with severity, SNS routing, escalation), SLO/SLI tracking configuration, CloudWatch Logs Insights saved queries, X-Ray tracing configuration, and anomaly detection configuration.
+Under `.legion/operation/observability-setup/` write the definitions for your host's monitoring (if the host is AWS, `legion-aws-platform` supplies the AWS-specific forms):
+- `dashboards.md`: the dashboards and what each panel shows.
+- `alarms.md`: each alert with its severity, where it is sent and how it escalates.
+- `slo-config.md`: the SLO and SLI tracking setup.
+- `log-queries.md`: the saved log queries.
+- `tracing-config.md`: the tracing setup.
+- `anomaly-config.md`: the anomaly detection setup.
 
-### Step 4: Completion Handoff
+Setting up monitoring that costs money (paid tiers, high-volume logs) needs the user's yes first with the cost stated (`legion run approve spend --said "<their exact words>"`).
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage observability-setup --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+### Last Step: Finish
 
-### Step 5: Present Completion & Request Approval
-
-Completion emoji: :eyes:
-Review path: `<record>/operation/observability-setup/`
-Standard 2-option approval (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/operation/observability-setup/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `performance-design`, `security-design`, `reliability-design`, `monitoring-design`, `infrastructure-specification`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: the signals, SLOs and alerts set up. Then run `legion run done observability-setup`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

@@ -32,63 +32,46 @@ scopes:
   - feature
   - workshop
 inputs: NFR requirements from nfr-requirements stage, NFR design from nfr-design stage, deployed application, observability data from observability-setup stage
-outputs: load-test-plan.md, test-results.md, nfr-validation-matrix.md, performance-validation-questions.md (under this stage's record dir, engine-resolved)
+outputs: load-test-plan.md, test-results.md, nfr-validation-matrix.md, performance-validation-questions.md under .legion/operation/performance-validation/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 780c58b6cb4bbc3e3f743a2bc112f81eec58488f -->
 # Performance Validation & Load Testing
 
+Lead: `tester`. Check under load that the system meets its performance targets. If there are no performance targets to validate, run `legion run skip performance-validation --reason "<plain reason>"` and stop.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read NFR requirements from `<record>/construction/nfr-requirements/`
-- Read NFR design from `<record>/construction/nfr-design/`
-- Read observability configuration from `<record>/operation/observability-setup/`
+- Read the NFR requirements from `.legion/construction/nfr-requirements/`.
+- Read the NFR design from `.legion/construction/nfr-design/`.
+- Read the monitoring configuration from `.legion/operation/observability-setup/`.
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Open Points
 
-Create questions file covering:
-- What are the expected traffic patterns (steady state, peak, burst)?
+Write `.legion/operation/performance-validation/performance-validation-questions.md` with these questions, each with the answer you can support:
+- What are the expected traffic patterns (steady, peak, burst)?
 - What are the target latency percentiles (p50, p95, p99)?
 - What throughput must the system sustain?
 - Where are the likely bottlenecks?
 
-Follow stage-protocol.md question flow.
+If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`.
 
-### Step 3: Design and Execute Tests
+### Step 3: Design and Run the Tests
 
-Design load test plan, execute performance tests against production-like environments, analyze results using CloudWatch/X-Ray evidence.
+Design the load test plan and write it to `load-test-plan.md`. Run the tests against a production-like environment, never against production, and judge the results with your host's monitoring and tracing evidence. A load test that costs money, or that runs against a shared or live system, needs the user's yes first with the cost stated (`legion run approve spend --said "<their exact words>"`). If the answer is no, say which targets could not be validated.
 
-### Step 4: Generate Artifacts
+### Step 4: Write the Artifacts
 
-Create load test plan, performance test results (latency, throughput, error rates), bottleneck analysis, auto-scaling validation report, capacity planning recommendations, and NFR validation matrix (target vs. actual).
+Under `.legion/operation/performance-validation/` write:
+- `load-test-plan.md`: the scenarios, the load and the pass criteria.
+- `test-results.md`: latency, throughput and error rates, the bottleneck analysis, the auto-scaling check and capacity recommendations.
+- `nfr-validation-matrix.md`: each target against the measured value, pass or fail.
 
-### Step 5: Completion Handoff
+A missed target that needs a design change is a defect: run `legion run reopen <slug> --reason "<plain reason>"` for the stage that owns the fix (never `legion run wait` for a defect).
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage performance-validation --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+### Last Step: Finish
 
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :zap:
-Review path: `<record>/operation/performance-validation/`
-Standard 2-option approval (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/operation/performance-validation/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `performance-requirements`, `scalability-requirements`, `performance-design`, `scalability-design`, `dashboards`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: which targets passed and which missed. Then run `legion run done performance-validation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

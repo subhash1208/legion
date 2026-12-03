@@ -38,63 +38,46 @@ scopes:
   - feature
   - workshop
 inputs: All Operation phase artifacts, production monitoring data
-outputs: slo-report.md, cost-analysis.md, drift-report.md, feedback-loop.md, feedback-optimization-questions.md (under this stage's record dir, engine-resolved)
+outputs: slo-report.md, cost-analysis.md, drift-report.md, feedback-loop.md, feedback-optimization-questions.md under .legion/operation/feedback-optimization/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 3858f2e3864663f4b5c41555fc3eca8b79c99f3e -->
 # Continuous Feedback & Optimization
 
+Lead: `operations`. Look at how the running system is doing against its goals, find what to improve, and feed it back into the next round of work. If nothing is running yet, run `legion run skip feedback-optimization --reason "<plain reason>"` and stop.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read observability setup from `<record>/operation/observability-setup/`
-- Read performance validation results from `<record>/operation/performance-validation/`
-- Read SLO/SLI configuration
-- Read infrastructure design for drift comparison
+- Read the monitoring setup from `.legion/operation/observability-setup/`.
+- Read the load test results from `.legion/operation/performance-validation/`.
+- Read the SLO configuration and the infrastructure design (to compare against what is actually running).
 
-### Step 2: Generate Questions
+### Step 2: Settle the Open Points
 
-Create questions file covering:
-- Are SLOs being met? What is the error budget burn rate?
+Write `.legion/operation/feedback-optimization/feedback-optimization-questions.md` with these questions, each with the answer the evidence supports:
+- Are the SLOs being met? How fast is the error budget burning?
 - Are there cost optimization opportunities?
 - Is there configuration or infrastructure drift?
-- What user behavior patterns suggest new features or issues?
+- What user behavior suggests new features or issues?
 - What operational toil can be automated?
 
-Follow stage-protocol.md question flow.
+If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`.
 
-### Step 3: Generate Artifacts
+### Step 3: Write the Artifacts
 
-Create SLO compliance report, AWS Cost Explorer analysis & optimization recommendations, AWS Config drift detection report, Trusted Advisor recommendations review, operational insights & improvement proposals, and feedback loop document (inputs to next Ideation cycle).
+Under `.legion/operation/feedback-optimization/` write:
+- `slo-report.md`: SLO compliance and error budget.
+- `cost-analysis.md`: where the money goes and what to cut, from your host's billing and advisory tools. If the host is AWS, `legion-aws-platform` can do this.
+- `drift-report.md`: differences between the designed and the running configuration.
+- `feedback-loop.md`: operational insights and improvement proposals, written as the starting input for the next round of work.
 
-### Step 4: Completion Handoff
+Suggesting an optimization is fine. Making a change that spends money or cannot be undone needs the user's yes first (`legion run approve spend|irreversible --said "<their exact words>"`).
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage feedback-optimization --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+### Last Step: Finish
 
-### Step 5: Present Completion & Request Approval
+Show the user a one-line summary: the SLO status and the top improvements. Then run `legion run done feedback-optimization`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
 
-Completion emoji: :recycle:
-Review path: `<record>/operation/feedback-optimization/`
-Approval gate: Approve (workflow complete) / Request Changes.
-
-This is the final stage. Upon approval, the full AI-DLC workflow is complete. The feedback loop document feeds insights back into the next Ideation cycle if the user chooses to continue iterating.
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/operation/feedback-optimization/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `dashboards`, `alarms`, `slo-config`, `deployment-log`, `load-test-results`, `incident-plan`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+This is the last stage of the lifecycle. The feedback loop document is what a new run starts from if the user chooses to keep iterating.

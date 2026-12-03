@@ -2,7 +2,7 @@
 slug: environment-provisioning
 phase: operation
 execution: CONDITIONAL
-condition: Execute when AWS environments need provisioning or validation
+condition: Execute when environments need provisioning or validation
 lead_agent: pipeline-deploy
 support_agents:
   - devsecops
@@ -27,62 +27,46 @@ scopes:
   - infra
   - workshop
 inputs: Infrastructure design from infrastructure-design stage, CD pipeline config from deployment-pipeline stage
-outputs: environment-inventory.md, validation-report.md, environment-provisioning-questions.md (under this stage's record dir, engine-resolved)
+outputs: environment-inventory.md, validation-report.md, environment-provisioning-questions.md under .legion/operation/environment-provisioning/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: af13d98f5db47b52a4926e25a900c7e4d4081911 -->
 # Environment Provisioning
 
+Lead: `pipeline-deploy`. Create and check the environments the application runs in, using the infrastructure code that code generation wrote and build and test checked. This stage applies that code; it does not author it. If no environment needs provisioning or checking, run `legion run skip environment-provisioning --reason "<plain reason>"` and stop.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read infrastructure design from `<record>/construction/infrastructure-design/`
-- Read security requirements from `<record>/construction/nfr-requirements/`
+- Read the infrastructure design from `.legion/construction/infrastructure-design/`.
+- Read the security requirements from `.legion/construction/nfr-requirements/`.
 
-### Step 2: Generate Clarifying Questions
+Ask for the deployment host and the budget only if they are not already decided in earlier artifacts, through `legion run wait "<question>"`.
 
-Create questions file covering:
-- Are all environments provisioned per Infra Design?
-- Are VPCs, subnets, security groups, NACLs correct?
-- Are secrets in Secrets Manager / Parameter Store correctly injected?
-- Is cross-account / cross-VPC connectivity validated?
+### Step 2: Settle the Open Points
 
-Follow stage-protocol.md question flow.
+Write `.legion/operation/environment-provisioning/environment-provisioning-questions.md` with these questions, each with the answer you can support:
+- Are all environments provisioned as the infrastructure design says?
+- Are the network and access rules correct (networks, firewalls, who can reach what)?
+- Are secrets stored in your host's secret store and injected correctly, never written into files?
+- Is connectivity between accounts, networks or services validated?
 
-### Step 3: Provision and Validate
+If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`.
 
-Provision target AWS environments using the IaC that Code Generation wrote under Plan Approval and Build and Test checked. This stage applies that IaC; it does not author it. When a change the provisioning needs is missing from that IaC, stop and name the gap rather than writing it here. Validate infrastructure configuration.
+### Step 3: Get the User's Approval, then Provision
 
-### Step 4: Generate Artifacts
+Creating environments usually costs money and changes real systems. Ask the user in plain words: what will be created, where, and the expected cost. Wait for an explicit yes through `legion run wait "<question>"`. When the user says yes, run `legion run approve spend --said "<their exact words>"` (and `legion run approve irreversible --said "<their words>"` for anything that destroys or replaces existing resources, and `legion run approve deploy --said "<their words>"` when it touches a live environment). A guard blocks deploy, paid and destructive commands that have no recorded approval. If the answer is no or unclear, stop and do not provision.
 
-Create provisioned environment inventory, infrastructure validation report, secrets & parameter store audit, stack deployment logs, and environment health check results.
+After the approval, apply the infrastructure code to the target environments and validate the result. When a change is missing from that code, stop and name the gap rather than writing it here. If the host is AWS, hand the AWS-specific work to `legion-aws-platform`.
 
-### Step 5: Completion Handoff
+### Step 4: Write the Artifacts
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage environment-provisioning --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+Under `.legion/operation/environment-provisioning/` write:
+- `environment-inventory.md`: each environment, what was created, and how to reach it (no secrets, no account IDs).
+- `validation-report.md`: the infrastructure checks, the secrets audit and the environment health results.
 
-### Step 6: Present Completion & Request Approval
+### Last Step: Finish
 
-Completion emoji: :cloud:
-Review path: `<record>/operation/environment-provisioning/`
-Standard 2-option approval (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/operation/environment-provisioning/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `infrastructure-specification`, `cd-config`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: the environments created and the cost incurred. Then run `legion run done environment-provisioning`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
