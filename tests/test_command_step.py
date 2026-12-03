@@ -33,8 +33,11 @@ class CommandStep(unittest.TestCase):
         sh = (self.bin / 'legion').read_text(encoding='utf-8')
         self.assertIn("'C:/Py thon/python.exe' -P -B -m installer.legion_cli \"$@\"", sh)  # -P: never cwd first
         self.assertIn('PYTHONPATH=', sh)
-        cmd = (self.bin / 'legion.cmd').read_text(encoding='utf-8')
-        self.assertIn('"C:/Py thon/python.exe" -P -B -m installer.legion_cli %*', cmd)
+        if os.name == 'nt':
+            cmd = (self.bin / 'legion.cmd').read_text(encoding='utf-8')
+            self.assertIn('"C:/Py thon/python.exe" -P -B -m installer.legion_cli %*', cmd)
+        else:
+            self.assertFalse((self.bin / 'legion.cmd').exists())  # .cmd is written on Windows only
         self.assertTrue((self.claude / 'agents' / 'legion-reviewer.md').exists())  # agents exist from the first session
         files = {p: p.stat().st_mtime_ns for p in self.legion.rglob('*') if p.is_file()}
         o2 = self.go()
