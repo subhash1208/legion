@@ -68,7 +68,7 @@ Write `.legion/inception/contract-design/contract-design-questions.md`. For each
 - Versioning and breaking-change policy
 - Error, timeout and retry behaviour at each boundary
 
-Scan the answers for vague wording and contradictions, and resolve them before moving on. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. This stage decides for itself. Only a security choice that the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
+Scan the answers for vague wording and contradictions, and resolve them before moving on. This stage decides for itself. Only a security choice that the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
 
 ### Step 3: Write the Contract Summary
 

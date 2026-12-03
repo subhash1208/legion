@@ -8,7 +8,7 @@ support_agents:
   - tester
   - implementer
   - devsecops
-mode: subagent
+mode: inline
 summary_confirmation: required
 produces:
   - team-practices
@@ -52,7 +52,7 @@ outputs: "team-practices.md, discovered-rules.md, evidence.md, practices-discove
 <!-- import-hash: 1e538428a58b44c1d7cbd7c4f7fc8d401fc3021b -->
 # Practices Discovery
 
-Lead: `pipeline-deploy`, supported by `tester`, `implementer` and `devsecops`. Discover how the team works: way of working, walking-skeleton stance, testing posture, deployment, and code style. The lead drafts; the support agents inspect the draft independently; the lead settles the practice choices and writes the result into the project memory.
+Lead: `pipeline-deploy`, supported by `tester`, `implementer` and `devsecops`. Discover how the team works: way of working, walking-skeleton stance, testing posture, deployment, and code style. This stage runs inline: the conductor works as the pipeline-deploy lead and dispatches the support agents itself. The lead drafts; the support agents inspect the draft independently; the lead settles the practice choices and writes the result into the project memory.
 
 ## Steps
 
@@ -66,7 +66,7 @@ Do not skip this stage because of the project type. If the stage truly does not 
 
 ### Step 2: Lead Draft
 
-The lead (`legion-pipeline-deploy`) drafts all four artifacts under `.legion/inception/practices-discovery/`:
+The lead (the conductor, in the `legion-pipeline-deploy` role) drafts all four artifacts under `.legion/inception/practices-discovery/`:
 
 - **Brownfield:** inspect git history, CI and deployment configuration, and the reverse-engineering artifacts. Infer branching strategy, deployment cadence, environment topology and visible team conventions.
 - **Greenfield:** propose defaults for the five areas.
@@ -76,7 +76,7 @@ Only the lead edits these four artifacts.
 
 ### Step 3: Independent Support Review
 
-Dispatch the support agents as subagents, one brief each, in parallel when you can. Each gets only the draft paths and the paths of the evidence; no brief contains another agent's contribution, so the reviews stay independent. Roster:
+The conductor dispatches each support agent (`legion-tester`, `legion-implementer`, `legion-devsecops`) as a subagent, one brief each, in parallel when you can. Each gets only the draft paths and the paths of the evidence; no brief contains another agent's contribution, so the reviews stay independent. Roster:
 
 - `legion-tester`: testing posture, coverage tooling, CI quality gates, test patterns, and gaps
 - `legion-implementer`: naming, layer boundaries, error handling, file organization, code-style conventions

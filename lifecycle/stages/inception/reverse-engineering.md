@@ -6,7 +6,7 @@ condition: Execute when project is brownfield. On rerun, reuse an earlier scan o
 lead_agent: implementer
 support_agents:
   - architect
-mode: subagent
+mode: inline
 produces:
   - business-overview
   - architecture
@@ -39,7 +39,7 @@ outputs: "business-overview.md, architecture.md, code-structure.md, api-document
 <!-- import-hash: 4bd7cb12954157fe9c00e0e8785f93c9415b9981 -->
 # Reverse Engineering
 
-Lead: `implementer`, supported by `architect`. Analyze an existing codebase and write down what it does, how it is built, and how healthy it is, so later stages design changes that fit it. The scan only reads the code. It runs none of the project's tests, builds or programs unless the user asked for that.
+Lead: `implementer`, supported by `architect`. This stage runs inline: the conductor dispatches `legion-implementer` and `legion-architect` itself. Analyze an existing codebase and write down what it does, how it is built, and how healthy it is, so later stages design changes that fit it. The scan only reads the code. It runs none of the project's tests, builds or programs unless the user asked for that.
 
 ## Steps
 
@@ -51,7 +51,7 @@ Artifacts for this stage live under `.legion/inception/reverse-engineering/`. If
 
 ### Step 2: Code Scan
 
-The implementer (`legion-implementer`) scans the codebase. Dispatch it as a subagent with the repository root, what this work is about, the breadth (the whole repository or a named area), and the depth the plan uses (Minimal, Standard or Comprehensive). Let it find the source itself.
+The conductor dispatches `legion-implementer` to scan the codebase, with the repository root, what this work is about, the breadth (the whole repository or a named area), and the depth the plan uses (Minimal, Standard or Comprehensive). Let it find the source itself.
 
 It looks at:
 - All packages and modules, and their purposes
@@ -68,7 +68,7 @@ The implementer writes its structured results to `.legion/inception/reverse-engi
 
 ### Step 3: Synthesis
 
-The architect (`legion-architect`) synthesizes the scan into nine artifacts under `.legion/inception/reverse-engineering/`. It reads the scan file and the template `lifecycle/knowledge/implementer/re-artifacts.md`, and follows the same skip rules when it checks the source. If you work alone, the implementer does this step too.
+The conductor dispatches `legion-architect` to synthesize the scan into nine artifacts under `.legion/inception/reverse-engineering/`. It reads the scan file and the template `lifecycle/knowledge/implementer/re-artifacts.md`, and follows the same skip rules when it checks the source. If you work alone, the implementer scan and this step are done by the conductor itself.
 
 1. **business-overview.md**: business domain, purpose, key functionality
 2. **architecture.md**: system architecture, patterns, component relationships, with Mermaid diagrams. It must include an Interaction Diagrams section showing how business transactions are implemented across components (sequence or flow diagrams).

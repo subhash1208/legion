@@ -49,7 +49,7 @@ outputs: bolt-plan.md, team-allocation.md, risk-order-rationale.md, external-dep
 <!-- import-hash: 7b64d6cdfb5d71772910b9c0bb56173898adbe10 -->
 # Delivery Planning
 
-Lead: `product`, supported by `architect`. The last Inception stage. Plan the Bolt sequence: the order in which units of work go through Construction. Units Generation produced the dependency graph (what can depend on what); this stage chooses a path through it. Economic value cannot be derived from the graph, so the choice is recorded with its reasoning.
+Lead: `product`, supported by `architect`. The last Inception stage. Plan the Bolt sequence (a Bolt is one small, shippable slice of work, ending in something that runs): the order in which units of work go through Construction. Units Generation produced the dependency graph (what can depend on what); this stage chooses a path through it. Economic value cannot be derived from the graph, so the choice is recorded with its reasoning.
 
 ## Steps
 
@@ -78,7 +78,7 @@ If a term cannot be explained in a clause, use plain words instead.
 
 ### Step 3: Settle the Open Points
 
-Write `.legion/inception/delivery-planning/delivery-planning-questions.md`. Record the answer you can support from the inputs and fill every `[Answer]:` tag. Mark an assumption where the inputs are silent. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+Write `.legion/inception/delivery-planning/delivery-planning-questions.md`. Record the answer you can support from the inputs, and mark an assumption where the inputs are silent. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 Strategic points (one answer for the project):
 - What to build first: the riskiest parts, the most valuable parts, a thin end-to-end slice, or a mix? If a mix, which approach applies where.
@@ -105,7 +105,7 @@ The stage decides for itself. Only a budget, a stack choice, or a security choic
 
 Write these four files under `.legion/inception/delivery-planning/`. The user reads them, so each file defines its terms of art at first use and stands alone.
 
-- `bolt-plan.md`: the ordered Bolts. Each entry gives the unit(s) of work, the walking-skeleton marker if it applies, the definition of done, the confidence hypothesis ("what will shipping this prove?") and the expected demo. End it with the project's **verification command**: a real project check (`pytest`, `npm test`, `make check`, or the project's equivalent) that Construction runs after each unit. It must cover every test level the project's testing rules require and the coverage check; when a required level cannot run on this machine (no container runtime, no running service), say which tests the command will not run and why. If no runnable check exists yet (a new project), say the first Construction stage will define it. Never invent a placeholder command.
+- `bolt-plan.md`: the ordered Bolts. Each entry gives the unit(s) of work, the walking-skeleton marker if it applies, the definition of done, the confidence hypothesis ("what will shipping this prove?") and the expected demo. End it with the project's **verification command**: a real project check (`pytest`, `npm test`, `make check`, or the project's equivalent) that the construction stage runs after each unit it builds (construction runs once for the whole project). It must cover every test level the project's testing rules require and the coverage check; when a required level cannot run on this machine (no container runtime, no running service), say which tests the command will not run and why. If no runnable check exists yet (a new project), say the first Construction stage will define it. Never invent a placeholder command.
 - `team-allocation.md`: who builds each Bolt. Use the teams from `team-formation` when it ran; otherwise `legion-implementer` builds every Bolt. With more than one team this is the program board.
 - `risk-order-rationale.md`: why the Bolts are in this order: WSJF-style scoring, a risk-first argument, a walking-skeleton-first argument, or a value-first argument, naming the heuristic used.
 - `external-dependency-map.md`: gated items (external APIs, data availability windows, approval lead times, hand-offs from other teams) mapped to the Bolts that consume them. Keep it short or empty when the work is fully self-contained.

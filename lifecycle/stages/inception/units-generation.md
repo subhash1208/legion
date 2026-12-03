@@ -2,7 +2,7 @@
 slug: units-generation
 phase: inception
 execution: ALWAYS
-condition: Always executes when in scope. Produces the dependency DAG that Stage 2.9 Delivery Planning consumes for Bolt sequencing. In the compiled scope grid, 2.7 (Units Generation) and 2.9 (Delivery Planning) travel together — both EXECUTE or both SKIP per scope.
+condition: Always runs. Its dependency graph feeds Delivery Planning.
 lead_agent: architect
 support_agents:
   - product
