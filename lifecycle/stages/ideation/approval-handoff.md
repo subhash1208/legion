@@ -42,7 +42,7 @@ scopes:
   - enterprise
   - feature
 inputs: All Ideation phase artifacts (intent, market research, feasibility, scope, team, mockups)
-outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md under .legion/ideation/<slug>/
+outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md, phase-check-ideation.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -73,7 +73,7 @@ Write `.legion/ideation/approval-handoff/approval-handoff-questions.md`. For eac
 - Does the market research support going ahead?
 - Is the team or the capacity in place?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If the budget is unknown and the user has not stated one, that is a budget question: ask it.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. If the budget is unknown and the user has not stated one, that is a budget question: ask it.
 
 ### Step 3: Compile the Initiative Brief
 
@@ -93,7 +93,7 @@ Write `.legion/ideation/approval-handoff/decision-log.md`: every decision made d
 Check that the chain holds together before inception starts:
 - Intent, scope and intent backlog are consistent
 - Every in-scope item has feasibility backing, or a stated assumption
-- Write the result to `.legion/verification/phase-check-ideation.md`
+- Write the result to `.legion/ideation/approval-handoff/phase-check-ideation.md`
 
 ### Last Step: Finish
 

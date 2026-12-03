@@ -54,7 +54,7 @@ Write `.legion/ideation/intent-capture/intent-capture-questions.md`: each point 
 - Is there a communication or reporting cadence?
 - What does this first version leave out? The work type is already chosen; ask only what the product should not do, never whether the work type is right.
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. The problem itself is the one thing to ask the user about if the request does not make it clear. Use `legion run wait "<question>"` and nothing else.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. The problem itself is the one thing to ask the user about if the request does not make it clear. Use `legion run wait "<question>"` and nothing else.
 
 ### Step 3: Analyze
 

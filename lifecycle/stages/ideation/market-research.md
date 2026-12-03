@@ -48,7 +48,7 @@ Write `.legion/ideation/market-research/market-research-questions.md` listing ea
 - Build, buy or partner?
 - How large is the audience being targeted?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. Use web search for current facts and name the source of each one.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Use web search for current facts and name the source of each one.
 
 ### Step 3: Analyze
 

@@ -39,7 +39,7 @@ outputs: feasibility-assessment.md, constraint-register.md, raid-log.md, feasibi
 <!-- import-hash: 6dafec4bf722680c01f81d1bdee624a6847edb89 -->
 # Feasibility & Constraint Analysis
 
-Lead: `architect`, with `legion-compliance` for regulatory points and `legion-aws-platform` only when the host is AWS.
+Lead: `architect`, with `compliance` for regulatory points and `aws-platform` only when the host is AWS.
 
 ## Steps
 
@@ -59,7 +59,7 @@ Write `.legion/ideation/feasibility/feasibility-questions.md`. List each point b
 - Are there organizational blockers (a change freeze, competing priorities)?
 - When the host is AWS: which AWS services and accounts are in use?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 ### Step 3: Analyze
 

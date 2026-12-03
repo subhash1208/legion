@@ -32,7 +32,7 @@ outputs: team-assessment.md, skill-matrix.md, mob-composition.md, team-formation
 <!-- import-hash: 48eefb4d2cee52c11427aa278a92ff5e3ac8f9a5 -->
 # Team Formation & Planning
 
-Lead: `product`. Work out who is available, what skills the work needs, and where the gaps are. Skip it for a solo developer or a small team.
+Lead: `product`. Work out who is available, what skills the work needs, and where the gaps are. For a solo developer or a small team, skip it: run `legion run skip team-formation --reason "<plain reason>"`.
 
 ## Steps
 
@@ -53,7 +53,7 @@ Write `.legion/ideation/team-formation/team-formation-questions.md`. For each po
 - Are external partners or contractors needed?
 - Who decides in each phase?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 ### Step 3: Analyze
 

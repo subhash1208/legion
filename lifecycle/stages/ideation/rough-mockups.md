@@ -37,7 +37,7 @@ outputs: wireframes.md, user-flow.md, rough-mockups-questions.md under .legion/i
 <!-- import-hash: 3ed2ebec3eb87e397d1ea65855650bfbeb462519 -->
 # Rough Mockups & Concept Visualization
 
-Lead: `legion-design`, supported by `product`. Make the idea visible cheaply so people can react to it before anything is built.
+Lead: `design`, supported by `product`. Make the idea visible cheaply so people can react to it before anything is built.
 
 ## Steps
 
@@ -57,7 +57,7 @@ Write `.legion/ideation/rough-mockups/rough-mockups-questions.md`. For each poin
 - Accessibility needs (WCAG level, screen readers, keyboard-only use)
 - For non-UI work: the key system interactions and data flows
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 ### Step 3: Analyze
 
