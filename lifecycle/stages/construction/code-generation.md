@@ -58,7 +58,7 @@ outputs: application code in the project, plus code-generation-plan.md, unit-tes
 <!-- import-hash: 11e4b184435ffde8b829b43b0553102c82c2027f -->
 # Code Generation
 
-Lead: `implementer`, reviewed by `legion-reviewer`. Plan the build, then write the code and tests. This stage runs as a subagent: you write the plan, the tests and the code, and you never dispatch other agents. The conductor dispatches `legion-tester` and `legion-reviewer` around you.
+Lead: `implementer`, reviewed by `legion-reviewer`. Plan the build, then write the production code. This stage runs as a subagent: you write the plan and the production code, and you never dispatch other agents or edit test files. The conductor dispatches `legion-tester` to write the test files, before you for test-first methodologies and after you for test-after, and dispatches `legion-reviewer` once the Step 5 files exist.
 
 Construction runs once for the whole project. If the work has units of work, build them one after another inside this stage, with a section per unit in each artifact.
 
@@ -115,11 +115,11 @@ Add the work type's floor on top: `mvp`, `enterprise`, `feature` and `infra` als
 - the line "Run the selected tests in CI before merge." only when the plan runs CI Pipeline
 
 Order the plan steps by the methodology:
-- **TDD**: for each testable layer (data, repository, business logic, API, frontend), a Red step (failing tests), a Green step (minimal code), then Refactor while green.
+- **TDD**: for each testable layer (data, repository, business logic, API, frontend), a Red step (the tester writes failing tests), a Green step (you write minimal code), then Refactor while green.
 - **BDD**: executable scenarios first for each observable feature slice, implement the slice across every layer, run the scenarios green, then refactor.
 - **ATDD**: acceptance tests first for the whole feature, implement against them, run them green, then refactor.
 - **Mixed**: keep the exact ordering the rules state.
-- **Test-after**: for each layer, implement it, then write and run its tests.
+- **Test-after**: for each layer, you implement it, then the tester writes and runs its tests.
 
 Test-runner readiness comes before the first executable test step: on a new project, bootstrap the minimal runner, configuration and dependency; on brownfield, verify the command first. A Red or Green step is invalid if no runnable command exists. Number the steps. Keep dependency order, deviating only when the architecture requires it.
 
@@ -141,14 +141,14 @@ Add `- Adds: <how many data-model elements no requirement asks for, then their n
 
 Put a `## Plan Approval` section in the plan.
 
-- Under `approvals=strict`, the conductor shows the user the Summary lines through `legion run wait "<the summary and: build this plan, or what should change?>"`, and no code is written until they approve. When they ask for changes, revise the plan and ask again. Record their decision, in their words, under `## Plan Approval`. When they approve and ask for a small change in the same reply, make it in the plan first.
+- Under `approvals=strict`, ask for plan approval with `legion run wait "<the summary and: build this plan, or what should change?>"` before any code is written (the engine's end-of-stage stop at `legion run done` is separate). When they ask for changes, revise the plan and ask again. Record their decision, in their words, under `## Plan Approval`. When they approve and ask for a small change in the same reply, make it in the plan first.
 - Under any other approval setting, write "Not required for this approval setting." under `## Plan Approval` and go on to Step 4. If the user asks to see the plan, show it.
 
 Anything that spends money or deploys is a separate approval and is not part of this stage.
 
 ### Step 4: Generate
 
-Say once, in one line, how many plan steps will be built. Then work through the plan step by step, in order, ticking each box as you finish it. Write all code, test files and configuration in the project. Follow the Testing Contract exactly: for TDD record each Red command's failing output before Green; for BDD and ATDD record the first scenario or acceptance run's failing output before the implementation. A data-model element nothing in the approved plan asks for is built only after the plan names it: add it to the plan as its own step, with its `## Assumptions` line and the `Adds:` line, and only then write the code. Surface a defined target you cannot meet; never relax it.
+Say once, in one line, how many plan steps will be built. Then work through the plan step by step, in order, ticking each box as you finish it. Write the production code and configuration in the project. Test files are written by `legion-tester`, which the conductor dispatches in the order the Testing Contract sets: test-first (TDD, BDD, ATDD) puts the tester before you for each step, so you implement against its failing tests, and test-after puts it after you. Follow the Testing Contract exactly: for TDD each Red command's failing output is recorded before Green; for BDD and ATDD the first scenario or acceptance run's failing output is recorded before the implementation. A data-model element nothing in the approved plan asks for is built only after the plan names it: add it to the plan as its own step, with its `## Assumptions` line and the `Adds:` line, and only then write the code. Surface a defined target you cannot meet; never relax it.
 
 ### Step 5: Write the Summary
 
@@ -179,4 +179,4 @@ The conductor dispatches the reviewer (`legion-reviewer`, read-only) once the St
 
 ### Last Step: Finish
 
-Show the user a one-line summary: files written, tests written, and any tests not run. Then the conductor runs `legion run done code-generation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary: files written, tests planned, and any tests not run. Then the conductor runs `legion run done code-generation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

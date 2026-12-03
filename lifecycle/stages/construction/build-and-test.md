@@ -8,6 +8,8 @@ lead_agent: tester
 support_agents:
   - devsecops
 mode: inline
+reviewer: reviewer
+reviewer_max_iterations: 2
 produces:
   - build-instructions
   - build-and-test-summary
@@ -115,7 +117,7 @@ Run the commands you documented:
 
 1. **Fix it here (at most 2 attempts).** For causes inside this stage (test configuration, build scripts, environment, an executable target check): read the evidence, fix it, re-run the step, and refresh the matrix.
 2. **Classify and estimate.** When those attempts are used up, or the cause is upstream, decide whether the cause is in the generated code or tests (any size) or in an approach chosen at code generation (library or version, container image, instance type, algorithm, flag). Look for a fix in a swappable dimension (a newer image, driver or flag) and estimate its impact: effort, money, risk. Never rule out a feasible path without estimating it.
-3. **Loop back, up to 3 times.** When a fix with an estimated impact exists and fewer than 3 entries are in the Loop-Back Log, record the diagnosis and fix plan in the log. The conductor then sends the fix to `legion-implementer` for code changes (and `legion-tester` for test changes) and this stage runs again. Add to the results file; never rewrite it, so the log survives. A fix that spends money needs an approval first.
+3. **Loop back, up to 3 times.** When a fix with an estimated impact exists and fewer than 3 entries are in the Loop-Back Log, record the diagnosis and fix plan in the log (add to the results file; never rewrite it, so the log survives). For a defect in the code, the conductor then runs `legion run reopen code-generation --reason "<the diagnosed defect>"`, which sets code-generation and every later stage back to pending; when code-generation is done again, this stage runs again. For a defect only in the tests, the conductor sends it to `legion-tester` and no reopen is needed. A fix that spends money needs an approval first.
 4. **Ask.** When there is no estimated fix, or the 3 loop-backs are used up, write the failure to `build-test-results.md` and ask the user with `legion run wait "<question>"`, listing every candidate fix with its estimated impact. When no fix exists, say so and drop the "retry with a fix" option. Giving up is the user's decision, never yours.
 
 **On success**: only when every command passed and every applicable target is `Met` (or the single explanatory `N/A` row stands), mark the summary's readiness as successful.
