@@ -78,7 +78,8 @@ def protected(path, cwd):
 
 def touched(text, cwd):
     """The block reason if the command names a protected file or runs inside a protected folder."""
-    # shortcut: a custom LEGION_HOME reached through a variable (cd $LEGION_HOME) is not seen, like CLAUDE_CONFIG_DIR below.
+    # shortcut: $LEGION_HOME by name and globs are caught; a copy in another variable (X=$LEGION_HOME) is not,
+    # like CLAUDE_CONFIG_DIR below. Guards catch accidents and common shapes; the sandbox is the real wall.
     if re.search(SETTINGS + "|" + LEGION, text, re.I) or MESSAGE in (protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
