@@ -7,3 +7,4 @@ settings.local.json
 .public-check.local
 .claude/logs/
 tests/_hooks_*/
+.superpowers/

@@ -1,0 +1,19 @@
+---
+name: settings
+description: "Shows and changes Legion's settings: the agent's name, how to address the user, Claude plan, lite mode, approval stops, first project and the security mode. Use when the user runs /legion:settings or asks to change one of these. Tightening security works from chat; loosening is only possible from the user's own terminal."
+---
+
+# Legion settings
+
+1. Show the current state in plain words, from `legion profile`, `legion security` and (if they ask about speed)
+   `legion machine`.
+2. Ask what they want to change, one thing at a time, and save it:
+   - name, address, plan, approvals, lite mode, project: `legion profile set <name>=<value>`, for example
+     `legion profile set plan=max` or `legion profile set lite=no`. After a plan change, run `legion apply` so the
+     agents use the right models, and tell them the line it prints.
+   - security, **stricter** (for example automatic to manual): run `legion security <mode>`. For one project only, add
+     `--project <folder>` (stricter only).
+   - security, **looser**: say plainly that this can only be done by them, in their own terminal, by typing
+     `legion security <mode>` (it asks them to type yes). Explain why in one sentence: so text Claude reads can
+     never talk it into loosening their security. Also say that this means it can't be done from the phone.
+3. Never edit settings files or Legion's folder directly, and never ask for passwords or keys.

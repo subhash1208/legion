@@ -34,13 +34,13 @@ class Machine(unittest.TestCase):
         for media, want in (('HDD', 'hdd'), ('SSD', 'ssd'), ('Unspecified', 'unknown'), (None, 'unknown')):
             with self.subTest(media=media):
                 run = FakeRun({'Get-PhysicalDisk': media})
-                m = machine.check(run, [PureWindowsPath('D:/Projects/x')], 'windows', win_ram=lambda: 8 * 2**30)
+                m = machine.check(run, [PureWindowsPath('E:/work/x')], 'windows', win_ram=lambda: 8 * 2**30)
                 self.assertEqual((m['disk'], m['ram_gb']), (want, 8.0))
-                self.assertIn('-DriveLetter D', ' '.join(run.calls[0]))
+                self.assertIn('-DriveLetter E', ' '.join(run.calls[0]))
 
     def test_any_spinning_disk_counts(self):
-        run = FakeRun({'DriveLetter C': 'SSD', 'DriveLetter D': 'HDD'})
-        m = machine.check(run, [PureWindowsPath('C:/Users/me'), PureWindowsPath('D:/p')], 'windows', win_ram=lambda: 2**34)
+        run = FakeRun({'DriveLetter C': 'SSD', 'DriveLetter E': 'HDD'})
+        m = machine.check(run, [PureWindowsPath('C:/work'), PureWindowsPath('E:/p')], 'windows', win_ram=lambda: 2**34)
         self.assertEqual(m['disk'], 'hdd')
 
     def test_wsl_windows_drive_is_unknown(self):
