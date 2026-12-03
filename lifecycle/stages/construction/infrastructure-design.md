@@ -11,7 +11,6 @@ mode: inline
 summary_confirmation: required
 reviewer: architecture-reviewer
 reviewer_max_iterations: 2
-for_each: unit-of-work
 produces:
   - infrastructure-specification
   - monitoring-design
@@ -52,159 +51,84 @@ scopes:
   - classic
   - workshop
 inputs: NFR design artifacts, domain design components.md, functional design
-outputs: "infrastructure-specification.md (deployment + services + shared, tabular), monitoring-design.md (tabular), cicd-pipeline.md, traceability.json (under this stage's per-unit record dir, engine-resolved); per-kind applicability via produces_kinds (a spec unit owes none)"
+outputs: infrastructure-specification.md (deployment, services, shared; tabular), monitoring-design.md (tabular), cicd-pipeline.md, traceability.json under .legion/construction/infrastructure-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: b1e582db84de33b57ca957da27c45d62220a0b12 -->
 # Infrastructure Design
 
-## Constraints
+Lead: `architect`, supported by `legion-devsecops` and `legion-compliance`. This stage runs inline: the conductor dispatches the support agents for their parts. Map the design onto the infrastructure it needs, for whatever host the project runs on. Use `legion-aws-platform` only when the host is AWS. If there are no infrastructure changes and the infrastructure is already defined, run `legion run skip infrastructure-design --reason "<plain reason>"` and stop.
 
-This is a design stage — artifacts describe what infrastructure is needed and why, not implementation-ready code. Complete IaC (CDK constructs, Terraform modules, CloudFormation), full Lambda handlers, and IAM policy documents belong in code-generation, which runs after this stage in every scope that runs it (including `infra`) and writes them under Plan Approval. Limit code to short illustrative snippets (pseudocode or interface-level, ≤15 lines) that clarify a design decision.
+This is a design stage. Artifacts describe what infrastructure is needed and why, not code. Complete infrastructure-as-code, full function handlers and policy documents belong in code-generation, which runs after this stage. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most).
+
+Construction runs once for the whole project. If the work has units of work, give each unit its own rows or section.
 
 ## Steps
 
-### Execution Modes
+### Step 1: Read the Prior Artifacts
 
-This stage supports two execution modes, controlled by the orchestrator:
+Read, when they exist:
+- `.legion/construction/nfr-design/` and `.legion/construction/nfr-requirements/`
+- `.legion/construction/functional-design/`
+- `.legion/inception/domain-design/components.md`
+- `.legion/inception/contract-design/contract-summary.md` (sync, async or shared-store boundaries drive networking, messaging and shared resources)
 
-**QUESTION-ONLY mode** (invoked by orchestrator during a Bolt's question phase):
-Execute Steps 1–3 only (read artifacts, generate questions, collect answers).
-Do NOT proceed to design or artifact generation. Return control to the orchestrator.
+When a smaller work type skipped those stages, derive the component topology from the requirements and, on brownfield, `.legion/inception/reverse-engineering/`. Never invent the content of a missing artifact.
 
-**ARTIFACT-ONLY mode** (invoked by orchestrator during a Bolt's design phase):
-Skip Steps 1–3 (questions already collected and approved).
-Read the answered questions file from the per-unit directory.
-Execute Steps 4–7 only (design infrastructure, generate artifacts, update state, completion).
+### Step 2: Settle the Open Points
 
-**Full mode** (default — single-unit projects or direct stage invocation):
-Execute all steps sequentially as written.
+Decide each of these from the inputs:
+- Deployment strategy (containers, serverless, VMs, hybrid, regions)
+- Compute, storage and networking (sizing, topology, latency)
+- Monitoring (metrics, logging, tracing, alert thresholds), using your host's monitoring
+- CI/CD pipeline (build stages, deployment strategy, rollback)
+- Secrets management (where secrets live, rotation)
+- Scaling policy (triggers, capacity limits, cost limits)
 
-### Step 1: Read Prior Artifacts
+Write each open point and the answer you can support under `## Assumptions` in `infrastructure-specification.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Replace vague answers ("cloud-based", "auto-scale", "standard monitoring") with something specific, and settle contradictions. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`. Provisioning anything or spending money needs an approval and never happens in this stage.
 
-Read all prior design artifacts for context:
-- NFR design from `<record>/construction/{unit-name}/nfr-design/` (if exists)
-- Functional design from `<record>/construction/{unit-name}/functional-design/` (if exists)
-- Domain design (component catalogue) from `<record>/inception/domain-design/components.md` (if exists)
-- Inter-unit contracts from `<record>/inception/contract-design/contract-summary.md` (if produced) — boundary integration mechanisms (sync/async/shared store) inform networking, messaging, and shared-resource provisioning
-- NFR requirements from `<record>/construction/{unit-name}/nfr-requirements/` (if exists)
+### Step 3: Design the Infrastructure
 
-Incremental scopes (infra) skip the domain-design and functional-design chain by design. When those inputs are absent, derive the component topology from the NFR requirements and, on brownfield, the reverse-engineered code knowledge base at `.legion/codekb/<repo>/` — never invent the content of a missing artifact.
+- **Deployment architecture**: compute model, networking, storage, environments (dev, staging, prod)
+- **Infrastructure services**: databases (type, sizing, replication), caches, queues, search, CDN, DNS, load balancers
+- **Monitoring and observability**: metrics, log aggregation, tracing, alerts, dashboards, SLI/SLO tracking
+- **CI/CD pipeline**: build, test and deploy stages, promotion between environments, rollback, feature flags, artifact management
 
-### Step 2: Generate Infrastructure Questions
+### Step 4: Write the Artifacts
 
-Create a questions file at `<record>/construction/{unit-name}/infrastructure-design/infrastructure-design-questions.md` with context-appropriate questions using [Answer]: tags.
+Write these under `.legion/construction/infrastructure-design/`. Keep the content tabular: deployment, services and shared sections are tables, and monitoring is tabular wherever it can be. Prose is for rationale only.
 
-Focus areas:
-- Deployment strategy (containerized, serverless, hybrid, multi-region)
-- Compute/storage/networking (sizing, topology, latency requirements)
-- Monitoring approach (metrics, logging, tracing, alerting thresholds)
-- CI/CD pipeline (build stages, deployment strategy, rollback procedures)
-- Secrets management (vault, environment variables, rotation policy)
-- Scaling policy (auto-scaling triggers, capacity limits, cost constraints)
+**1. `infrastructure-specification.md`**: deployment, infrastructure services and shared resources in one document:
+- **Deployment**: `| Facet | Choice | Rationale |` with rows for compute model, networking, storage, environments, how the infrastructure is defined as code, and sizing.
+- **Infrastructure Services**: `| Service | Role | Configuration | Notes |` (role: database, cache, queue, search, CDN, DNS, load balancer).
+- **Shared Infrastructure** (only when several units share resources): `| Shared Resource | Owner Unit | Consumer Units | Access Boundary |`
 
-### Step 3: Collect and Analyze Answers
+**2. `monitoring-design.md`**: the host-specific monitoring that implements `observability-design.md`:
+- **Metrics and KPIs**: `| Metric | Source | Threshold | Why it matters |`
+- **Alerts**: `| Alert | Condition | Severity | Routes to |`
+- **SLIs and SLOs**: `| SLI | SLO target | Measurement window |`
+- **Logs and Tracing**: log aggregation and tracing setup, and dashboards (short prose or a small table)
 
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file). After collecting answers, perform MANDATORY ambiguity analysis:
-- Identify vague answers ("cloud-based", "auto-scale", "standard monitoring")
-- Check for contradictions between answers
-- Flag missing details needed for artifact generation
+**3. `cicd-pipeline.md`**: build stages, test integration, deployment strategy (blue-green, canary, rolling), rollback, environment promotion, and secrets handling in CI/CD. An ordered list is fine here; use a table for the stage-to-gate mapping.
 
-If ANY ambiguity found: create follow-up questions and resolve before proceeding.
-
-### Step 4: Design Infrastructure
-
-Design infrastructure across four areas:
-
-- **Deployment Architecture**: Compute model (containers, serverless, VMs), networking topology, storage strategy, environment layout (dev/staging/prod)
-- **Infrastructure Services**: Databases (type, sizing, replication), caches (strategy, eviction), message queues, search services, CDN, DNS, load balancers
-- **Monitoring & Observability**: Metrics collection, log aggregation, distributed tracing, alerting rules, dashboards, SLI/SLO tracking
-- **CI/CD Pipeline**: Build stages, test stages, deployment stages, environment promotion, rollback strategy, feature flags, artifact management
-
-### Step 5: Generate Artifacts
-
-Generate the following in `<record>/construction/{unit-name}/infrastructure-design/`. Keep the content **tabular** — the deployment, services, and shared sections are tables, and monitoring is tabular wherever it can be. Prose is for rationale only, not for data a table can hold.
-
-**1. `infrastructure-specification.md`** — the core infrastructure design: deployment, infrastructure services, and any shared resources, folded into one document. Structure it as:
-
-- **Deployment** — a table of deployment facets:
-  `| Facet | Choice | Rationale |`
-  with rows for compute model (containers/serverless/VMs/hybrid), networking topology (ingress/egress, VPC/subnet), storage strategy, environments (dev/staging/prod), IaC approach, and resource sizing.
-- **Infrastructure Services** — a table keyed by service:
-  `| Service | Role | Configuration | Notes |`
-  (role = database / cache / queue / search / cdn / dns / load-balancer; configuration = sizing, replication, eviction, etc.).
-- **Shared Infrastructure** (CONDITIONAL — only when multiple units share resources) — a table:
-  `| Shared Resource | Owner Unit | Consumer Units | Access Boundary |`
-
-**2. `monitoring-design.md`** — the platform-specific monitoring that implements the `observability-design` strategy from NFR Design, tabular wherever possible:
-
-- **Metrics & KPIs** — `| Metric | Source | Threshold | Why it matters |`
-- **Alerts** — `| Alert | Condition | Severity | Routes to |`
-- **SLIs / SLOs** — `| SLI | SLO target | Measurement window |`
-- **Logs & Tracing** — log aggregation strategy and tracing configuration (short prose or a small table); dashboard specifications.
-
-**3. `cicd-pipeline.md`** — the delivery pipeline: build stages, test-automation integration, deployment strategy (blue-green / canary / rolling), rollback procedures, environment promotion, and secrets management in CI/CD. Steps are inherently sequential, so prose or an ordered list is fine here; use a table for the stage→gate mapping where it helps.
-
-Create
-`<record>/construction/{unit-name}/infrastructure-design/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage infrastructure-design --output-path <that path> --write-upstream`:
-it lists every `NFRx.y` of this Unit's NFR design (if NFR Design did not run,
-of NFR Requirements; if NFR Requirements did not run, every `NFRn`
-Requirements Analysis recorded), each with a `GAP` row. Map each design decision
-that requires infrastructure to the concrete resource or configuration, and
-mark one that needs none `N/A` with the reason:
+Write `traceability.json` in the same folder. It lists in `upstream_ids` every `NFRx.y` of NFR Design (if NFR Design did not run, of NFR Requirements; if neither ran, every `NFRn` Requirements Analysis recorded). Map each design decision that needs infrastructure to the concrete resource or setting as its `target`; mark one that needs none `N/A` with the reason. Resolve every `GAP` before finishing.
 
 ```json
 {
   "stage": "infrastructure-design",
-  "unit": "u1-auth",
   "upstream_ids": ["NFR1.1", "NFR3.1"],
   "coverage": [
-    { "id": "NFR1.1", "status": "OK", "target": "ElastiCache cluster" },
-    { "id": "NFR3.1", "status": "GAP" }
+    { "id": "NFR1.1", "status": "OK", "target": "managed cache cluster" },
+    { "id": "NFR3.1", "status": "N/A", "target": "no infrastructure needed" }
   ]
 }
 ```
 
-### Step 6: Completion Handoff
+### Step 5: Review
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage infrastructure-design --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
-### Step 7: Completion
+### Last Step: Finish
 
-Present completion message and approval gate:
-
-```
-# :cloud: Infrastructure Design Complete — {unit-name}
-```
-
-Summary of infrastructure decisions and service selections, then:
-
-```
-**Review:** `<record>/construction/{unit-name}/infrastructure-design/`
-```
-
-Approval gate: strictly 2-option (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown design artefacts under `<record>/construction/{unit-name}/infrastructure-design/`. Some sections include code samples that the code-shape sensors can also flag.
-
-Imports: `required-sections`, `upstream-coverage`, `linter`, `type-check`, `traceability`.
-
-Upstream targets: `performance-design`, `security-design`, `scalability-design`, `reliability-design`, `observability-design`, `logical-components`, `components`, `functional-spec`, `contract-summary`.
-
-`linter` and `type-check` inspect matching TypeScript/JavaScript snippets.
-`traceability` verifies that every infrastructure-relevant `NFRx.y` design
-decision is declared and covered.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of the infrastructure decisions and services chosen. Then run `legion run done infrastructure-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

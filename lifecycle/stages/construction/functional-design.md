@@ -10,7 +10,6 @@ mode: inline
 summary_confirmation: required
 reviewer: architecture-reviewer
 reviewer_max_iterations: 2
-for_each: unit-of-work
 produces:
   - entities
   - rules
@@ -48,111 +47,71 @@ scopes:
   - classic
   - workshop
 inputs: unit-of-work.md, unit-of-work-story-map.md, user-stories stories.md (if produced), requirements.md, domain-design components.md, contract-design contract-summary.md (if produced)
-outputs: "entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL: frontend-components.md (under this stage's per-unit record dir, engine-resolved); per-kind applicability via produces_kinds (untagged unit: all). entities.md and rules.md each carry a fenced ```yaml source-of-truth block; functional-spec.md is the source of truth for workflows and state machines and carries derived ER-diagram and rules-summary views."
+outputs: entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL frontend-components.md under .legion/construction/functional-design/. entities.md and rules.md each carry a fenced yaml source-of-truth block; functional-spec.md is the source of truth for workflows and state machines.
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: b3d276f76a5d2aaf8407f91f1621b850348ff46c -->
 # Functional Design
 
-## Constraints
+Lead: `architect`, supported by `legion-implementer`. Design the business logic, data model and rules, without code. If the work has no new data models and no complex logic, run `legion run skip functional-design --reason "<plain reason>"` and stop.
 
-This is a design stage — artifacts describe business logic, domain models, and rules at an architectural level, not implementation-ready code. Complete function bodies, class implementations, and framework-specific code belong in code-generation. Limit code to short illustrative snippets (pseudocode or interface-level, ≤15 lines) that clarify a design decision.
+This is a design stage. Artifacts describe business logic, domain models and rules at an architectural level, not code. Complete function bodies, class implementations and framework code belong in code-generation. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most) that clarify a design decision.
+
+Construction runs once for the whole project. If Units Generation produced units of work, design them one after another in this stage and give each unit its own section in every artifact, headed by the unit's name. With no units, treat the whole project as one.
 
 ## Steps
 
-### Execution Modes
+### Step 1: Read the Context
 
-This stage supports two execution modes, controlled by the orchestrator:
+Read, when they exist:
+- `.legion/inception/units-generation/unit-of-work.md` and `unit-of-work-story-map.md`
+- `.legion/inception/user-stories/stories.md` (the acceptance criteria, `ACx.y.z`, of the stories each unit carries)
+- `.legion/inception/requirements-analysis/requirements.md`
+- `.legion/inception/domain-design/components.md`
+- `.legion/inception/contract-design/contract-summary.md` (the contracts at each unit's boundaries)
+- For brownfield work, `.legion/inception/reverse-engineering/` (treat the existing code structure as the de-facto domain design)
 
-**QUESTION-ONLY mode** (invoked by orchestrator during a Bolt's question phase):
-Execute Steps 1–3 only (read context, generate questions, collect answers).
-Do NOT proceed to artifact generation. Return control to the orchestrator.
+Smaller work types deliberately skip user stories, units and domain design. When an input is absent, work from what the run does provide, usually the requirements. Never invent the content of a missing artifact.
 
-**ARTIFACT-ONLY mode** (invoked by orchestrator during a Bolt's design phase):
-Skip Steps 1–3 (questions already collected and approved).
-Read the answered questions file from the per-unit directory.
-Execute Steps 4–6 only (generate artifacts, update state, completion).
+### Step 2: Settle the Open Points
 
-**Full mode** (default — single-unit projects or direct stage invocation):
-Execute all steps sequentially as written.
-
-### Step 1: Read Unit Context
-
-Read the unit definition from `<record>/inception/units-generation/unit-of-work.md` and assigned stories from `<record>/inception/units-generation/unit-of-work-story-map.md` (if they exist), and the acceptance criteria (`ACx.y.z`) of those stories from `<record>/inception/user-stories/stories.md` (if it exists). Read `<record>/inception/requirements-analysis/requirements.md` (if exists), the component catalogue from `<record>/inception/domain-design/components.md` (if it exists), and the contracts for this unit's boundaries from `<record>/inception/contract-design/contract-summary.md` (if it exists).
-
-Incremental scopes (refactor) deliberately skip user-stories, units-generation and domain-design, so those inputs are absent by design there. When an input is absent, work from what the scope does provide — the requirements and, on a brownfield workspace, the reverse-engineered code knowledge base at `.legion/codekb/<repo>/` (the directory `codekb-path --repo <repo>` prints) — and treat the existing code structure as the de-facto domain design. Never invent the content of a missing artifact.
-
-### Step 2: Create Functional Design Plan
-
-Analyze the unit's scope and create a functional design questions file at `<record>/construction/{unit-name}/functional-design/functional-design-questions.md` with context-appropriate questions using [Answer]: tags.
-
-Focus areas:
+Go through these focus areas and decide each one from the inputs:
 - Business logic workflows and algorithms
 - Domain models and entity relationships
-- Business rules, constraints, and validation logic
+- Business rules, constraints and validation logic
 - Data flow and transformations
-- Integration points with other units or external systems
-- Error handling and edge cases (at Standard and Comprehensive depth, sweep each component against `{{HARNESS_DIR}}/knowledge/legion-product/corner-checklist.md`; corners the requirements already settled carry forward, and only open corners that need the user's judgement become questions)
-- Frontend Components (component hierarchy, props/state, interaction flows, form validation)
-- Business Scenarios (end-to-end user journeys, happy/unhappy paths, concurrency edge cases)
+- Integration points with other units or outside systems
+- Error handling and edge cases. At Standard and Comprehensive depth, sweep each component with `lifecycle/knowledge/product/corner-checklist.md`; corners the requirements already settled carry forward.
+- Frontend components (hierarchy, props and state, interaction flows, form validation)
+- Business scenarios (end-to-end journeys, happy and unhappy paths, concurrency edge cases)
 
-### Step 3: Collect and Analyze Answers
+Write each open point with the answer you can support, or a stated assumption, under `## Assumptions` in `functional-spec.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording ("mix of", "not sure", "depends") and for contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
 
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file). After collecting answers, perform MANDATORY ambiguity analysis:
-- Identify vague answers ("mix of", "not sure", "depends")
-- Check for contradictions between answers
-- Flag missing details needed for artifact generation
+### Step 3: Write the Artifacts
 
-If ANY ambiguity found: create follow-up questions and resolve before proceeding.
+Write these under `.legion/construction/functional-design/`. Keep them technology-agnostic: implementable in any language, with no code, no SQL and no framework references.
 
-### Step 4: Generate Artifacts
+- **entities.md**: the entity model. A fenced ```yaml block is the source of truth: each entity with its description, attributes (name, logical type, required or unique, references, allowed values, defaults, limits, constraints), entity-level constraints, and relationships (cardinality and direction). Follow it with a short human-readable summary.
+- **rules.md**: the business rules. A fenced ```yaml block is the source of truth: each rule with an ID `BR{group}.{seq}` (for example `BR1.1`), its statement, category (validation, authorization, constraint, calculation, policy), what it applies to, trigger, logic (IF ... THEN in plain language), what happens on a violation, and its source (`FR{n}` or `NFR{n}`). Follow it with a short rules table.
+- **functional-spec.md**: the behaviour. It is the source of truth for workflows (numbered step sequences a use case follows) and state machines (lifecycle transitions), which entities and rules do not capture. It also carries two derived views for readability: an entity-relationship `mermaid` diagram (derived from `entities.md`) and a rules summary (derived from `rules.md`). For a UI-only unit with no `entities.md` or `rules.md`, it is self-contained: it specifies the interaction workflows and screen and state transitions from the unit definition and requirements. When `stories.md` exists, name the stories (`USx.y`) each unit implements.
+- **frontend-components.md** (only if the work includes a UI): component hierarchy, props and state, interaction flows, form validation, and API integration points.
 
-Generate the following in `<record>/construction/{unit-name}/functional-design/`. Technology-agnostic — implementable in any language. No code, no SQL, no framework references.
-
-- **entities.md**: The entity model. Carries a fenced ```yaml source-of-truth block listing each entity with its description, attributes (name, logical type, required/unique, references, allowed values, defaults, min/max, constraints), entity-level constraints, and relationships (cardinality + direction). Follow the block with a short human-readable summary of the entity set.
-- **rules.md**: The business rules. Carries a fenced ```yaml source-of-truth block listing each numbered rule (`id: BRx.y`, e.g. `BR1.1` — the `BR{group}.{seq}` format the traceability sensor recognizes) with its statement, category (validation/authorization/constraint/calculation/policy), what it applies to, trigger, logic (IF…THEN in plain language), violation behaviour, and source (FR{n}/NFR{n}). Follow the block with a short human-readable rules summary table.
-- **functional-spec.md**: The behavioural specification. It is the **source of truth for workflows and state machines** — the numbered step sequences a use case follows and the lifecycle-entity state transitions — because `entities.md` (data shape) and `rules.md` (decision logic) do not capture ordered behaviour or transitions. It also carries two **derived** views for readability: an entity-relationship `mermaid` diagram (derived from `entities.md` — the YAML there is source of truth) and a rules summary (derived from `rules.md`). For a UI-only unit that produces `functional-spec.md` without `entities.md`/`rules.md`, this file is self-contained: it authoritatively specifies the interaction workflows and screen/state transitions from the unit definition and requirements, with no entity/rule dependency. When `stories.md` exists, name it beside the stories (`USx.y`) this Unit implements.
-- **frontend-components.md** (CONDITIONAL — only if unit includes frontend/UI): Component hierarchy, props/state design, interaction flows, form validation rules, API integration points
-
-Create
-`<record>/construction/{unit-name}/functional-design/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage functional-design --output-path <that path> --write-upstream`:
-it lists in `upstream_ids` every ID this Unit answers for, each with a `GAP` row:
-
-- With both `stories.md` and `unit-of-work-story-map.md`: every `ACx.y.z` of
-  every story the story map assigns to this Unit, including the criteria of a
-  shared story that another Unit delivers.
-- Otherwise, with `unit-of-work-story-map.md`: every `FR` on this Unit's rows.
+Write `traceability.json` in the same folder. List in `upstream_ids` every ID the work answers for:
+- With both `stories.md` and `unit-of-work-story-map.md`: every `ACx.y.z` of every story the story map assigns to a unit.
+- Otherwise, with the story map: every `FR` on the units' rows.
 - Otherwise: every `FR` Requirements Analysis recorded.
 
-A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and
-needs no row of its own.
-
-Set each ID's `coverage` row: `OK` with a `target` naming one or more
-`BRx.y` IDs that exist in `rules.md` (a Unit whose kind writes no `rules.md`,
-such as a `ui` Unit, instead names on its own the file of this stage that
-covers the ID, `functional-spec.md` or `frontend-components.md`, which must
-exist); `N/A` with the reason as its `target`
-(for example `not offered in this release`). To hand the ID to another Unit,
-name that Unit on its own as the `target`, its directory or `U{n}` ID and
-nothing else (for example `u2-profile`); that Unit must be on the story's row
-in `unit-of-work-story-map.md` (a Unit not on the row is never asked for it,
-and the check reports the row), and the ID counts as built only when that Unit
-builds it. `Deferred` with the later stage that
-covers it as its `target`; or `GAP` while this design does not cover it. Use
-the optional `reverse` array to explain rules that intentionally have no
-upstream ID; any unexplained rule is mechanically derived as an orphan:
+A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and needs no row of its own. Give each ID a `coverage` row: `OK` with a `target` naming one or more `BRx.y` IDs that exist in `rules.md` (a unit with no `rules.md`, such as a UI-only unit, names `functional-spec.md` or `frontend-components.md` instead); `N/A` with the reason as its `target`; `Deferred` with the later stage that covers it; or `GAP` while the design does not cover it. Resolve every `GAP` before finishing. The optional `reverse` array explains rules that intentionally have no upstream ID.
 
 ```json
 {
   "stage": "functional-design",
-  "unit": "u1-auth",
   "upstream_ids": ["AC1.1.1", "AC1.1.2", "AC1.2.1"],
   "coverage": [
     { "id": "AC1.1.1", "status": "OK", "target": "BR1.1" },
-    { "id": "AC1.1.2", "status": "GAP" },
-    { "id": "AC1.2.1", "status": "N/A", "target": "u2-profile" }
+    { "id": "AC1.1.2", "status": "OK", "target": "BR1.2" },
+    { "id": "AC1.2.1", "status": "N/A", "target": "not offered in this release" }
   ],
   "reverse": [
     { "id": "BR1.3", "status": "N/A", "target": "technical validation rule" }
@@ -160,45 +119,10 @@ upstream ID; any unexplained rule is mechanically derived as an orphan:
 }
 ```
 
-### Step 5: Completion Handoff
+### Step 4: Review
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage functional-design --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
-### Step 6: Completion
+### Last Step: Finish
 
-Present completion message and approval gate:
-
-```
-# :clipboard: Functional Design Complete — {unit-name}
-```
-
-Summary of artifacts produced, then:
-
-```
-**Review:** `<record>/construction/{unit-name}/functional-design/`
-```
-
-Approval gate: strictly 2-option (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown design artefacts under `<record>/construction/{unit-name}/functional-design/`. Some sections include code samples that the code-shape sensors can also flag.
-
-Imports: `required-sections`, `upstream-coverage`, `linter`, `type-check`, `traceability`.
-
-Upstream targets: `unit-of-work`, `unit-of-work-story-map`, `stories`, `requirements`, `components`, `contract-summary`.
-
-`linter` and `type-check` inspect matching TypeScript/JavaScript snippets.
-`traceability` verifies that every acceptance criterion of the stories mapped
-to this Unit, or every fallback `FR`, is declared and covered; checks `BRx.y`
-targets against `rules.md`; and finds unexplained business-rule orphans.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: how many entities and rules, and which units they cover. Then run `legion run done functional-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

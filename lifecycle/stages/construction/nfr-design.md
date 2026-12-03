@@ -11,7 +11,6 @@ mode: inline
 summary_confirmation: required
 reviewer: architecture-reviewer
 reviewer_max_iterations: 2
-for_each: unit-of-work
 produces:
   - performance-design
   - security-design
@@ -54,137 +53,82 @@ scopes:
   - classic
   - workshop
 inputs: NFR requirements artifacts, functional design artifacts
-outputs: "performance-design.md, security-design.md, scalability-design.md, reliability-design.md, observability-design.md, logical-components.md, traceability.json (under this stage's per-unit record dir, engine-resolved); per-kind applicability via produces_kinds (untagged unit: all)"
+outputs: performance-design.md, security-design.md, scalability-design.md, reliability-design.md, observability-design.md, logical-components.md, traceability.json under .legion/construction/nfr-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 032cd48f4f2c6b28809acd481987d9b476438244 -->
 # NFR Design
 
-## Constraints
+Lead: `architect`, supported by `legion-aws-platform` only when the host is AWS. Turn the NFR requirements into concrete design patterns. If NFR Requirements was skipped, run `legion run skip nfr-design --reason "<plain reason>"` and stop.
 
-This is a design stage — artifacts describe architectural patterns, strategies, and decisions, not implementation-ready code. Complete implementations (middleware, interceptors, retry libraries, encryption routines) belong in code-generation. Limit code to short illustrative snippets (pseudocode or interface-level, ≤15 lines) that clarify a design decision.
+This is a design stage. Artifacts describe architectural patterns, strategies and decisions, not code. Complete implementations (middleware, interceptors, retry libraries, encryption routines) belong in code-generation. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most) that clarify a design decision.
+
+Construction runs once for the whole project. If the work has units of work, give each unit its own section in each artifact.
 
 ## Steps
 
-### Execution Modes
+### Step 1: Read the Prior Artifacts
 
-This stage supports two execution modes, controlled by the orchestrator:
+Read, when they exist:
+- `.legion/construction/nfr-requirements/`
+- `.legion/construction/functional-design/`
+- `.legion/inception/contract-design/contract-summary.md` (the integration mechanism and failure behaviour at each boundary drive the resilience and scaling patterns)
+- `.legion/inception/domain-design/components.md` (architectural context)
 
-**QUESTION-ONLY mode** (invoked by orchestrator during a Bolt's question phase):
-Execute Steps 1–3 only (read artifacts, generate questions, collect answers).
-Do NOT proceed to design or artifact generation. Return control to the orchestrator.
+When a smaller work type skipped those design stages, derive the architectural context from the NFR requirements and, on brownfield, `.legion/inception/reverse-engineering/`. Never invent the content of a missing artifact.
 
-**ARTIFACT-ONLY mode** (invoked by orchestrator during a Bolt's design phase):
-Skip Steps 1–3 (questions already collected and approved).
-Read the answered questions file from the per-unit directory.
-Execute Steps 4–7 only (design solutions, generate artifacts, update state, completion).
+### Step 2: Settle the Design Questions
 
-**Full mode** (default — single-unit projects or direct stage invocation):
-Execute all steps sequentially as written.
-
-### Step 1: Read Prior Artifacts
-
-Read NFR requirements from `<record>/construction/{unit-name}/nfr-requirements/`. Read functional design artifacts from `<record>/construction/{unit-name}/functional-design/` (if they exist). Read the inter-unit contracts from `<record>/inception/contract-design/contract-summary.md` (if produced) — the integration mechanism and failure behaviour at each boundary drive the resilience and scalability patterns designed here. Read the domain-design component catalogue from `<record>/inception/domain-design/components.md` (if exists) for architectural context; when the scope skipped those design stages, derive the architectural context from the NFR requirements and, on brownfield, the code knowledge base — never invent the content of a missing artifact.
-
-### Step 2: Generate Design Questions
-
-Create a questions file at `<record>/construction/{unit-name}/nfr-design/nfr-design-questions.md` with context-appropriate questions using [Answer]: tags.
-
-Focus areas:
+Decide each of these from the inputs:
 - Resilience patterns (circuit breakers, bulkheads, fallback strategies)
-- Scalability patterns (horizontal vs vertical, data partitioning, caching tiers)
+- Scalability patterns (horizontal or vertical, data partitioning, caching tiers)
 - Performance optimization (latency budgets, throughput targets, resource pooling)
 - Security approach (defense in depth, zero trust, encryption standards)
-- Observability approach (metrics and SLI/SLO targets, structured logging, tracing depth, alerting philosophy, dashboard needs)
+- Observability approach (metrics and SLI/SLO targets, structured logging, tracing depth, alerting, dashboards)
 - Logical component boundaries (service isolation, failure domains, blast radius)
 
-### Step 3: Collect and Analyze Answers
+Write each question and the answer you can support under `## Assumptions` in `logical-components.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording and contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
 
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file). After collecting answers, perform MANDATORY ambiguity analysis:
-- Identify vague answers ("mix of", "not sure", "depends")
-- Check for contradictions between answers
-- Flag missing details needed for artifact generation
+### Step 3: Design the NFR Solutions
 
-If ANY ambiguity found: create follow-up questions and resolve before proceeding.
+Design a concrete solution for each category:
+- **Performance**: caching, query optimization, connection pooling, async processing, CDN use, lazy loading, pagination
+- **Security**: authentication flows, authorization model, encryption at rest and in transit, input validation, CSRF and XSS protection, secrets management, audit logging
+- **Scalability**: scaling approach, load balancing, data partitioning, queue-based decoupling, stateless design
+- **Reliability**: circuit breakers, retry policies with backoff, health checks, graceful degradation, failover, data replication
+- **Observability**: metrics, structured logging, distributed tracing, alert rules, dashboards, SLI/SLO tracking, correlation ID propagation
 
-### Step 4: Design NFR Solutions
+### Step 4: Write the Artifacts
 
-Design concrete solutions for each NFR category:
+Write these under `.legion/construction/nfr-design/`:
 
-- **Performance**: Caching strategies, query optimization, connection pooling, async processing, CDN usage, lazy loading, pagination
-- **Security**: Authentication flows, authorization model, encryption (at rest and in transit), input validation, CSRF/XSS protection, secrets management, audit logging
-- **Scalability**: Horizontal/vertical scaling approach, load balancing, data partitioning/sharding, queue-based decoupling, stateless design
-- **Reliability**: Circuit breakers, retry policies with backoff, health checks, graceful degradation, failover strategies, data replication
-- **Observability**: Metrics collection strategy, structured logging design, distributed tracing architecture, alerting rules, dashboard specifications, SLI/SLO tracking, correlation ID propagation
+- **performance-design.md**: caching architecture, optimization strategies, resource pooling, async patterns, performance budgets
+- **security-design.md**: authentication and authorization architecture, encryption design, input validation, security headers, compliance controls
+- **scalability-design.md**: scaling architecture, load distribution, partitioning, capacity thresholds, scaling rules
+- **reliability-design.md**: resilience patterns, circuit breaker settings, retry policies, health checks, failover, backup strategy
+- **observability-design.md**: metrics collection, structured logging, tracing, alert rules and escalation, dashboards, SLI/SLO definitions, correlation IDs
+- **logical-components.md**: the logical component inventory: service boundaries, failure domains, blast radius, isolation, shared resources. It bridges NFR design and Infrastructure Design by showing where each NFR pattern applies.
 
-### Step 5: Generate Artifacts
+Write a category file only when the work has requirements in it.
 
-Generate the following in `<record>/construction/{unit-name}/nfr-design/`:
-
-- **performance-design.md**: Caching architecture, optimization strategies, resource pooling, async patterns, performance budgets
-- **security-design.md**: Authentication/authorization architecture, encryption design, input validation strategy, security headers, compliance controls
-- **scalability-design.md**: Scaling architecture, load distribution, data partitioning strategy, capacity thresholds, auto-scaling rules
-- **reliability-design.md**: Resilience patterns, circuit breaker configuration, retry policies, health check design, failover procedures, backup strategy
-- **observability-design.md**: Metrics collection architecture, structured logging design, distributed tracing strategy, alerting rules and escalation, dashboard specifications, SLI/SLO definitions, correlation ID propagation
-- **logical-components.md**: Logical infrastructure component inventory — service boundaries, failure domains, blast radius mapping, component isolation strategy, shared resource identification. Bridges NFR design decisions with Infrastructure Design by providing a component-level view of where NFR patterns apply.
-
-Create `<record>/construction/{unit-name}/nfr-design/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage nfr-design --output-path <that path> --write-upstream`:
-it lists every `NFRx.y` from this Unit's NFR requirements (if NFR Requirements did not run, every
-`NFRn` Requirements Analysis recorded), each with a `GAP` row. Map each to the
-concrete design solution:
+Write `traceability.json` in the same folder. It lists in `upstream_ids` every `NFRx.y` from the NFR requirements (if NFR Requirements did not run, every `NFRn` Requirements Analysis recorded). Map each to the concrete design solution as its `target`. Resolve every `GAP` before finishing.
 
 ```json
 {
   "stage": "nfr-design",
-  "unit": "u1-auth",
   "upstream_ids": ["NFR1.1", "NFR1.2"],
   "coverage": [
-    { "id": "NFR1.1", "status": "OK", "target": "Redis cache with connection pooling" },
-    { "id": "NFR1.2", "status": "GAP" }
+    { "id": "NFR1.1", "status": "OK", "target": "cache with connection pooling" },
+    { "id": "NFR1.2", "status": "OK", "target": "retry with backoff in reliability-design.md" }
   ]
 }
 ```
 
-### Step 6: Completion Handoff
+### Step 5: Review
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage nfr-design --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
-### Step 7: Completion
+### Last Step: Finish
 
-Present completion message and approval gate:
-
-```
-# :shield: NFR Design Complete — {unit-name}
-```
-
-Summary of design decisions per NFR category, then:
-
-```
-**Review:** `<record>/construction/{unit-name}/nfr-design/`
-```
-
-Approval gate: strictly 2-option (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown design artefacts under `<record>/construction/{unit-name}/nfr-design/`. Some sections include code samples that the code-shape sensors can also flag.
-
-Imports: `required-sections`, `upstream-coverage`, `linter`, `type-check`, `traceability`.
-
-Upstream targets: `performance-requirements`, `security-requirements`, `scalability-requirements`, `reliability-requirements`, `observability-requirements`, `tech-stack-decisions`, `functional-spec`, `contract-summary`.
-
-`linter` and `type-check` inspect matching TypeScript/JavaScript snippets.
-`traceability` verifies that every detailed NFR requirement is declared and
-covered by a design solution.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of the design decisions per category. Then run `legion run done nfr-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

@@ -13,7 +13,6 @@ mode: inline
 summary_confirmation: required
 reviewer: architecture-reviewer
 reviewer_max_iterations: 2
-for_each: unit-of-work
 produces:
   - performance-requirements
   - security-requirements
@@ -51,130 +50,74 @@ scopes:
   - classic
   - workshop
 inputs: functional design artifacts, requirements.md, RE artifacts
-outputs: "performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json (under this stage's per-unit record dir, engine-resolved); per-kind applicability via produces_kinds (untagged unit: all)"
+outputs: performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json under .legion/construction/nfr-requirements/ (a category file only when the work has requirements in it)
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 85cee4a40a46d7f838b83f8b6f942a158f1964a5 -->
 # NFR Requirements
 
+Lead: `architect`, supported by `legion-devsecops`, `legion-compliance` and `legion-tester`. Turn the quality targets (speed, security, scale, reliability, observability) and the tech stack into measurable requirements. If there are no NFR requirements and the stack is already settled, run `legion run skip nfr-requirements --reason "<plain reason>"` and stop.
+
+Construction runs once for the whole project. If the work has units of work, give each unit its own section in each artifact; targets shared by every unit go in one shared section.
+
 ## Steps
 
-### Execution Modes
+### Step 1: Read the Prior Artifacts
 
-This stage supports two execution modes, controlled by the orchestrator:
+Read, when they exist:
+- `.legion/construction/functional-design/` (entities, rules, functional spec)
+- `.legion/inception/requirements-analysis/requirements.md`
+- `.legion/inception/contract-design/contract-summary.md` (its SLAs, retry and timeout settings and integration mechanisms constrain the NFR targets)
+- For brownfield work, `.legion/inception/reverse-engineering/` (including the existing technology stack)
 
-**QUESTION-ONLY mode** (invoked by orchestrator during a Bolt's question phase):
-Execute Steps 1–4 only (read artifacts, assess categories, generate questions, collect answers).
-Do NOT proceed to artifact generation. Return control to the orchestrator.
+Smaller work types skip functional design by design. When its artifacts are absent, derive the NFR context from the requirements and the reverse-engineering artifacts. Never invent the content of a missing artifact.
 
-**ARTIFACT-ONLY mode** (invoked by orchestrator during a Bolt's design phase):
-Skip Steps 1–4 (questions already collected and approved).
-Read the answered questions file from the per-unit directory.
-Execute Steps 5–7 only (generate artifacts, update state, completion).
+### Step 2: Assess the NFR Categories
 
-**Full mode** (default — single-unit projects or direct stage invocation):
-Execute all steps sequentially as written.
+Look at the work across these categories:
+- **Performance**: response times, throughput, latency, resource use
+- **Security**: authentication, authorization, data protection, compliance
+- **Scalability**: load, growth projections, scaling strategy
+- **Reliability**: availability, fault tolerance, disaster recovery, data durability
+- **Observability**: monitoring, logging, alerting, tracing
 
-### Step 1: Read Prior Artifacts
+### Step 3: Settle the Open Points
 
-Read functional design artifacts from `<record>/construction/{unit-name}/functional-design/` (if they exist). Read `<record>/inception/requirements-analysis/requirements.md` (if exists), the inter-unit contracts from `<record>/inception/contract-design/contract-summary.md` (if produced — its SLAs, retry/timeout, and integration-mechanism decisions constrain this unit's NFR targets), and any reverse engineering artifacts from `.legion/codekb/<repo>/` (the directory `codekb-path --repo <repo>` prints). Incremental scopes (infra) skip functional-design by design; when its artifacts are absent, derive the NFR context from the requirements and the code knowledge base instead — never invent the content of a missing artifact.
+For each unclear area, write the question and the answer you can support under `## Assumptions` in `tech-stack-decisions.md` (or in the category file the question belongs to). Focus on quantifiable targets and specific constraints. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
-### Step 2: Assess NFR Categories
+Scan the answers for vague wording ("fast enough", "highly available", "secure") and for contradictions between targets, and replace each with a number or a stated assumption. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. A stack choice the user has not approved yet is one of these: ask before you record it as decided.
 
-Analyze the unit across NFR categories:
-- **Performance**: Response times, throughput, latency targets, resource utilization
-- **Security**: Authentication, authorization, data protection, compliance requirements
-- **Scalability**: Load handling, growth projections, scaling strategies
-- **Reliability**: Availability targets, fault tolerance, disaster recovery, data durability
-- **Observability**: Monitoring, logging, alerting, tracing requirements
+### Step 4: Write the Artifacts
 
-### Step 3: Generate Questions
+Write these under `.legion/construction/nfr-requirements/`:
 
-Create a questions file at `<record>/construction/{unit-name}/nfr-requirements/nfr-requirements-questions.md` for unclear NFR areas using [Answer]: tags. Focus on quantifiable targets and specific constraints.
+- **performance-requirements.md**: response time targets, throughput, latency budgets, resource limits, benchmarks
+- **security-requirements.md**: authentication, authorization model, data protection, compliance, threat considerations
+- **scalability-requirements.md**: load projections, scaling triggers, capacity planning, data growth, concurrency targets
+- **reliability-requirements.md**: availability targets (SLA and SLO), fault tolerance, backup and recovery, graceful degradation
+- **observability-requirements.md**: monitoring, logging standards, tracing needs, alert thresholds, dashboards, SLI and SLO definitions
+- **tech-stack-decisions.md**: each technology choice (languages, frameworks, databases, infrastructure tools) with its reason
 
-### Step 4: Collect and Analyze Answers
+Write a category file only when the work has requirements in it. Every detailed requirement inherits its inception NFR ID with a sub-number, such as `NFR4.1` and `NFR4.2`. Carry the ID on every requirement row.
 
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file). Perform MANDATORY ambiguity analysis:
-- Identify vague answers ("fast enough", "highly available", "secure")
-- Check for contradictions between NFR targets
-- Flag missing quantitative targets
-
-If ANY ambiguity found: create follow-up questions and resolve before proceeding.
-
-### Step 5: Generate Artifacts
-
-Generate the following in `<record>/construction/{unit-name}/nfr-requirements/`:
-
-- **performance-requirements.md**: Response time targets, throughput requirements, latency budgets, resource constraints, benchmarks
-- **security-requirements.md**: Authentication requirements, authorization model, data protection, compliance, threat considerations
-- **scalability-requirements.md**: Load projections, scaling triggers, capacity planning, data growth, concurrency targets
-- **reliability-requirements.md**: Availability targets (SLA/SLO), fault tolerance requirements, backup/recovery, graceful degradation
-- **observability-requirements.md**: Monitoring requirements, logging standards, distributed tracing needs, alerting thresholds, dashboard requirements, SLI/SLO definitions
-- **tech-stack-decisions.md**: Technology selections and rationale — languages, frameworks, databases, infrastructure tools, and justification for each choice
-
-Every detailed requirement inherits its inception NFR ID and appends a
-sub-number, such as `NFR4.1` and `NFR4.2`. Carry these IDs on every requirement
-row.
-
-Create
-`<record>/construction/{unit-name}/nfr-requirements/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage nfr-requirements --output-path <that path> --write-upstream`:
-it lists every inception `NFR{n}` Requirements Analysis recorded, or, when User Stories
-did not run and `unit-of-work-story-map.md` gives this Unit NFR rows, the NFRs
-on those rows, each with a `GAP` row. Target the derived `NFRx.y` IDs; one that does not apply to this
-Unit is `N/A` in `coverage`, with the reason as its target:
+Write `traceability.json` in the same folder. It lists in `upstream_ids` every inception `NFR{n}` that Requirements Analysis recorded (or, when User Stories did not run and the story map gives a unit NFR rows, the NFRs on those rows). Target the derived `NFRx.y` IDs. An NFR that does not apply is `N/A` in `coverage`, with the reason as its `target`. Resolve every `GAP` before finishing.
 
 ```json
 {
   "stage": "nfr-requirements",
-  "unit": "u1-auth",
   "upstream_ids": ["NFR1", "NFR4"],
   "coverage": [
     { "id": "NFR1", "status": "OK", "target": "NFR1.1, NFR1.2" },
-    { "id": "NFR4", "status": "N/A", "target": "no persistent data in this Unit" }
+    { "id": "NFR4", "status": "N/A", "target": "no persistent data in this project" }
   ]
 }
 ```
 
-### Step 6: Completion Handoff
+### Step 5: Review
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage nfr-requirements --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
-### Step 7: Completion
+### Last Step: Finish
 
-Present completion message and approval gate:
-
-```
-# :bar_chart: NFR Requirements Complete — {unit-name}
-```
-
-Summary of NFR categories addressed and key targets, then:
-
-```
-**Review:** `<record>/construction/{unit-name}/nfr-requirements/`
-```
-
-Approval gate: strictly 2-option (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown design artefacts under `<record>/construction/{unit-name}/nfr-requirements/`. Some sections include code samples that the code-shape sensors can also flag.
-
-Imports: `required-sections`, `upstream-coverage`, `linter`, `type-check`, `traceability`.
-
-Upstream targets: `functional-spec`, `rules`, `requirements`, `contract-summary`, `technology-stack`.
-
-`linter` and `type-check` inspect matching TypeScript/JavaScript snippets.
-`traceability` verifies that inception NFR IDs are declared and covered by
-per-Unit `NFRx.y` requirements.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: the categories covered and the key targets. Then run `legion run done nfr-requirements`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
