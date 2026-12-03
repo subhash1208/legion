@@ -1,11 +1,16 @@
-import sys, unittest
+import json, sys, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from routing import table  # noqa: E402
 
-ROLES = ['implementer', 'tester', 'reviewer', 'scribe', 'memory-updater', 'researcher']
+CORE = ['implementer', 'tester', 'reviewer', 'scribe', 'memory-updater', 'researcher']
+NEW = ['composer', 'product', 'architect', 'devsecops', 'pipeline-deploy', 'architecture-reviewer', 'product-lead',
+       'design', 'operations', 'compliance', 'aws-platform']
+ROLES = CORE + NEW
+PLAN_REVIEWERS = ['architecture-reviewer', 'product-lead']
+ROLE_MAP = json.loads((ROOT / 'routing' / 'roles.json').read_text(encoding='utf-8'))
 LIFECYCLE = 'ad' + 'lc'  # assembled so the public-content check does not flag this file
 BANNED = [LIFECYCLE, 'Co-Authored-By', 'AI attribution', 'AI-attribution']
 
@@ -42,7 +47,15 @@ class AgentsTest(unittest.TestCase):
         pro = table('pro')
         for role in ROLES:
             meta = frontmatter(role)[0]
-            self.assertEqual((meta['model'], meta['effort']), pro[role], role)
+            self.assertEqual((meta['model'], meta['effort']), pro[ROLE_MAP.get(role, role)], role)
+
+    def test_every_role_routed_for_pro_and_max(self):
+        for plan in ('pro', 'max'):
+            routes = table(plan)
+            for role in ROLES:
+                self.assertIn(ROLE_MAP.get(role, role), routes, f'{plan}/{role}')
+        for role in NEW:
+            self.assertEqual(ROLE_MAP[role], 'plan-reviewer' if role in PLAN_REVIEWERS else 'aws-derived', role)
 
     def test_agent_tools(self):
         self.assertIn('test files', frontmatter('tester')[0]['description'])
@@ -51,6 +64,12 @@ class AgentsTest(unittest.TestCase):
                 self.assertNotIn('test files', frontmatter(role)[0]['description'], role)
         self.assertEqual([r for r in ROLES if 'mcp__memory__create_entities' in tools(r)], ['memory-updater'])
         self.assertFalse({'Write', 'Edit', 'MultiEdit', 'NotebookEdit'} & tools('reviewer'))
+
+    def test_new_agent_tools(self):
+        self.assertFalse({'Write', 'Edit', 'Bash'} & tools('composer'))
+        for role in PLAN_REVIEWERS:
+            self.assertFalse({'Edit', 'Bash'} & tools(role), role)
+            self.assertIn('Write', tools(role), role)
 
     def test_researcher_has_no_shell(self):
         self.assertFalse({'Bash', 'PowerShell'} & tools('researcher'))

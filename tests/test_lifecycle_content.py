@@ -42,7 +42,9 @@ class LifecycleContent(unittest.TestCase):
 
     def test_produces_have_templates_that_exist(self):
         produced = {a for s in graph.load_stages(LIFE).values() for a in s.produces + s.optional_produces}
-        for t in (LIFE / 'templates').glob('*.md'):
+        templates = list((LIFE / 'templates').glob('*.md'))
+        self.assertTrue(templates, 'lifecycle/templates is missing or empty')
+        for t in templates:
             self.assertIn(t.stem, produced)
             self.assertIn('## ', t.read_text(encoding='utf-8'), t.name)
 

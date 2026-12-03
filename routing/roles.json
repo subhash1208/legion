@@ -1,0 +1,13 @@
+{
+  "composer": "aws-derived",
+  "product": "aws-derived",
+  "architect": "aws-derived",
+  "devsecops": "aws-derived",
+  "pipeline-deploy": "aws-derived",
+  "design": "aws-derived",
+  "operations": "aws-derived",
+  "compliance": "aws-derived",
+  "aws-platform": "aws-derived",
+  "architecture-reviewer": "plan-reviewer",
+  "product-lead": "plan-reviewer"
+}
