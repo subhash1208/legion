@@ -83,6 +83,11 @@ class McpStepTest(unittest.TestCase):
         self.assertIn('run the installer again', out.message.lower())
         self.assertEqual(fake.mutations, [])
 
+    def test_servers_run_on_mise_node_when_path_has_an_older_one(self):
+        fake = FakeClaude(node='v22.0.0', mise_node=('/m/bin/node', 'v24.1.0'))
+        self.assertEqual(self.go(fake).status, Status.DONE)
+        for a in self.adds(fake): self.assertEqual(a[a.index('--') + 1], '/m/bin/node')
+
     def test_node_too_old(self):
         self.assertEqual(self.go(FakeClaude(node='v20.1.0')).status, Status.FAILED)
 

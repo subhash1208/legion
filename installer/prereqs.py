@@ -26,13 +26,25 @@ def _version(run: Runner, argv: list[str], minimum: tuple[int, ...]) -> tuple[in
     return v if v and v[:len(minimum)] >= minimum else None
 
 
+def find_node(run: Runner) -> tuple[str, tuple[int, ...]] | None:
+    """The Node 24+ to use: mise's own first, since an older Node installed for all users can come first on the
+    PATH (Windows searches the system Path before the user's); else node on PATH."""
+    # shortcut: mise which gives a versioned folder, so pruning old Node versions breaks MCP servers until the
+    # installer reruns; switch to the mise shim path if that bites.
+    r = run.run(['mise', 'which', 'node'], timeout=30)
+    for exe in ([r.out.strip()] if r.code == 0 and r.out.strip() else []) + ['node']:
+        v = _version(run, [exe, '--version'], MIN_NODE)
+        if v: return exe, v
+    return None
+
+
 def check(run: Runner) -> dict[str, tuple[int, ...] | None]:
     python = None
     for name in ('python3', 'python', 'py'):  # same order as hooks/run.sh
         python = _version(run, [name, '--version'], MIN_PYTHON)
         if python: break
     return {'git': _version(run, ['git', '--version'], (1,)), 'python': python,
-            'node': _version(run, ['node', '--version'], MIN_NODE),
+            'node': (find_node(run) or (None, None))[1],
             'claude': _version(run, ['claude', '--version'], (1,))}
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .claude_cli import ClaudeCli
 from .paths import legion_home
-from .prereqs import MIN_NODE, parse_version
+from .prereqs import MIN_NODE, find_node
 from .steps import Context, Outcome, Status, Step
 
 
@@ -14,12 +14,6 @@ def load_servers() -> dict[str, dict]:
 
 def entry_path(home: Path, package: str, entry: str) -> Path:
     return home / 'mcp' / 'node_modules' / package / entry
-
-
-def _node_ok(ctx: Context) -> bool:
-    r = ctx.run.run(['node', '--version'], timeout=30)
-    v = parse_version(r.out) if r.code == 0 else None
-    return bool(v and v[:len(MIN_NODE)] >= MIN_NODE)
 
 
 def _npm_ci(ctx: Context, home: Path) -> str | None:
@@ -43,7 +37,8 @@ def step_mcp(ctx: Context) -> Outcome:
     for name, s in load_servers().items():
         if cli.mcp_exists(name): left.append(name)
         else: todo[name] = s
-    if todo and not _node_ok(ctx):
+    node = find_node(ctx.run) if todo else None
+    if todo and not node:
         return Outcome(Status.FAILED, f'Node.js {MIN_NODE[0]} or newer is needed for the MCP servers and was not found. '
                                       'Run the installer again after Node.js is installed.')
     if todo and ctx.options.dry_run:  # no folder, no npm: say what would happen
@@ -58,7 +53,7 @@ def step_mcp(ctx: Context) -> Outcome:
             problems.append(f'{name}: npm could not install {s["package"]} ({npm_err or "no details"})')
             continue
         env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
-        r = cli.mcp_add(name, 'node', [str(entry)], env)
+        r = cli.mcp_add(name, node[0], [str(entry)], env)  # the exact Node 24, not whichever comes first on PATH
         if r.code != 0:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)

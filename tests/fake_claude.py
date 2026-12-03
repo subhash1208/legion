@@ -13,12 +13,13 @@ SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}
 
 
 class FakeClaude(Runner):
-    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None):
+    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None, mise_node=None):
         self.plugins, self.marketplaces, self.mcps = list(plugins), list(marketplaces), list(mcps)
         # marketplace name -> source it points to; names not given default to their real public source
         self.sources = dict(sources or {})
         self.fail = {tuple(f) for f in fail}  # argv prefixes that exit 1
         self.node = node  # None means node is not installed
+        self.mise_node = mise_node  # (absolute path, version) of the Node mise installed, or None
         self.garbage = garbage  # list commands print non-JSON
         self.calls: list[list[str]] = []
         self.mutations: list[list[str]] = []
@@ -29,6 +30,9 @@ class FakeClaude(Runner):
         if changes: self.mutations.append(argv)
         if any(tuple(argv[:len(f)]) == f for f in self.fail): return Result(1, '', 'failed on purpose')
         exe, rest = argv[0], argv[1:]
+        if argv == ['mise', 'which', 'node']:
+            return Result(0, self.mise_node[0] + '\n', '') if self.mise_node else Result(127, '', 'mise not found')
+        if self.mise_node and exe == self.mise_node[0]: return Result(0, self.mise_node[1] + '\n', '')
         if exe == 'node':
             return Result(0, self.node + '\n', '') if self.node else Result(127, '', 'node not found')
         if exe == 'git': return Result(0, 'git version 2.45.0\n', '')

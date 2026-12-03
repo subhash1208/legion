@@ -63,6 +63,14 @@ class VersionTest(unittest.TestCase):
         self.assertIsNone(prereqs.check(Fake({**GOOD, 'node': Result(0, 'v22.1.0', '')}))['node'])
         self.assertEqual(prereqs.check(Fake(GOOD))['node'], (24, 3, 0))
 
+    def test_mise_node_wins_over_an_older_one_first_on_path(self):
+        # a Node installed for all users comes first on the Windows Path (seen on CI)
+        fake = Fake({**GOOD, 'node': Result(0, 'v22.1.0', ''), 'mise': Result(0, '/m/node\n', ''),
+                     '/m/node': Result(0, 'v24.1.0', '')})
+        self.assertEqual(prereqs.find_node(fake), ('/m/node', (24, 1, 0)))
+        self.assertEqual(prereqs.check(fake)['node'], (24, 1, 0))
+        self.assertEqual(prereqs.find_node(Fake(GOOD)), ('node', (24, 3, 0)))  # no mise: node on PATH
+
 
 class StepTest(unittest.TestCase):
     def test_all_present_is_already(self):
