@@ -7,6 +7,8 @@ from engine import graph
 PLACEHOLDER = re.compile(r'\b(TODO|TBD|FIXME|XXX)\b')
 FENCE = re.compile(r'^\s*(```|~~~)')
 ANSWER = re.compile(r'\[Answer\]:(.*)')
+# a heading, or the start of the next question: Q1, **Q1, - [ ], 1. or 2)
+NOT_ANSWER = re.compile(r'#|\*{0,2}Q|- \[ \]|\d+[.)]\s')
 
 
 def _headings(text):
@@ -33,7 +35,7 @@ def _unanswered(lines):
         if not m or m.group(1).strip():
             continue
         nxt = next((l.strip() for l in lines[i + 1:] if l.strip()), '')
-        if not nxt or ANSWER.search(nxt):
+        if not nxt or ANSWER.search(nxt) or NOT_ANSWER.match(nxt) or nxt.endswith('?'):
             yield line
 
 

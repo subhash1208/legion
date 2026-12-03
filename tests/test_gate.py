@@ -46,6 +46,13 @@ class Gate(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn('2 questions', out[0])
 
+    def test_blank_answer_before_next_question_is_not_an_answer(self):
+        for nxt in ('## Question 2', 'Q2: scope?', '**Q2** scope', '- [ ] scope', '2. scope', '3) scope', 'Is it big?'):
+            self.put('q-questions', f'## Question 1\nA) a\n[Answer]:\n\n{nxt}\n[Answer]: yes\n')
+            self.assertEqual(len(self.check('q-questions')), 1, nxt)
+        self.put('q-questions', '## Question 1\n[Answer]:\n\nUse Postgres.\n')
+        self.assertEqual(self.check('q-questions'), [])
+
     def test_required_sections_with_emoji_and_crlf(self):
         (self.lifecycle / 'templates' / 'plan.md').write_text('# Plan\n\n## Overview\n## Next Steps ##\n', encoding='utf-8')
         self.put('plan', '', data='# Plan\r\n\r\n## \U0001F4CC Overview\r\n\r\nx\r\n## next steps\r\n'.encode('utf-8'))
