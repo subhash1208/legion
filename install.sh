@@ -1,7 +1,7 @@
 #!/bin/sh
 # Legion bootstrap for macOS, Linux and WSL2. POSIX sh only.
-# Order: git, mise, node 24 + python 3.13 (through mise), mise shims on PATH,
-# check python 3.13, Claude Code, then hand over to "python -m installer".
+# Order: git, mise, node 26 + python 3.14 (through mise), mise shims on PATH,
+# check python 3.13+, Claude Code, then hand over to "python -m installer".
 # Downloads are saved to a file and then run from it. Nothing is ever piped into a shell.
 # Test-only env: LEGION_OS (Darwin or Linux), LEGION_FAKE_HOME, LEGION_DOWNLOAD_CMD.
 
@@ -50,7 +50,7 @@ fetch_run() {
   "$3" "$f"
 }
 
-# py_ok <cmd> [minor]: prints nothing, succeeds when cmd is Python 3.<minor>+ (default 10).
+# py_ok <cmd> [minor]: prints nothing, succeeds when cmd is Python 3.<minor>+ (default 13).
 py_ok() {
   v=$("$1" --version 2>&1) || return 1
   v=${v#Python }
@@ -58,7 +58,7 @@ py_ok() {
   rest=${v#*.}
   minor=${rest%%.*}
   case $major$minor in *[!0-9]*|'') return 1 ;; esac
-  [ "$major" -eq 3 ] && [ "$minor" -ge "${2:-10}" ]
+  [ "$major" -eq 3 ] && [ "$minor" -ge "${2:-13}" ]
 }
 
 has_block() {
@@ -137,9 +137,9 @@ if ! have mise; then
   if [ -z "$DRY" ] && ! have mise; then die "mise is still not found. Open a new terminal and run this again."; fi
 fi
 
-# ---- 3. node 24 and python 3.13 ----
-say "I need Node 24 and Python 3.13 because Legion's hooks and tools run on them; mise provides them."
-run mise use -g node@24 python@3.13 || die "mise could not install Node 24 and Python 3.13."
+# ---- 3. node 26 and python 3.14 ----
+say "I need Node 26 and Python 3.14 because Legion's hooks and tools run on them; mise provides them."
+run mise use -g node@26 python@3.14 || die "mise could not install Node 26 and Python 3.14."
 
 # ---- 4. shims on PATH ----
 case ${SHELL:-} in
@@ -161,9 +161,9 @@ else
   } >>"$PROFILE" || die "cannot write $PROFILE."
 fi
 
-# ---- 5. a clean shell sees python 3.13 ----
+# ---- 5. a clean shell sees python 3.13 or newer ----
 if [ -n "$DRY" ]; then
-  say "would check that a clean shell resolves python3 to 3.13"
+  say "would check that a clean shell resolves python3 to 3.13 or newer"
 else
   mk_tmp
   inblk=
@@ -174,8 +174,8 @@ else
   done <"$PROFILE" >"$TMPD/block"
   got=$(env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin sh -c '. "$1" && python3 --version' sh "$TMPD/block" 2>&1)
   case $got in
-    "Python 3.13"*) say "Python 3.13 is available to hooks." ;;
-    *) die "a clean shell does not find Python 3.13 (got: ${got:-nothing}). Make sure $HOME/.local/share/mise/shims is on your PATH, open a new terminal and run this again." ;;
+    "Python 3."1[3-9]*|"Python 3."[2-9]*) say "Python 3.13 or newer is available to hooks." ;;
+    *) die "a clean shell does not find Python 3.13 or newer (got: ${got:-nothing}). Make sure $HOME/.local/share/mise/shims is on your PATH, open a new terminal and run this again." ;;
   esac
 fi
 
@@ -210,7 +210,7 @@ if [ -z "$PY" ]; then
 fi
 if [ -z "$PY" ]; then
   if [ -n "$DRY" ]; then say "would run: python -m installer $*"; exit 0; fi
-  die "no Python 3.10 or newer found. Open a new terminal and run this again."
+  die "no Python 3.13 or newer found. Open a new terminal and run this again."
 fi
 cd -- "$ROOT" || die "cannot enter $ROOT."
 cleanup

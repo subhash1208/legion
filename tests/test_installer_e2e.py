@@ -12,6 +12,7 @@ from installer import main as installer_main  # noqa: E402
 from installer.runner import Result  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
+PIN = 'C:/Py313/python.exe'
 DATA = ROOT / 'installer' / 'data'
 PLUGINS = json.loads((DATA / 'plugins.json').read_text(encoding='utf-8'))
 SERVERS = json.loads((DATA / 'mcp.json').read_text(encoding='utf-8'))['servers']
@@ -23,7 +24,9 @@ class Fake(FakeClaude):
     dry_run = False
 
     def run(self, argv, *, changes=False, timeout=600, env=None):
-        if argv[0] in ('python3', 'python', 'py', 'sh'): return Result(0, 'Python 3.13.1\n', '')
+        if argv[:2] == ['mise', 'which']: return Result(127, '', 'mise not found')
+        if '-c' in argv: return Result(0, PIN + chr(10), '')  # sys.executable of the Python found
+        if argv[0] in ('python3', 'python', 'py', PIN): return Result(0, 'Python 3.13.1' + chr(10), '')
         if self.dry_run and changes:
             self.mutations.append(list(argv))
             return Result(0, '', '')
@@ -63,6 +66,7 @@ class E2ETest(unittest.TestCase):
         self.assertTrue(set(settings['permissions']['deny']) >= set(installer_main.floor.floor_rules()))
         self.assertEqual(settings['permissions']['defaultMode'], MODES['manual']['settings']['permissions']['defaultMode'])
         self.assertEqual(json.loads((self.legion / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
+        self.assertEqual((self.legion / 'python').read_text(encoding='utf-8'), PIN + chr(10))
         self.assertEqual(out[-1].strip(), installer_main.CLOSING)
 
     def test_second_run_changes_nothing(self):

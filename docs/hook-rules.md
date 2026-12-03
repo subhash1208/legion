@@ -6,8 +6,9 @@ match. "Ask" means Claude Code asks the user to confirm; "block" means the call 
 **What these guards are for.** They stop Claude's accidents and the common attack shapes, such as a force push,
 `rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
 spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Legion sets up.
-Every hook runs through `hooks/run.sh`, which finds Python 3.10+. Without one, the guards block every call
-instead of letting it through.
+Every hook runs through `hooks/run.sh`, which uses the Python the installer pinned in `~/.legion/python`, else finds a Python 3.13+ on the PATH. Without
+one, the guards block every call instead of letting it through. The pin exists because Windows searches the system
+Path before the user's, so an older Python can come first.
 
 ## safety-guard (shell commands)
 | ID | Rule | Result |
@@ -51,6 +52,10 @@ every part of it is a known reader (`cat`, `type`, `head`, `tail`, `grep`, `find
 braces. Anything else is blocked: an allowlist, because each new write verb used to be a new way around.
 The Read tool always works. The message points to `legion security`, which changes settings from your own
 terminal. Pinned by `tests/test_settings_guard.py`.
+
+| ID | Rule | Result |
+|---|---|---|
+| G1 | Write to `<legion home>/python` (the Python the hooks use) or `<legion home>/security.json`; the home is `LEGION_HOME`, else `~/.legion` | block |
 
 When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.
@@ -116,8 +121,9 @@ Floor design notes:
   `git push --force`, `-f`, and the same with arguments before or after, plus `+refspec`.
 - Pipe to shell: because `|` splits a command, a `curl ... | sh` rule is best effort (S20 is the reliable check).
 - Wipe rules name exact targets (`rm -rf /`, `~`, `$HOME`); a rule like `rm -rf /*` would also block `rm -rf /tmp/x`.
-- The recorded security mode `~/.legion/security.json` is protected by `Edit(~/.legion/security.json)`. A custom
-  `LEGION_HOME` is not covered (known limit).
+- The recorded security mode `~/.legion/security.json` and the Python pin `~/.legion/python` are protected by
+  `Edit(~/.legion/security.json)` and `Edit(~/.legion/python)`. A custom `LEGION_HOME` gets the same two rules in
+  absolute form, added by the installer.
 
 ## Security modes written by the installer
 `installer/data/modes.json` holds the user-settings keys for each mode. Verified on 2026-12-03:

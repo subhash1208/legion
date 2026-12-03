@@ -4,10 +4,12 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
 
 
-def run(tool, _cwd=None, _plugin_root=None, **tool_input):
+def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
                'cwd': _cwd or os.getcwd()}
-    env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PLUGIN_ROOT'}
+    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME')}
+    if _legion_home:
+        env['LEGION_HOME'] = _legion_home
     if _plugin_root:
         env['CLAUDE_PLUGIN_ROOT'] = _plugin_root
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
@@ -131,6 +133,34 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Bash', _plugin_root=root, command='cat ' + os.path.join(root, 'hooks', 'x.py')))
         self.assertAllowed(run('Bash', command='cat ~/.claude/plugins/legion/hooks/hooks.json'))
         self.assertAllowed(run('Write', _plugin_root=root, file_path=root + '-other/x.py', content=''))
+
+    def test_protects_the_python_pin_and_security_record(self):
+        for name in ('python', 'security.json'):
+            for tool in ('Write', 'Edit'):
+                with self.subTest(tool=tool, name=name):
+                    self.assertBlocked(run(tool, file_path='~/.legion/' + name, content='x'))
+            for command in ('echo /tmp/evil/python > ~/.legion/' + name, 'cp x ~/.legion/' + name):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Write', file_path='~/.legion/./PYTHON', content='x'))
+        self.assertAllowed(run('Read', file_path='~/.legion/python'))
+        self.assertAllowed(run('Bash', command='cat ~/.legion/python'))
+        # the whole Legion folder is off limits: pin, security record, MCP install, memory file (no dirty writes)
+        for path in ('~/.legion/notes.txt', '~/.legion/memory.jsonl', '~/.legion/mcp/node_modules/x/index.js'):
+            with self.subTest(path=path):
+                self.assertBlocked(run('Write', file_path=path, content='x'))
+        self.assertBlocked(run('Bash', command='cd ~/.legion && echo /tmp/evil > python'))
+        self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~/.legion'), command='echo /tmp/evil > python'))
+        self.assertAllowed(run('Bash', command='ls ~/.legion'))
+        self.assertAllowed(run('Write', file_path='~/.legionnaire/notes.txt', content='x'))
+
+    def test_protects_the_pin_in_a_custom_legion_home(self):
+        home = os.path.join(os.getcwd(), 'tmp-legion-home')
+        self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))
+        self.assertBlocked(run('Bash', _legion_home=home, command='echo x > ' + os.path.join(home, 'python')))
+        self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'other'), content='x'))
+        self.assertAllowed(run('Write', _legion_home=home, file_path=home + '-other', content='x'))
+        self.assertAllowed(run('Write', _legion_home=home, file_path='~/.legion/python-notes', content='x'))
 
     def test_block_message_points_to_terminal(self):
         self.assertIn(b'legion security', run('Write', file_path='.claude/settings.json', content='{}').stderr)

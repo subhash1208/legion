@@ -1,6 +1,6 @@
 # Legion bootstrap for native Windows (Windows PowerShell 5.1 or newer).
 # Run:  powershell -ExecutionPolicy Bypass -File install.ps1 [-Yes] [-DryRun]
-# It gets Git, mise, Node 24, Python 3.13 and Claude Code, then runs the Python installer.
+# It gets Git, mise, Node 26, Python 3.14 and Claude Code, then runs the Python installer.
 # Downloads are saved to a temp file and that file is run. Nothing is piped into a shell.
 param(
     [switch]$Yes,
@@ -48,7 +48,7 @@ function Test-PythonFloor([string]$Exe) {
     $v = Get-PythonVersion $Exe
     if ($null -eq $v) { return $false }
     $p = $v.Split('.')
-    return ([int]$p[0] -eq 3 -and [int]$p[1] -ge 10)
+    return ([int]$p[0] -eq 3 -and [int]$p[1] -ge 13)
 }
 
 # Registry access lives in these two functions so tests can replace them.
@@ -90,29 +90,6 @@ function Update-SessionPath {
     $m = [Environment]::ExpandEnvironmentVariables((Get-RegPath 'Machine'))
     $u = [Environment]::ExpandEnvironmentVariables((Get-RegPath 'User'))
     $env:Path = ($m.TrimEnd(';') + ';' + $u.TrimEnd(';'))
-}
-
-# Starts a new process that sees only the Machine+User Path, and asks it for python.
-function Test-HookPython {
-    $m = [Environment]::ExpandEnvironmentVariables((Get-RegPath 'Machine'))
-    $u = [Environment]::ExpandEnvironmentVariables((Get-RegPath 'User'))
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $(if ($env:ComSpec) { $env:ComSpec } else { 'cmd.exe' })
-    $psi.Arguments = '/c python --version'
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.EnvironmentVariables['Path'] = ($m.TrimEnd(';') + ';' + $u.TrimEnd(';'))
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    $out = $proc.StandardOutput.ReadToEnd() + $proc.StandardError.ReadToEnd()
-    $proc.WaitForExit()
-    # Same floor as hooks/run.sh (3.10+): the system Path comes first, so an older-but-fine Python there is OK.
-    if ($proc.ExitCode -eq 0 -and $out -notmatch 'Microsoft Store' -and $out -match 'Python 3\.(\d+)\.' -and [int]$Matches[1] -ge 10) { return $true }
-    $found = $(if ($proc.ExitCode -eq 0 -and $out.Trim()) { $out.Trim() } else { 'no Python' })
-    Write-Host "Problem: a fresh terminal finds $found, and Legion hooks need Python 3.10 or newer."
-    Write-Host '  Why: Windows searches the system Path before your own, so a Python installed for all users comes first.'
-    Write-Host "  Fix: make sure $ShimsDir is in your user Path, and remove or upgrade any older Python on the system Path. Then open a new terminal and run this again."
-    return $false
 }
 
 # Legion's hooks run through Git's sh.
@@ -220,14 +197,14 @@ try {
     }
 
     if ($needGit) { Install-WithWinget 'Legion and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git') }
-    if ($needMise) { Install-WithWinget 'mise installs Node 24 and Python 3.13 for you.' @('install', 'jdx.mise') }
+    if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' @('install', 'jdx.mise') }
     if (-not $DryRun) { Update-SessionPath }
 
-    Write-Host 'I need Node 24 and Python 3.13 because Legion tools and hooks use them.'
+    Write-Host 'I need Node 26 and Python 3.14 because Legion tools and hooks use them.'
     if ($DryRun) {
-        Write-Host 'Would run: mise use -g node@24 python@3.13'
+        Write-Host 'Would run: mise use -g node@26 python@3.14'
     } else {
-        & mise use -g node@24 python@3.13
+        & mise use -g node@26 python@3.14
         if ($LASTEXITCODE -ne 0) { throw 'mise could not install Node and Python. Fix the message above and run this again.' }
     }
 
@@ -236,10 +213,9 @@ try {
     if (-not $DryRun) { Update-SessionPath }
 
     if (-not $DryRun) {
-        if (-not (Test-HookPython)) { exit 1 }
         if (-not (Test-HookSh)) { exit 1 }
     } else {
-        Write-Host 'Would check that a fresh terminal finds Python 3.13 and that Git sh exists.'
+        Write-Host 'Would check that Git sh exists. (Hooks use the Python the installer pins, so the Path order does not matter.)'
     }
 
     if ($needClaude) {
@@ -252,7 +228,7 @@ try {
         exit 0
     }
     $py = Get-Python
-    if (-not $py) { throw 'No Python 3.10 or newer was found. Open a new terminal and run this again.' }
+    if (-not $py) { throw 'No Python 3.13 or newer was found. Open a new terminal and run this again.' }
     Write-Host 'Note: after this finishes, open a NEW terminal window so Claude Code and the new Path are picked up.'
     Set-Location $PSScriptRoot
     & $py -m installer @passthrough

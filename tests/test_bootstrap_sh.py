@@ -92,7 +92,7 @@ class BootstrapTest(unittest.TestCase):
         rc, out, log = self.run_sh("--dry-run")
         self.assertEqual(rc, 0, out)
         for line in ("would run: brew install git", "would run: brew install mise",
-                     "would run: mise use -g node@24 python@3.13"):
+                     "would run: mise use -g node@26 python@3.14"):
             self.assertIn(line, out)
         self.assertNotIn("brew install python", out)
         self.assertNotIn("brew install node", out)
@@ -127,19 +127,21 @@ class BootstrapTest(unittest.TestCase):
     def test_old_python_counts_as_missing_for_target(self):
         self.present("git", "mise", "claude", "python3", "curl")
         rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.8.10")
-        self.assertIn("would run: mise use -g node@24 python@3.13", out)
+        self.assertIn("would run: mise use -g node@26 python@3.14", out)
         self.assertIn("would run: python -m installer", out)
         self.assertNotIn("python3 -m installer", log)
-        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.11.4")
-        self.assertIn("would run: mise use -g node@24 python@3.13", out)
+        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.12.9")
+        self.assertNotIn("python3 -m installer", log)  # 3.12 is below the floor
+        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.13.4")
+        self.assertIn("would run: mise use -g node@26 python@3.14", out)
         self.assertIn("python3 -m installer --dry-run", log)
 
-    def test_mise_use_pins_node_24_python_3_13(self):
+    def test_mise_use_pins_node_26_python_3_14(self):
         self.present(*ALL)
         self.shims()
         rc, out, log = self.run_sh()
         self.assertEqual(rc, 0, out)
-        self.assertEqual([l for l in log if l.startswith("mise ")], ["mise use -g node@24 python@3.13"])
+        self.assertEqual([l for l in log if l.startswith("mise ")], ["mise use -g node@26 python@3.14"])
 
     def test_shims_added_to_profile_once(self):
         self.present(*ALL)
@@ -172,7 +174,7 @@ class BootstrapTest(unittest.TestCase):
         self.shims()
         rc, out, _ = self.run_sh()
         self.assertEqual(rc, 0, out)
-        self.assertIn("Python 3.13 is available", out)
+        self.assertIn("Python 3.13 or newer is available", out)
         # like a login shell: clean env, profile sourced, then python3
         r = subprocess.run(
             [SH, "-c", "env -i HOME=\"$HOME\" PATH=/usr/bin:/bin sh -c '. \"$HOME/.zprofile\"; python3 --version'"],

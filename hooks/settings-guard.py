@@ -13,6 +13,7 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
+LEGION = r"(?<![\w.-])\.legion(?![\w.-])"  # Legion's folder, ~/.legion
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -41,11 +42,15 @@ def protected(path, cwd):
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
+    # Legion's folder: the Python pin the launcher trusts, the security record, the MCP install, the memory file.
+    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
+    homes = {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
-        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]):
+        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or any(
+                full == h or full.startswith(h + "\\") for h in homes):
             return MESSAGE
         if any(pair == (".claude", "plugins") for pair in zip(parts, parts[1:])) or root and (
                 full + "\\").startswith(root):
@@ -55,7 +60,8 @@ def protected(path, cwd):
 
 def touched(text, cwd):
     """The block reason if the command names a protected file or runs inside a protected folder."""
-    if re.search(SETTINGS, text, re.I) or protected("settings.json", cwd) == MESSAGE:
+    # shortcut: a custom LEGION_HOME reached through a variable (cd $LEGION_HOME) is not seen, like CLAUDE_CONFIG_DIR below.
+    if re.search(SETTINGS + "|" + LEGION, text, re.I) or MESSAGE in (protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE

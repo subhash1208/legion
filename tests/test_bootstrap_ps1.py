@@ -49,7 +49,7 @@ class BootstrapPs1(unittest.TestCase):
         r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'git,mise,claude'})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for s in ('winget install --id Git.Git', 'winget install jdx.mise',
-                  'mise use -g node@24 python@3.13', 'python -m installer --dry-run'):
+                  'mise use -g node@26 python@3.14', 'python -m installer --dry-run'):
             self.assertIn(s, r.stdout)
         self.assertNotIn('Python.Python.3.13', r.stdout)
         self.assertNotIn('OpenJS.NodeJS', r.stdout)
@@ -99,29 +99,6 @@ class BootstrapPs1(unittest.TestCase):
             "$script:Reg['User'] = 'C:\\OnlyInRegistry'\nUpdate-SessionPath\n'path=' + $env:Path\n")
         self.assertIn('C:\\OnlyInRegistry', out)
         self.assertIn('C:\\M', out)
-
-    def test_hook_python_check_uses_fresh_process(self):
-        shims = self.tmp / 'shims'
-        self.stub_python(shims, 'Python 3.13.1')
-        sysdir = os.environ.get('SystemRoot', r'C:\Windows') + r'\System32'
-        setup = "$script:Reg['Machine'] = '%s'\n" % sysdir
-        good = self.driver(setup + "$script:Reg['User'] = '%s'\n'ok=' + (Test-HookPython)\n" % shims)
-        self.assertIn('ok=True', good)
-        bad = self.driver(setup + "$script:Reg['User'] = 'C:\\Nowhere'\n'ok=' + (Test-HookPython)\n")
-        self.assertIn('ok=False', bad)
-        self.assertIn('Problem:', bad)
-
-    def test_hook_python_accepts_an_earlier_310_plus(self):
-        # the Machine Path comes first in a new terminal; any 3.10+ there is fine for the hooks (seen on CI)
-        shims, system = self.tmp / 'shims', self.tmp / 'system'
-        self.stub_python(shims, 'Python 3.13.1')
-        sysdir = os.environ.get('SystemRoot', r'C:\Windows') + r'\System32'
-        for found, ok in (('Python 3.11.9', 'True'), ('Python 3.8.10', 'False')):
-            self.stub_python(system, found)
-            out = self.driver("$script:Reg['Machine'] = '%s;%s'\n$script:Reg['User'] = '%s'\n'ok=' + (Test-HookPython)\n"
-                              % (sysdir, system, shims))
-            self.assertIn('ok=' + ok, out, found)
-            if ok == 'False': self.assertIn('3.8.10', out)  # says what the new terminal found
 
     def test_claude_install_is_download_then_run(self):
         r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude'})

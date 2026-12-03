@@ -53,7 +53,7 @@ def step_mcp(ctx: Context) -> Outcome:
             problems.append(f'{name}: npm could not install {s["package"]} ({npm_err or "no details"})')
             continue
         env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
-        r = cli.mcp_add(name, node[0], [str(entry)], env)  # the exact Node 24, not whichever comes first on PATH
+        r = cli.mcp_add(name, node[0], [str(entry)], env)  # the exact Node found, not whichever comes first on PATH
         if r.code != 0:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)

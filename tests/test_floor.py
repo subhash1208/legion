@@ -2,7 +2,7 @@ import json, re, tempfile, unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from installer import floor
-from installer.runner import Runner
+from installer.runner import Result, Runner
 from installer.steps import Context, Options, Status
 from installer.ui import Ui
 
@@ -20,8 +20,26 @@ def glob_re(pattern: str) -> re.Pattern:
     return re.compile(out + '$')
 
 
-def ctx(home: Path, dry_run=False) -> Context:
-    return Context(Ui(True, False, out=lambda s: None), Runner(), {'CLAUDE_CONFIG_DIR': str(home)},
+PIN = 'C:/Py314/python.exe'
+
+
+class PyRunner(Runner):
+    """No real programs: python3 and the pinned exe answer --version; `-c` prints sys.executable."""
+    def __init__(self, exe=PIN, version='Python 3.14.0', pinned_version=None):
+        self.exe, self.version, self.pinned_version = exe, version, pinned_version or version
+
+    def run(self, argv, *, changes=False, timeout=600, env=None):
+        if argv[0] == 'mise': return Result(127, '', 'mise not found')
+        if '-c' in argv: return Result(0, self.exe + '\n', '')
+        return Result(0, (self.pinned_version if argv[0] == self.exe else self.version) + '\n', '')
+
+
+def env_of(home: Path) -> dict:
+    return {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': str(home.parent / 'legion')}
+
+
+def ctx(home: Path, dry_run=False, runner=None, env=None) -> Context:
+    return Context(Ui(True, False, out=lambda s: None), runner or PyRunner(), env or env_of(home),
                    Options(assume_yes=True, dry_run=dry_run))
 
 
@@ -41,6 +59,7 @@ class FloorData(unittest.TestCase):
         self.assertTrue(any('--dangerously-skip-permissions' in r for r in weak))
         # Edit rules cover Write and shell redirects/tee (docs); a Write(path) rule would never match
         self.assertTrue(any(r.startswith('Edit(') and r.endswith('.legion/security.json)') for r in weak))
+        self.assertIn('Edit(~/.legion/python)', weak)
 
     def test_secret_rules_block_env_but_not_example(self):
         res = [glob_re(r[5:-1]) for r in floor.load_floor()['secrets'] if r.startswith('Read(')]
@@ -97,7 +116,7 @@ class StepTests(unittest.TestCase):
         o = floor.step_floor(ctx(self.home))
         self.assertIs(o.status, Status.DONE)
         self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'],
-                         floor.floor_rules() + floor.custom_rules({'CLAUDE_CONFIG_DIR': str(self.home)}))
+                         floor.floor_rules() + floor.custom_rules(env_of(self.home)))
         self.assertFalse(self.bak.exists())
 
     def test_step_empty_file_treated_as_empty_object(self):
@@ -149,14 +168,48 @@ class StepTests(unittest.TestCase):
         self.assertEqual(self.f.read_text(), '{"model": "m"}')
         self.assertFalse(self.bak.exists())
 
+    def test_step_writes_the_python_pin_once(self):
+        pin = self.home.parent / 'legion' / 'python'
+        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.DONE)
+        self.assertEqual(pin.read_bytes(), (PIN + '\n').encode())
+        before = (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns)
+        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.ALREADY)
+        self.assertEqual(before, (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns))
+        self.assertEqual([p.name for p in pin.parent.iterdir()], ['python'])  # no temp file left
+
+    def test_step_rewrites_a_stale_pin(self):
+        pin = self.home.parent / 'legion' / 'python'
+        pin.parent.mkdir(); pin.write_text('C:/Old/python.exe\n')
+        floor.step_floor(ctx(self.home))
+        self.assertEqual(pin.read_text(), PIN + '\n')
+
+    def test_step_dry_run_writes_no_pin(self):
+        o = floor.step_floor(ctx(self.home, dry_run=True))
+        self.assertIn('Would', o.message)
+        self.assertFalse((self.home.parent / 'legion').exists())
+        self.assertFalse(self.f.exists())
+
+    def test_pin_only_change_is_reported_when_rules_are_in_place(self):
+        floor.step_floor(ctx(self.home))
+        (self.home.parent / 'legion' / 'python').unlink()
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.DONE)
+        self.assertTrue((self.home.parent / 'legion' / 'python').exists())
+
+    def test_pin_that_does_not_run_is_a_problem_and_not_written(self):
+        for runner in (PyRunner(pinned_version='Python 3.12.0'), PyRunner(exe='python'), PyRunner(version='Python 3.12.0')):
+            o = floor.step_floor(ctx(self.home, runner=runner))
+            self.assertIs(o.status, Status.FAILED)
+            self.assertIn('3.13', o.message)
+            self.assertFalse((self.home.parent / 'legion' / 'python').exists())
+
     def test_write_json_atomic_leaves_no_temp_files(self):
         floor.write_json_atomic(self.home / 'sub' / 'x.json', {'a': 1})
         self.assertEqual([p.name for p in (self.home / 'sub').iterdir()], ['x.json'])
 
     def test_custom_folders_get_edit_rules(self):
         legion = Path(self._t.name) / 'my legion'
-        c = Context(Ui(True, False, out=lambda s: None), Runner(),
-                    {'CLAUDE_CONFIG_DIR': str(self.home), 'LEGION_HOME': str(legion)}, Options(assume_yes=True))
+        c = ctx(self.home, env={'CLAUDE_CONFIG_DIR': str(self.home), 'LEGION_HOME': str(legion)})
         floor.step_floor(c)
         deny = json.loads(self.f.read_text('utf-8'))['permissions']['deny']
         a, b = floor.abs_rule(self.home / 'settings*.json'), floor.abs_rule(legion / 'security.json')
