@@ -47,8 +47,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          # a new terminal: pick up the Path the installer saved for the user
-          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          # like a new terminal: system Path then user Path, with %VARS% expanded as Windows does
+          $env:Path = [Environment]::ExpandEnvironmentVariables([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User'))
           python tools/verify_install.py
           exit $LASTEXITCODE
 
@@ -63,7 +63,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $env:Path = [Environment]::ExpandEnvironmentVariables([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User'))
           powershell -ExecutionPolicy Bypass -File install.ps1 -Yes -Security manual -MarketplaceSource $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath second.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $bad = Select-String -Path second.log -Pattern '^(Done|Problem)'
