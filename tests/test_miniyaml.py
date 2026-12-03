@@ -63,7 +63,8 @@ class MiniYaml(unittest.TestCase):
             'name': 'Zoë ☃',
             'stages': [{'slug': 'a', 'done': True, 'n': 3, 'notes': []}, {'slug': 'b', 'meta': {}}],
             'empty': [], 'none': None,
-            'tricky': ['a: b', 'has # hash', '- dash', 'true', '123', 'null', ' pad ', '', "it's", 'x:', '[a]'],
+            'tricky': ['a: b', 'has # hash', '- dash', 'true', '123', 'null', ' pad ', '', "it's", 'x:', '[a]',
+                       'a b', 'a b', 'a\x85b', 'a\x0bb', 'a\x0cb', 'a\x1cb', 'a\x1eb'],
             'nested': {'a': {'b': {'c': ['1', 2]}}, 'colon': 'k: v', 'text_true': 'true', 'text_num': '42'},
         }
         self.assertEqual(miniyaml.load(miniyaml.dump(x)), x)
@@ -74,6 +75,9 @@ class MiniYaml(unittest.TestCase):
         self.assertIn('(Step 10: an `ids` list', fm['outputs'])
         self.assertEqual((fm['support_agents'], fm['reviewer_max_iterations']), ([], 2))
         self.assertTrue(body.strip().startswith('# Requirements Analysis'))
+
+    def test_bom(self):
+        self.assertEqual(miniyaml.frontmatter('﻿---\na: 1\n---\nbody'), ({'a': 1}, 'body'))
 
     def test_flow_list_and_quotes(self):
         self.assertEqual(miniyaml.load("a: [x, 'y, z', \"w\"]\nb: ~\nc: 'it''s'\n"),

@@ -86,7 +86,7 @@ def _key_split(c, no):
 
 def load(text):
     lines = []
-    for no, raw in enumerate(text.splitlines(), 1):
+    for no, raw in enumerate(text.replace('\r\n', '\n').split('\n'), 1):
         if not raw.strip() or raw.lstrip().startswith('#'):
             continue
         lead = raw[:len(raw) - len(raw.lstrip())]
@@ -197,6 +197,7 @@ def dump(data):
 
 
 def frontmatter(md):
+    md = md.removeprefix('﻿')
     lines = md.replace('\r\n', '\n').split('\n')
     if lines[0].strip() != '---':
         return {}, md
