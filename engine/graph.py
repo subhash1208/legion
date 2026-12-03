@@ -1,0 +1,96 @@
+"""The AWS AI-DLC stage graph: stage files, work types, and the plan for a work type."""
+from dataclasses import dataclass
+from pathlib import Path
+
+from engine import miniyaml
+
+PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
+
+
+@dataclass
+class Stage:
+    slug: str
+    phase: str
+    path: Path
+    lead: str | None
+    mode: str | None
+    reviewer: str | None
+    produces: list
+    optional_produces: list
+    consumes: list
+    requires_stage: list
+    scopes: list
+    execution: str | None
+    summary_confirmation: bool
+
+
+def load_stages(root):
+    stages = {}
+    for phase in PHASES:
+        for path in sorted((Path(root) / 'stages' / phase).glob('*.md')):
+            fm, _ = miniyaml.frontmatter(path.read_text(encoding='utf-8'))
+            slug = fm.get('slug', path.stem)
+            stage = Stage(
+                slug=slug, phase=phase, path=path, lead=fm.get('lead_agent'), mode=fm.get('mode'),
+                reviewer=fm.get('reviewer'), produces=fm.get('produces') or [],
+                optional_produces=fm.get('optional_produces') or [], consumes=fm.get('consumes') or [],
+                requires_stage=fm.get('requires_stage') or [], scopes=fm.get('scopes') or [],
+                execution=fm.get('execution'), summary_confirmation=fm.get('summary_confirmation') in ('required', True))
+            # a repeated slug keeps its own entry so problems() can report it
+            key = slug
+            while key in stages:
+                key += '#dup'
+            stages[key] = stage
+    return stages
+
+
+def load_work_types(root):
+    out = {}
+    for path in sorted((Path(root) / 'work-types').glob('*.md')):
+        fm, body = miniyaml.frontmatter(path.read_text(encoding='utf-8'))
+        out[path.stem] = {**fm, 'description': fm.get('description', body.strip())}
+    return out
+
+
+def plan_for(work_type, stages):
+    pending = sorted((s for s in stages.values() if work_type in s.scopes),
+                     key=lambda s: (PHASES.index(s.phase), s.path.name))
+    inside = {s.slug for s in pending}
+    done, order = set(), []
+    while pending:
+        # first stage in phase/file order whose in-scope requirements are all placed
+        nxt = next((s for s in pending if all(r in done or r not in inside for r in s.requires_stage)), pending[0])
+        pending.remove(nxt)  # on a cycle pending[0] is forced; problems() reports it
+        done.add(nxt.slug)
+        order.append(nxt.slug)
+    return order
+
+
+def problems(stages, work_types, roles):
+    out = []
+    for key, s in stages.items():
+        if key != s.slug:
+            out.append(f'duplicate slug: {s.slug}')
+        if s.lead not in roles:
+            out.append(f'{s.slug}: unknown lead role {s.lead!r}')
+        if s.reviewer is not None and s.reviewer not in roles:
+            out.append(f'{s.slug}: unknown reviewer role {s.reviewer!r}')
+        if s.mode not in ('inline', 'subagent'):
+            out.append(f'{s.slug}: mode must be inline or subagent, got {s.mode!r}')
+        for w in s.scopes:
+            if w not in work_types:
+                out.append(f'{s.slug}: work type {w!r} has no work-type file')
+    # Kahn over everything: what never frees up is on or behind a cycle
+    slugs = {s.slug for s in stages.values()}
+    left = {s.slug: {r for r in s.requires_stage if r in slugs} for s in stages.values()}
+    while True:
+        free = [k for k, v in left.items() if not v]
+        if not free:
+            break
+        for k in free:
+            del left[k]
+        for v in left.values():
+            v.difference_update(free)
+    if left:
+        out.append('requires_stage cycle among: ' + ', '.join(sorted(left)))
+    return out
