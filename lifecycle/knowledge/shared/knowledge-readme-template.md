@@ -2,7 +2,7 @@
 <!-- import-hash: 1345216b6714c28a466425f353867dcddeec1637 -->
 # Team Knowledge
 
-Add markdown files here to extend AI-DLC agent behavior for your project.
+Add markdown files here to extend Legion agent behavior for your project.
 
 ## How It Works
 
@@ -14,7 +14,7 @@ Files placed in these directories are loaded by agents during every stage (after
 
 ## Directory Structure
 
-> This table is a snapshot — the authoritative mapping lives in each agent's frontmatter at `{{HARNESS_DIR}}/agents/*.md`.
+> This table is a snapshot — the authoritative mapping lives in each agent's frontmatter in `agent-templates/*.md`.
 
 | Directory | Purpose | Example files |
 |-----------|---------|---------------|

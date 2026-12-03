@@ -4,7 +4,7 @@
 
 ## Output Structure
 
-All RE artifacts are created under `.legion/codekb/<repo>/` — the durable per-repo code knowledge base shared across intents (the space-level directory the `codekb-path --repo <repo>` tool resolves).
+All RE artifacts are created under `.legion/inception/reverse-engineering/`.
 
 ### Required Artifacts
 
@@ -16,7 +16,7 @@ All RE artifacts are created under `.legion/codekb/<repo>/` — the durable per-
 6. **technology-stack.md** — Languages, frameworks, libraries with versions
 7. **dependencies.md** — External dependencies, internal cross-package dependencies
 8. **code-quality-assessment.md** — Test coverage, linting, CI/CD, documentation quality, tech debt
-9. **reverse-engineering-timestamp.md** - Records when reverse engineering was performed (date, commit hash if available) in a Run Record section, plus the structured Scope of Analysis block (templates below). The scope block is machine-read by `codekb-scope-diff` on the next rerun, so its accuracy decides whether a future intent can reuse the verified coverage or must merge/replace it.
+9. **reverse-engineering-timestamp.md** - Records when reverse engineering was performed (date, commit hash if available) in a Run Record section, plus the structured Scope of Analysis block (templates below). The scope block is read on the next rerun, so its accuracy decides whether the earlier analysis can be reused or must be merged or replaced.
 
 ### Developer Code Scan Template
 
@@ -119,7 +119,7 @@ ACTUALLY covered deeply, not what the stage aspired to cover:
 scope_version: 1
 kind: partial
 intent: [active intent slug]
-fingerprint: [output of the mint command below - verbatim; it prints "unknown" when not computable]
+fingerprint: [commit hash of the scanned source, or "unknown"]
 analyzed:
   paths:
     - [repo-relative dir (trailing slash) or file analyzed deeply, one per line]
@@ -131,32 +131,11 @@ shallow:
 ```
 ````
 
-How the tools read this block (everything you need to fill it):
+Filling the block:
 
-- Mint the `fingerprint:` line with
-  `{{INVOKE}} engine workspace codekb-scope-diff --repo <repo> --mint --paths <analyzed.paths, comma-separated>`
-  (omit `--repo` only for an unrecorded project-root repo) and paste its
-  output verbatim.
-- The fingerprint covers the files under `analyzed.paths` as they are on disk,
-  committed or not. It leaves out ignored files, .NET `bin/`, `obj/` and `out/`
-  beside a project file, and, when the repository is the workspace root,
-  AI-DLC's own workspace, install and settings. So `./` is right for a full
-  scan that left build output unopened.
-- `shallow.paths` is a record for people; no tool hashes or compares it. The
-  next run's coverage compare reads `analyzed.paths` and `components`. A list
-  with nothing in it is written `paths: []`.
-- `intent:` is shown back by the tools and checked by none; write the
-  `intent` that `{{INVOKE}} engine workspace codekb --repo <repo> --json` prints.
-- Publishing checks that the staging directory holds exactly the nine files,
-  that this block parses under the rules below, that the snapshot paths cover
-  `analyzed.paths`, and that `fingerprint:` equals a fresh mint over
-  `analyzed.paths`. It does not read the Run Record.
-- Check the finished block, in the staged
-  `reverse-engineering-timestamp.md`, with
-  `{{INVOKE}} engine workspace codekb-scope-diff --repo <repo> --check <that file>`
-  (same `--repo` rule as the mint). It prints `VALID`, what it read, and
-  whether the fingerprint matches the source now, or `INVALID` and what to
-  fix. That is the parser publication uses.
+- `fingerprint:` is a short identifier of the analyzed source as it was when you scanned it, such as the current commit hash (`git rev-parse HEAD`). Write `unknown` when it cannot be worked out.
+- `shallow.paths` is a record for people. A list with nothing in it is written `paths: []`.
+- `intent:` is the work's slug or a one-line description of the request.
 
 Rules:
 - `kind: full` only when the scan genuinely covered the whole repo deeply; `analyzed.paths` MUST include the repo root (`./`). Anything less is `kind: partial`.
@@ -167,9 +146,8 @@ Rules:
 - A full rescan wholesale replaces all 9 artifacts and builds this block only from the new run.
 - For a focused scan of an existing store, read all 9 existing artifacts and the prior Scope of Analysis block first. Update or extend prose for the newly analyzed area and preserve prior prose outside it.
 - With a CURRENT store, merge `analyzed.paths` and `analyzed.components` as the union of the store and this run. A CURRENT `kind: full` store remains full and retains `./`; otherwise the merged block is partial and cannot claim `./`.
-- With a STALE or UNVERIFIED store, record only this run in `analyzed.paths` and `analyzed.components`, preserve the prior prose, and demote the store's prior analyzed paths into `shallow.paths`.
-- With an UNKNOWN_SCOPE legacy store, merge the prior prose best-effort but record only this run in the new scope block.
-- Mint `fingerprint` over the final `analyzed.paths` in the merged or replaced block.
-- Build all 9 candidate artifacts under the temporary `<record>/.aidlc-engine/codekb-stage-<repo>/` directory, the `stage` that the same command prints; run it again once they are written, and its `staged` must list exactly the nine names. Never write a cumulative merge directly into the shared CodeKB.
-- The pre-scan `codekb-snapshot` paths bound verified coverage. If the scan discovers a deep path outside that set, take a new snapshot and repeat the scan over the expanded set.
-- Publish only through `codekb-publish` with the snapshot's store generation and source fingerprint. A store-generation conflict requires re-reading and re-merging the winner's store; a source conflict requires a fresh scan.
+- With a STALE or UNVERIFIED store (code changed since, or coverage unknown), record only this run in `analyzed.paths` and `analyzed.components`, preserve the prior prose, and demote the store's prior analyzed paths into `shallow.paths`.
+- With an store with no scope block, merge the prior prose best-effort but record only this run in the new scope block.
+- Set `fingerprint` for the final `analyzed.paths` in the merged or replaced block.
+- Write the nine files straight into `.legion/inception/reverse-engineering/`. For a merge, read the existing files first so nothing earlier is lost.
+- If the scan finds an important path outside the planned set, scan it too and add it to `analyzed.paths`.
