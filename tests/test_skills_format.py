@@ -51,6 +51,9 @@ class SkillsFormat(unittest.TestCase):
                 self.assertEqual(legion_cli.main(['run', sub, '--help'], env={}), 0)
         for s in ('legion-composer', '`legion run wait', '`legion run approve', 'plugin_root'):
             self.assertIn(s, text)
+        for s in ('`legion run reopen', 'Quote them exactly', 'never dispatches other agents', 'reviewer_max_iterations',
+                  '`deploy`, `spend` and `irreversible`', 'run `legion run status`', 'without the `legion-` prefix'):
+            self.assertIn(s, text)
         for proto in re.findall(r'lifecycle/protocols/([\w-]+\.md)', text):
             self.assertTrue((ROOT / 'lifecycle' / 'protocols' / proto).exists(), proto)
         self.assertIn('/legion:run', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))

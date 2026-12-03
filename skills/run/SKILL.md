@@ -15,10 +15,10 @@ type and a one-line reason. Run `legion run start --work-type <w> --request "<th
 the work type and why, in one sentence. Do not stop to confirm.
 
 ## 2. The loop
-Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`, `reviewer`, `produces`, `consumes`
-and `plugin_root`. Paths like `lifecycle/...` inside a stage file are relative to `plugin_root`.
+Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`, `reviewer`, `reviewer_max_iterations`, `produces`,
+`consumes` and `plugin_root`. `lead` is `legion-<role>`, or `conductor` for the main chat. Paths like `lifecycle/...` inside a stage file are relative to `plugin_root`.
 - **`mode: inline`** (or lead `conductor`): read the stage file, the lead's agent template body as your voice
-  (`agent-templates/<role>.md` under `plugin_root`) and the knowledge packs the stage names. Do the stage yourself.
+  (`agent-templates/<role>.md` under `plugin_root`, where `<role>` is the lead without the `legion-` prefix) and the knowledge packs the stage names. Do the stage yourself.
   If the stage fans out, dispatch the `legion-<role>` support agents it names.
 - **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths and the produces
   paths. Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
@@ -28,7 +28,7 @@ and `plugin_root`. Paths like `lifecycle/...` inside a stage file are relative t
   `legion-implementer` for test-first methods and after it for test-after, and dispatch `legion-reviewer` once the
   code exists.
 - If there is a `reviewer`, dispatch `legion-<reviewer>` on the outputs and fix what it finds, up to
-  `reviewer_max_iterations` rounds (see `lifecycle/protocols/reviewer.md`).
+  `reviewer_max_iterations` rounds (from `next --json`; see `lifecycle/protocols/reviewer.md`).
 - Run `legion run done <slug>`. If it lists problems, fix them and run it again.
 - Show the user one plain line for the stage, then run `legion run next --json` again.
 - Construction runs once for the whole project; units of work are handled inside the stage.
@@ -44,7 +44,7 @@ notification tool when it is in your tool list. Then end the turn. When the user
 `legion run continue`.
 
 ## 4. Approvals
-Before any deploy, spend or irreversible step, ask in plain words and state the cost. When the user says yes, run
+The kinds are `deploy`, `spend` and `irreversible`. Before any such step, ask in plain words and state the cost. When the user says yes, run
 `legion run approve <kind> --said "<their exact words>"`. `--said` must be a phrase the user actually typed in one
 of their last few messages (a hook records them). Quote them exactly, never paraphrase. If they have not said yes,
 ask.

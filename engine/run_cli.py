@@ -128,6 +128,7 @@ def describe(project, run, slug, stages, root) -> dict:
     lead = s.lead or 'conductor'
     return {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
             'lead': lead if lead == 'conductor' else f'legion-{lead}', 'mode': s.mode, 'reviewer': s.reviewer,
+            'reviewer_max_iterations': s.reviewer_max_iterations,
             'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
 
 

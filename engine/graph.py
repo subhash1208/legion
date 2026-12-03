@@ -30,6 +30,7 @@ class Stage:
     scopes: list
     execution: str | None
     summary_confirmation: bool
+    reviewer_max_iterations: int | None = None
 
 
 def load_stages(root):
@@ -43,7 +44,8 @@ def load_stages(root):
                 reviewer=fm.get('reviewer'), produces=fm.get('produces') or [],
                 optional_produces=fm.get('optional_produces') or [], consumes=fm.get('consumes') or [],
                 requires_stage=fm.get('requires_stage') or [], scopes=fm.get('scopes') or [],
-                execution=fm.get('execution'), summary_confirmation=fm.get('summary_confirmation') in ('required', True))
+                execution=fm.get('execution'), summary_confirmation=fm.get('summary_confirmation') in ('required', True),
+                reviewer_max_iterations=int(fm.get('reviewer_max_iterations') or 1) if fm.get('reviewer') else None)
             # a repeated slug keeps its own entry so problems() can report it
             key = slug
             while key in stages:

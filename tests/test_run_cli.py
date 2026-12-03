@@ -218,6 +218,15 @@ class RunCli(unittest.TestCase):
             self.mark_done(info['stage'])
         self.assertIn('traceability.json', [p['path'].rsplit('/', 1)[1] for p in info['produces']])
 
+    def test_next_json_has_reviewer_max_iterations(self):
+        stages = graph.load_stages(ROOT / 'lifecycle')
+        for slug, want in (('code-generation', 2),):
+            info = run_cli.describe(self.project, {}, slug, stages, ROOT / 'lifecycle')
+            self.assertEqual(info['reviewer_max_iterations'], want)
+        for slug, s in stages.items():
+            info = run_cli.describe(self.project, {}, slug, stages, ROOT / 'lifecycle')
+            self.assertEqual(info['reviewer_max_iterations'] is None, s.reviewer is None, slug)
+
     def edit_state(self, drop=None, **change):
         self.start()
         self.run_('next')
