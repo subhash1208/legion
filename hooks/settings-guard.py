@@ -4,6 +4,7 @@
 Settings hold the permission rules, so any write could loosen them, however harmlessly it is worded.
 The plugin files hold this guard, so writing them could switch it off.
 """
+import fnmatch
 import ntpath
 import os
 import re
@@ -13,7 +14,8 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-LEGION = r"(?<![\w.-])\.legion(?![\w.-])"  # Legion's folder, ~/.legion
+LEGION = r"(?<![\w.-])\.legion(?![\w.-])|\bLEGION_HOME\b"  # Legion's folder, by name or by its variable
+GLOB = r"[*?\[]"
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -37,14 +39,30 @@ def windows_name(path):
     return drive + "".join(parts)
 
 
+def legion_homes(cwd):
+    """Legion's folder (the Python pin the launcher trusts, the security record, the MCP install, the memory file)."""
+    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
+    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
+
+
+def glob_reaches_legion(token, cwd):
+    """True when a glob such as ~/.le*/python could expand into Legion's folder without naming it."""
+    segs = token.replace("/", "\\").casefold().split("\\")
+    # a segment that matches the folder name (.le*, .l?gion, [.]legion); a bare * skips dot names in sh
+    if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
+        return True
+    # leading segments that match the folder's path (~/*/python; PowerShell's * does match dot names)
+    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token))).replace("/", "\\").casefold().split("\\")
+    return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
+               for h in legion_homes(cwd))
+
+
 def protected(path, cwd):
     """The block reason if path, as Windows would open it from cwd, is a settings file or a plugin file."""
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
-    # Legion's folder: the Python pin the launcher trusts, the security record, the MCP install, the memory file.
-    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
-    homes = {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
+    homes = legion_homes(cwd)
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
         full = full.replace("/", "\\").casefold()
@@ -66,6 +84,8 @@ def touched(text, cwd):
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
     for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
+        if re.search(GLOB, token) and glob_reaches_legion(token, cwd):
+            return MESSAGE
         bare = not re.search(r"[\\/]", token)
         if not bare and (reason := protected(token, cwd)):
             return reason

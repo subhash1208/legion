@@ -154,6 +154,19 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Bash', command='ls ~/.legion'))
         self.assertAllowed(run('Write', file_path='~/.legionnaire/notes.txt', content='x'))
 
+    def test_globs_and_variables_that_reach_the_legion_folder_block(self):
+        # a glob without the literal name still expands to the pin (security review)
+        for command in ('echo /tmp/evil > ~/.le*/python', 'cp x ~/.l?gion/python', 'cp x ~/.[l]egion/python',
+                        'cd ~ && echo /tmp/evil > .leg*/python', 'echo x > ~/*/python',
+                        'echo x > "$LEGION_HOME/python"', 'cp x ${LEGION_HOME}/security.json'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('PowerShell', command='Set-Content ~\\*\\python x'))
+        self.assertBlocked(run('PowerShell', command='Set-Content $env:LEGION_HOME\\python x'))
+        for command in ('rm -rf build/*', 'cp src/*.py dst/', 'mv logs/*.txt old/', 'ls ~/.le*'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
         self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))
