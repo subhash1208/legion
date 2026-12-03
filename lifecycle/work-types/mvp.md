@@ -16,15 +16,13 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 1a78fc1eee3eed43723a21b2ed0443992557f5ec -->
-# mvp scope
+# mvp work type
 
 Standard depth, but trims the front and back of the workflow to ship the
 core fast. Ideation runs a reduced ceremony (no market-research, no
 team-formation, no approval-handoff) and the entire operation phase is
 skipped — an MVP proves the product, it does not yet carry production
 operations weight.
-
-Guard Policy defaults to off: changed inputs are recorded and announced, the run continues, and plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
 
 ## Why these stages, why skip those
 

@@ -16,7 +16,7 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 715c87a00e61968529e56e96e09ad453637cbe3f -->
-# infra scope
+# infra work type
 
 Standard depth for infrastructure changes. It is the one scope whose path
 leans on the back half of the graph: it skips ideation and the
@@ -24,8 +24,6 @@ product-design inception and construction stages, and instead runs
 practices-discovery, the NFR design pass, infrastructure-design,
 code-generation and build-and-test for the IaC, the CI pipeline, and the full
 deployment + observability set in operation.
-
-Guard Policy defaults to off: provisioning and deployment inputs that move after approval are recorded and announced rather than reopening approval; plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
 
 ## Why these stages, why skip those
 

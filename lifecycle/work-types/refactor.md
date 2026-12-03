@@ -17,15 +17,13 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 7c743632daee2f15126e44e737e8148de10a370b -->
-# refactor scope
+# refactor work type
 
 Minimal depth for cleaning up existing code without changing behaviour.
 Like `bugfix` it skips ideation and most operations, but it adds back
 functional-design — a refactor reshapes structure, so the design of the
 behaviour being preserved matters — and retains the deployment stages needed
 to ship the verified change.
-
-Guard Policy defaults to off: changed inputs are recorded and announced rather than reopening approval; plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
 
 ## Why these stages, why skip those
 

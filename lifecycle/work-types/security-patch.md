@@ -19,7 +19,7 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 9e07059577712457c5d9aa75757048cda1e6d1c9 -->
-# security-patch scope
+# security-patch work type
 
 Minimal depth for responding to a CVE or vulnerability fast. It threads a
 narrow path: understand the code (reverse-engineering), state what the
@@ -27,8 +27,6 @@ patch must do (requirements-analysis), capture the security constraint
 (nfr-requirements), fix and test (code-generation, build-and-test), then
 ship through the deployment stages so the patch actually reaches
 production.
-
-Guard Policy defaults to off: a patch whose inputs move after approval is recorded and announced rather than approved again; plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
 
 ## Why these stages, why skip those
 

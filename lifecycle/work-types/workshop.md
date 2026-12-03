@@ -18,7 +18,7 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: d273b591f7ecb3ee57e79f6d46a5805c449bb06f -->
-# workshop scope
+# workshop work type
 
 Standard depth for a facilitated group session with mandatory gates, but
 with a Minimal test strategy - the `testStrategy` override that keeps the
@@ -26,8 +26,6 @@ test floor light for a teaching context. It runs the inception,
 construction, and operation arc end to end (so participants see the whole
 lifecycle) while skipping the ideation discovery stages that a facilitator
 front-loads by hand.
-
-Guard Policy defaults to off: moved inputs are reported once and plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work; human presence stays up, and a facilitator who wants approvals reopened and every fence up sets strict.
 
 ## Why these stages, why skip those
 

@@ -14,36 +14,17 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 40c3b151199218ef139b4d2c3076cdd4fcb3340c -->
-# classic scope
+# classic work type
 
-`classic` is the implicit default scope - used when neither the user nor
-`AWS_AIDLC_DEFAULT_SCOPE` names one - and restores v1-style ceremony through
+`classic` is the implicit default work type - used when the user does not name one - and restores v1-style ceremony through
 Inception and Construction: one human approval per Inception stage. In
 Construction, built Unit by Unit, the human approves each Unit's code plan and,
 under "Review each checkpoint", its checkpoint, so a Unit's design stages run
 without a stop of their own; team-owned Units keep their own per-stage or
 end-of-Unit gates. Ideation is skipped and Operation remains a placeholder. Stage-declared execution modes
-are unchanged; collaborators are off, so each stage runs with its lead agent
-only (`/aidlc --collaborators on` brings the support agents in).
+are unchanged.
 
-Guard Policy defaults to off: changed inputs are recorded and announced in one line, and plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
-
-Reviews are advisory: one pass per stage whose findings reach the human at
-the approval gate, with no refute-and-repair loop; explicit autonomy keeps the
-single pre-merge review. Walking-skeleton ceremony and summary confirmation
-are off. Sensors run and the learnings ritual runs. Under off, Plan Approval,
-review freeze, state transition, and reviewer read scope stand aside for
-undirected work and record a `GUARD_STOOD_ASIDE` row each time; the approval
-question is still asked by the conductor. Human-turn authority and audit remain
-in force.
-
-Override ceremonies per intent with `/aidlc --sensors on|off`,
-`/aidlc --learnings on|off`, `/aidlc --summary-confirmation on|off`, and
-`/aidlc --collaborators on|off`. The global kill switches
-`AIDLC_DISABLE_SENSORS=1`, `AIDLC_DISABLE_LEARNINGS=1`,
-`AIDLC_DISABLE_SUMMARY_CONFIRMATION=1`, and `AIDLC_DISABLE_COLLABORATORS=1`
-force their ceremony off even when the intent says on; they can also be
-recorded with `aidlc config flags --bypass <NAME>`.
+Reviews are advisory: one pass per stage, with findings shown at the end. Walking-skeleton ceremony and summary confirmation are off. Under approvals=strict the run stops at each stage; otherwise it continues after a one-line summary.
 
 ## Why these stages, why skip those
 

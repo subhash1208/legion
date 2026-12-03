@@ -15,6 +15,9 @@ Each stage is one markdown file at `lifecycle/stages/<phase>/<slug>.md`: a front
 | `lead_agent` | Role that does the work (bare role, e.g. `architect`) |
 | `support_agents` | Other roles the stage may call on |
 | `mode` | `inline` (the conductor runs it in the main chat) or `subagent` (the lead runs as a subagent; the conductor dispatches it) |
+| `name` | Informational: the engine does not read it. Human-readable stage title |
+| `review_class` | Informational: the engine does not read it. Which kind of review the stage expects |
+| `produces_kinds` | Informational: the engine does not read it. The kind (document, code, and so on) of each produced artifact |
 | `summary_confirmation` | `required` if approvals=strict should stop here for the user |
 | `reviewer` | Role that reviews the output; omit for no review |
 | `reviewer_max_iterations` | Most reviews to run before moving on |

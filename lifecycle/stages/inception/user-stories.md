@@ -91,7 +91,7 @@ Write `.legion/inception/user-stories/stories.md`:
 
 ### Step 5: Get Independent Perspectives
 
-Dispatch these as subagents, in parallel when you can. Each reads the two drafts, the questions file and `requirements.md`, and writes `.legion/inception/user-stories/contributions/<role>.md`. Its first line is `**Collaborator:** <role>`, followed by `## Contribution` and `## Positions`. They do not see each other's files.
+Dispatch these as subagents, in parallel when you can. Each reads the two drafts, the questions file and `requirements.md`, and writes `.legion/inception/user-stories/contributions/<role>.md`. Its first line names the role (`**Role:** <role>`), followed by `## Contribution` and `## Positions`. They do not see each other's files.
 
 - `legion-design`: user experience and persona fidelity
 - `legion-implementer`: implementability and story sizing

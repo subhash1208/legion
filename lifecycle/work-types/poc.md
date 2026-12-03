@@ -18,14 +18,12 @@ collaborators: off
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 55335cc6497e7bc36de81c7f236f6ca51bafe38b -->
-# poc scope
+# poc work type
 
 Minimal depth aimed at proving feasibility fast. Almost everything except
 the bare path to running code is skipped: capture the intent, reverse-
 engineer any existing code, pull the requirements, then generate and test.
 No design ceremony, no operations, no delivery planning.
-
-Guard Policy defaults to off: changed inputs are recorded and announced, the spike keeps moving, and plan approval, review freeze, state transition, and reviewer read scope are lowered for undirected work. Human presence stays up.
 
 Plan approval is off: once the code plan is written you see one line naming it,
 code generation starts, and the line says you can ask to go over the plan at

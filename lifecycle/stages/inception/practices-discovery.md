@@ -82,7 +82,7 @@ The conductor dispatches each support agent (`legion-tester`, `legion-implemente
 - `legion-implementer`: naming, layer boundaries, error handling, file organization, code-style conventions
 - `legion-devsecops`: lint and format rules, static and dynamic security scanning, secret and dependency scanning, supply-chain controls
 
-Each writes `.legion/inception/practices-discovery/contributions/<role>.md`. Its first line is `**Collaborator:** <role>`, followed by `## Contribution` (what it found) and `## Positions` (what it recommends, and where it disagrees with the draft). If you work alone, skip this step; the lead's draft stands.
+Each writes `.legion/inception/practices-discovery/contributions/<role>.md`. Its first line names the role (`**Role:** <role>`), followed by `## Contribution` (what it found) and `## Positions` (what it recommends, and where it disagrees with the draft). If you work alone, skip this step; the lead's draft stands.
 
 ### Step 4: Settle the Practices
 

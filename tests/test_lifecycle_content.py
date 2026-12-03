@@ -6,7 +6,7 @@ from engine import graph
 ROOT = Path(__file__).resolve().parent.parent
 LIFE = ROOT / 'lifecycle'
 BANNED = ('bun ', '{{HARNESS_DIR}}', '{{INVOKE}}', 'aidlc-utility', 'aidlc-orchestrate', 'aidlc-state',
-          'codekb', 'aidlc-docs', 'aidlc/spaces', '--scope ')
+          'codekb', 'aidlc-docs', 'aidlc/spaces', '--scope ', '/aidlc', 'AIDLC_')
 
 
 class LifecycleContent(unittest.TestCase):

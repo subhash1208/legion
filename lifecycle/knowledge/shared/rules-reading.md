@@ -154,16 +154,16 @@ user-visible behaviour stays consistent across the dispatch.
 
 ## 5. Worked example — legion-pipeline-deploy reading way-of-working
 
-The orchestrator dispatches `legion-pipeline-deploy` at Bolt-create time.
-The agent's job is to map team intent to `aidlc-worktree create --slug
-<slug> --base <branch>`. It reads:
+The conductor dispatches `legion-pipeline-deploy` to set up branching.
+The agent's job is to map team intent to a base branch and merge
+strategy. It reads:
 
 1. `project.md` `## Way of Working` → empty (fresh template).
 2. `team.md` `## Way of Working` → empty (fresh template).
 3. `org.md` `## Way of Working` → "trunk-based; base `main`, target
    `main`; squash-merge".
 4. Returns `{base: "main", strategy: "squash"}` to the orchestrator
-   alongside the agent's invocation of `aidlc-worktree`.
+   to the conductor.
 
 If `team.md` `## Way of Working` had read "We use GitFlow with
 `develop` as the integration branch", the agent would map that to

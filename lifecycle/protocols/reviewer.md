@@ -20,7 +20,7 @@ Stages with a `reviewer` field get an independent review of their output before 
 | Major | Real gap that will cause rework | Yes if more than two |
 | Minor | Could be better | No |
 
-READY means zero Critical and at most two Major. Do not reorder or reword a reviewer's severity.
+READY means zero Critical and at most two Major; the code reviewer's GREEN follows the same Critical and Major counts. Do not reorder or reword a reviewer's severity.
 
 ## Rules
 

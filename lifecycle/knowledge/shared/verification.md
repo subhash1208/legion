@@ -2,10 +2,7 @@
 <!-- import-hash: 4a6de79e83eae1141618a534ea8919ca8bac88aa -->
 # Automatic Verification — Element-Level Traceability
 
-`<record>` below is the active workflow record:
-`.legion/intents/<active-intent>`, selected by
-`aidlc/active-space` (default `default`) and
-`.legion/intents/active-intent`.
+`<record>` below is the run's output folder, `.legion/`.
 
 ## Per-Stage Coverage
 
