@@ -99,8 +99,9 @@ def protected(path, cwd):
 
 def touched(text, cwd):
     """The block reason if the command names a protected file or runs inside a protected folder."""
-    # shortcut: $LEGION_HOME by name and globs are caught; a copy in another variable (X=$LEGION_HOME) is not,
-    # like CLAUDE_CONFIG_DIR below. Guards catch accidents and common shapes; the sandbox is the real wall.
+    # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
+    # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
+    # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
     if re.search(SETTINGS + "|" + LEGION, text, re.I) or re.search(SETTINGS + "|" + LEGION, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
@@ -142,6 +143,7 @@ def shell_reason(command, cwd):
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
     expanded = command
     while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
+    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)  # fail closed: a substitution it could not parse is a wildcard
     reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
     return None if reason is None or read_only(command) else reason
 

@@ -189,7 +189,8 @@ class SettingsGuard(unittest.TestCase):
                 self.assertBlocked(run('Bash', command=command))
         self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~'), command='cp x .{legion,a}/python'))
         # fourth review: nested expansions survive one pass
-        for command in ('cp x ~/.{l{e,x}gion,a}/python', 'cp x ~/$(echo $(printf .l))egion/python'):
+        for command in ('cp x ~/.{l{e,x}gion,a}/python', 'cp x ~/$(echo $(printf .l))egion/python',
+                        'cp x ~/$(printf "(" >/dev/null; printf .l)egion/python'):  # fifth: one it cannot parse
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', command=command))
         for command in ('git commit -m "$(cat msg.txt)"', 'find . -name "*.pyc" -exec rm {} +',
