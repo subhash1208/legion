@@ -55,7 +55,8 @@ terminal. Pinned by `tests/test_settings_guard.py`.
 
 | ID | Rule | Result |
 |---|---|---|
-| G1 | Write to `<legion home>/python` (the Python the hooks use) or `<legion home>/security.json`; the home is `LEGION_HOME`, else `~/.legion` | block |
+| G1 | Write anywhere in `<legion home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$LEGION_HOME` or a bash escape; the home is `LEGION_HOME`, else `~/.legion` | block |
+| G2 | A writing command with a wildcard path anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead | block |
 
 When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.

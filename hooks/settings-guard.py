@@ -16,6 +16,10 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION = r"(?<![\w.-])\.legion(?![\w.-])|\bLEGION_HOME\b"  # Legion's folder, by name or by its variable
 GLOB = r"[*?\[]"
+# A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
+HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
+                "Name the files explicitly.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -47,7 +51,7 @@ def legion_homes(cwd):
 
 def glob_reaches_legion(token, cwd):
     """True when a glob such as ~/.le*/python could expand into Legion's folder without naming it."""
-    segs = token.replace("/", "\\").casefold().split("\\")
+    segs = token.replace("[^", "[!").replace("/", "\\").casefold().split("\\")  # bash [^x] is fnmatch's [!x]
     # a segment that matches the folder name (.le*, .l?gion, [.]legion); a bare * skips dot names in sh
     if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
         return True
@@ -55,6 +59,16 @@ def glob_reaches_legion(token, cwd):
     pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token))).replace("/", "\\").casefold().split("\\")
     return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
                for h in legion_homes(cwd))
+
+
+def home_glob(token):
+    """True for a wildcard path anchored at home, a variable or an absolute path that lies in or above home."""
+    if not re.search(GLOB, token): return False
+    if re.match(r"[~$%]", token) or "$" in token or "%" in token: return True
+    if not re.match(r"[\\/]|[a-z]:", token, re.I): return False  # relative: glob_reaches_legion covers it
+    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold().split("\\")
+    pattern = ntpath.normpath(windows_name(token)).replace("/", "\\").casefold().split("\\")
+    return all(map(fnmatch.fnmatchcase, home[:len(pattern)], pattern))  # in home, or a parent glob that could be
 
 
 def protected(path, cwd):
@@ -80,7 +94,14 @@ def touched(text, cwd):
     """The block reason if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name and globs are caught; a copy in another variable (X=$LEGION_HOME) is not,
     # like CLAUDE_CONFIG_DIR below. Guards catch accidents and common shapes; the sandbox is the real wall.
-    if re.search(SETTINGS + "|" + LEGION, text, re.I) or MESSAGE in (protected("settings.json", cwd), protected("x", cwd)):
+    flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
+    if re.search(SETTINGS + "|" + LEGION, text, re.I) or re.search(SETTINGS + "|" + LEGION, flat, re.I) or MESSAGE in (
+            protected("settings.json", cwd), protected("x", cwd)):
+        return MESSAGE
+    globbed = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
+    if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
+        return GLOB_MESSAGE
+    if any(glob_reaches_legion(t, cwd) for t in re.split(r"[\s;&|<>(){}=,]+", flat) if re.search(GLOB, t)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE

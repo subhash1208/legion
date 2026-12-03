@@ -167,6 +167,19 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
 
+    def test_shell_tricks_from_the_second_review_block(self):
+        # a whole class instead of one regex per trick: a wildcard write anchored at home, a variable or a cd
+        for command in ('cp x ~/.[^x]egion/python', 'echo x > $HOME/*/python', 'echo x > "$HOME"/.le*/python',
+                        'cd ~ && echo x > */python', 'cd && cp x */python', 'pushd ~; cp x */python',
+                        'echo x > ~/.le\\gion/python', 'cp x ~/.l\\egi*/python', 'cp x ~/.legi""on/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
+        self.assertBlocked(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
+        for command in ('cd build && rm -f *.o', 'rm -rf build/*', 'ls ~/*', 'cat ~/.le*/python'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
         self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))
