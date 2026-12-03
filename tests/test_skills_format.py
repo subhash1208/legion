@@ -41,6 +41,20 @@ class SkillsFormat(unittest.TestCase):
         for field in ('agent_name', 'user_name', 'address', 'plan', 'lite', 'security', 'approvals', 'project'):
             self.assertIn(field, text.split('legion-memory-updater')[1])  # every answer goes to memory too
 
+    def test_run_conductor_skill(self):
+        text = self.read('run')
+        subs = set(re.findall(r'`legion run (\w[\w-]*)', text))
+        for sub in ('start', 'work-types', 'next', 'done', 'skip', 'wait', 'continue', 'reopen', 'approve', 'status'):
+            self.assertIn(sub, subs)
+        for sub in subs:
+            with self.subTest(sub=sub), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(legion_cli.main(['run', sub, '--help'], env={}), 0)
+        for s in ('legion-composer', '`legion run wait', '`legion run approve', 'plugin_root'):
+            self.assertIn(s, text)
+        for proto in re.findall(r'lifecycle/protocols/([\w-]+\.md)', text):
+            self.assertTrue((ROOT / 'lifecycle' / 'protocols' / proto).exists(), proto)
+        self.assertIn('/legion:run', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()

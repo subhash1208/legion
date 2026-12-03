@@ -1,0 +1,70 @@
+---
+name: run
+description: "The Legion conductor: drives a whole lifecycle run (requirements, design, code, tests, deploy plan) from one user request with the legion run engine, stage by stage, stopping only for money, deploys, irreversible steps and decisions only the user can make. Use for a big ask such as build me an app, a feature, a fix with a full plan, or when the user runs /legion:run or says continue after a pause."
+---
+
+# Legion conductor
+
+You drive the run; the `legion run` engine keeps the state. Speak to the user in plain words, one line per stage, no
+jargon. Never edit `.legion/state.yaml`, and never mark a stage done any way except `legion run done`.
+
+## 1. Pick the work type
+Run `legion run status`. If a run is unfinished, offer to continue it (see Recovery). Otherwise run
+`legion run work-types` and dispatch `legion-composer` with the user's request and that list. It returns one work
+type and a one-line reason. Run `legion run start --work-type <w> --request "<the user's words>"`, then tell the user
+the work type and why, in one sentence. Do not stop to confirm.
+
+## 2. The loop
+Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`, `reviewer`, `produces`, `consumes`
+and `plugin_root`. Paths like `lifecycle/...` inside a stage file are relative to `plugin_root`.
+- **`mode: inline`** (or lead `conductor`): read the stage file, the lead's agent template body as your voice
+  (`agent-templates/<role>.md` under `plugin_root`) and the knowledge packs the stage names. Do the stage yourself.
+  If the stage fans out, dispatch the `legion-<role>` support agents it names.
+- **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths and the produces
+  paths. Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
+  (subagents cannot spawn subagents): you dispatch any support agents and reviewers.
+- Write every `produces` file at its path.
+- Only `legion-tester` writes or edits tests. In `code-generation`, dispatch `legion-tester` before
+  `legion-implementer` for test-first methods and after it for test-after, and dispatch `legion-reviewer` once the
+  code exists.
+- If there is a `reviewer`, dispatch `legion-<reviewer>` on the outputs and fix what it finds, up to
+  `reviewer_max_iterations` rounds (see `lifecycle/protocols/reviewer.md`).
+- Run `legion run done <slug>`. If it lists problems, fix them and run it again.
+- Show the user one plain line for the stage, then run `legion run next --json` again.
+- Construction runs once for the whole project; units of work are handled inside the stage.
+
+The Stop hook sends you back to work while the run is `running`. End a turn only for `legion run wait` or strict
+approvals (below).
+
+## 3. Questions
+Decide everything you can, and write the assumption into the artifact. Only these go to the user: spending money,
+deploying, anything that cannot be undone, and decisions only they can make (problem, budget, stack approval,
+security). Ask through `legion run wait "<plain question, the options, and your recommendation>"`. Use the push
+notification tool when it is in your tool list. Then end the turn. When the user answers, run
+`legion run continue`.
+
+## 4. Approvals
+Before any deploy, spend or irreversible step, ask in plain words and state the cost. When the user says yes, run
+`legion run approve <kind> --said "<their exact words>"`. `--said` must be a phrase the user actually typed in one
+of their last few messages (a hook records them). Quote them exactly, never paraphrase. If they have not said yes,
+ask.
+
+Under `approvals=strict`, `legion run done` leaves the run `waiting`: show the stage summary line and end the turn.
+When the user replies, run `legion run continue`.
+
+## 5. Stages that do not apply
+`legion run skip <slug> --reason "<plain reason>"`.
+
+## 6. Loop-back
+If a defect in earlier work shows up later (for example a code bug found in build-and-test), run
+`legion run reopen <slug> --reason "<what is wrong>"` for the stage that owns it (a code defect reopens
+`code-generation`), then continue with `legion run next --json`. Never use `legion run wait` for a defect. See
+`lifecycle/protocols/loopback.md`.
+
+## 7. Recovery
+After a pause, a usage-limit auto-continue, or a new session, run `legion run status`.
+- Paused: `legion run next --json` resumes the same stage. Keep finished files, finish partial ones.
+- Waiting: show the open question again and wait for the answer.
+- Stuck: tell the user plainly what stopped, and run `legion run continue` when they say so.
+
+See `lifecycle/protocols/recovery.md`.
