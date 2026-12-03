@@ -38,57 +38,57 @@ scopes:
   - mvp
   - classic
   - workshop
-inputs: <record>/inception/requirements-analysis/requirements.md, <record>/inception/user-stories/stories.md (if produced), RE artifacts (if brownfield)
-outputs: components.md (fenced ```yaml component catalogue plus a human-readable mermaid diagram and summary table), decisions.md (Architecture Decision Records), and traceability.json — all under this stage's record dir, engine-resolved
+inputs: .legion/inception/requirements-analysis/requirements.md, .legion/inception/user-stories/stories.md (if produced), RE artifacts (if brownfield)
+outputs: components.md (fenced ```yaml component catalogue plus a human-readable mermaid diagram and summary table), decisions.md (Architecture Decision Records), and traceability.json — all under .legion/inception/domain-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 5e1a6d820b1593dabdc00f879862e60d87448780 -->
 # Domain Design
 
-Identify and detail the **logical building blocks** of the system — the components you will write code for. A component is a bounded piece of software with its own business logic, entities, and lifecycle: **code you write, not infrastructure you deploy.** Databases, caches, queues, and third-party services are dependencies OF components, not components themselves.
+Lead: `architect`, supported by `design` and (on an AWS host) `aws-platform`. Identify and detail the logical building blocks of the system, the components you will write code for. A component is a bounded piece of software with its own business logic, entities and lifecycle: code you write, not infrastructure you deploy. Databases, caches, queues and third-party services are dependencies of components, not components themselves.
 
-This stage does NOT decide deployment topology (monolith, microservices, serverless, etc.) — that is Units Generation's job. Domain Design produces the building blocks so the team can then decide how to group them into deployable units. It also does not choose the tech stack or NFR patterns — those belong to the NFR and infrastructure stages.
+This stage does not decide deployment topology (monolith, microservices, serverless); Units Generation does that. It also does not choose the tech stack or non-functional patterns; later stages do.
 
 ## Steps
 
+### Step 0: Does This Stage Apply?
+
+If the change only modifies existing components: then run `legion run skip domain-design --reason "<plain reason>"` and stop. Otherwise continue.
+
 ### Step 1: Load Prior Context
 
-- Read `<record>/inception/requirements-analysis/requirements.md`
-- Read `<record>/inception/user-stories/stories.md` (if produced)
-- If brownfield: Read relevant RE artifacts (especially architecture.md, component-inventory.md, dependencies.md)
+- `.legion/inception/requirements-analysis/requirements.md`
+- `.legion/inception/user-stories/stories.md` (if produced)
+- If brownfield: the reverse-engineering artifacts under `.legion/inception/reverse-engineering/`, especially `architecture.md`, `component-inventory.md` and `dependencies.md`
 
-### Step 2: Create Design Plan with Questions
+### Step 2: Settle the Design Points
 
-Create `<record>/inception/domain-design/domain-design-questions.md` with context-appropriate questions using [Answer]: tag format:
+Write `.legion/inception/domain-design/domain-design-questions.md`. For each point below, record the answer the inputs support, and mark anything you had to assume. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+
 - Component boundary decisions (what is a distinct building block, and why)
-- Entity ownership (each entity has exactly one owning component — ambiguity is a design smell)
+- Entity ownership (each entity has exactly one owning component; ambiguity is a design smell)
 - Component responsibilities (what business logic each block owns)
-- Interaction between components (which component calls which, and why)
-- Integration approach with existing components (brownfield)
-- UI component structure (if user-facing, informed by UX designer perspective)
+- Interaction between components (which calls which, and why)
+- How new components fit with existing ones (brownfield)
+- UI component structure (if user-facing, informed by the design perspective)
 
-### Step 3: Collect and Analyze Answers
+Scan for vague wording and contradictions, and resolve them before moving on. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. The stage decides for itself; only a security choice the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
 
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file).
-- MANDATORY ambiguity analysis: scan for vague language, contradictions, missing details
-- Create follow-up questions if ANY ambiguity found
-- Resolve all ambiguities before proceeding
+### Step 3: Write the Component Catalogue
 
-### Step 4: Generate the Component Catalogue
+Write `.legion/inception/domain-design/components.md`. This single file carries a machine-readable catalogue and a human-readable view.
 
-Create `<record>/inception/domain-design/components.md`. This single artifact carries both a machine-readable catalogue and the human-readable view.
+**Entity depth.** Capture entities at the ownership-and-shape level only: which component owns each entity, its identifier, its attribute names, and any cross-component references. Do not specify data types, validation, allowed values or cardinality here; the full schema belongs to Functional Design (`entities.md`). Every entity has exactly one owning component. Resolve ambiguous ownership before finishing.
 
-**Entity capture depth.** Capture entities at the **ownership + shape** level only — which component owns each entity, its identifier, its attribute names, and any cross-component references. Do NOT specify data types, validation constraints, allowed values, or relationship cardinality here — that full schema belongs to Functional Design (`entities.md`). Every entity has **exactly one** owning component; ambiguous ownership is a design smell to resolve before the gate.
-
-**Part A — machine-readable catalogue (fenced `yaml` block).** Author a fenced ```yaml block near the top of the file listing every component. This block is the source of truth; the human view below is derived from it:
+**Part A: the catalogue (a fenced `yaml` block near the top).** This is the source of truth; the human view below derives from it.
 
 ```yaml
 components:
   - name: <ComponentName>              # PascalCase, unique
     summary: <one-line purpose>
     behaviour: >
-      <business rules, validation logic, security constraints, key behaviours — be specific>
+      <business rules, validation logic, security constraints, key behaviours; be specific>
     responsibilities:
       - <what this component owns>
     depends_on:                        # components it CALLS ([] if none)
@@ -98,10 +98,10 @@ components:
     dependents:                        # components that CALL this one ([] if none)
       - component: <OtherComponentName>
         interaction: <why / what for>
-    external_dependencies:             # infra / third-party this component USES (optional)
+    external_dependencies:             # infrastructure or third-party services this component USES (optional)
       - name: <e.g. PostgreSQL | Redis | Stripe API>
         kind: <database | cache | queue | object-store | third-party-api | other>
-        purpose: <what it's used for>
+        purpose: <what it is used for>
     entities:                          # entities owned by THIS component ([] if none)
       - name: <EntityName>
         identifier: <attribute that uniquely identifies it>
@@ -109,58 +109,46 @@ components:
         references:                    # entities in OTHER components this points to (optional)
           - entity: <OtherEntityName>
             owned_by: <OwningComponentName>
-            relationship: <plain-language, e.g. "each Order belongs to one Customer">
+            relationship: <plain language, e.g. "each Order belongs to one Customer">
 ```
 
-Well-formedness rules (all must hold): each component name is unique; every `component:`/`owned_by` named anywhere is a declared component; no component depends on itself; `depends_on`/`dependents` are symmetric (if A depends_on B, B lists A in dependents); every entity is owned by exactly one component and has an identifier; every `references.entity` is declared under its `owned_by` component; the dependency graph is acyclic (call out any deliberate cycle in the Rationale). Infrastructure, databases, caches, queues, and third-party services are `external_dependencies` — never components.
+The catalogue must be well formed:
+- Each component name is unique, and every `component:` or `owned_by` named anywhere is a declared component.
+- No component depends on itself, and `depends_on` and `dependents` are symmetric (if A depends on B, B lists A as a dependent).
+- Every entity is owned by exactly one component and has an identifier; every `references.entity` is declared under its `owned_by` component.
+- The dependency graph has no cycles (explain any deliberate cycle in the Rationale).
+- Infrastructure, databases, caches, queues and third-party services are `external_dependencies`, never components.
 
-**Part B — human-readable view (below the block).** Derive these sections from the catalogue — same data, presented for humans:
+**Part B: the human-readable view (below the block).** Derive it from the catalogue:
+- **Component Diagram**: a `mermaid` graph with one node per component and one labelled edge per `depends_on`.
+- **Component Summary**: `| Component | Purpose | Depends On | Dependents | Entities Owned |`
+- **Entity Ownership**: `| Entity | Owning Component | Identifier | Attributes | References |`
+- **External Dependencies**: `| Component | Dependency | Kind | Purpose |`
+- **Rationale**: a table explaining why each component is a separate building block (distinct lifecycle, concern, data ownership or change rate).
 
-- **Component Diagram** — a `mermaid` graph, one node per component, one labelled edge per `depends_on`.
-- **Component Summary** — a table: `| Component | Purpose | Depends On | Dependents | Entities Owned |`.
-- **Entity Ownership** — a table: `| Entity | Owning Component | Identifier | Attributes | References |`.
-- **External Dependencies** — a table: `| Component | Dependency | Kind | Purpose |`.
-- **Rationale** — a table explaining why each component is a separate building block (distinct lifecycle, distinct concern, distinct data ownership, distinct change rate — pick what applies).
+When a decomposition choice has more than one viable approach, weigh them before recording the decision:
 
-#### Component-boundary options (when >1 viable decomposition)
+- Option A, <name>: pros, cons, reversibility
+- Option B, <name>: pros, cons, reversibility
+- Recommendation: <option>, because <trade-off tied to responsibilities and change rate>
 
-When a decomposition choice has more than one viable approach, present the
-trade-off before recording the decision:
+Pick the recommended option and record it with an **Alternatives Rejected** note in the Rationale. When only one decomposition is viable, say why and skip the comparison.
 
-- Option A — <name>: pros / cons / reversibility
-- Option B — <name>: pros / cons / reversibility
-- Recommendation: <option> because <trade-off tied to responsibilities/change rate>
+### Step 4: Record Architecture Decisions
 
-The team chooses at the gate (ownership stays with the team), then record the
-chosen decomposition plus an **Alternatives Rejected** note in the Rationale
-section of components.md.
+Write `.legion/inception/domain-design/decisions.md`, the durable log of Architecture Decision Records. Record one ADR for every significant design choice made here: component-boundary decompositions, entity-ownership calls, cross-component interaction styles, and any deliberate dependency cycle. Each ADR has:
 
-When only one decomposition is viable, state why and skip the block.
+- **ADR-NNN: short title**
+  - **Context**: the forces and constraints that made a decision necessary
+  - **Decision**: what was chosen
+  - **Consequences**: the trade-offs, good and bad
+  - **Alternatives Rejected**: the other viable options and why they were not chosen
 
-### Step 5: Record Architecture Decisions (ADRs)
+Number them in order (`ADR-001`, `ADR-002`, ...). If no significant decision was made, say so in a single ADR rather than leaving the file empty.
 
-Create `<record>/inception/domain-design/decisions.md`. The `components.md` Rationale table is a quick per-component justification; `decisions.md` is the durable Architecture Decision Record log that the Inception phase rule requires. Record one ADR for every **significant** design choice made here — component-boundary decompositions, entity-ownership calls, cross-component interaction styles, and any deliberate dependency cycle.
+### Step 5: Record Traceability
 
-Each ADR MUST follow this structure (per the Inception phase guardrails):
-
-- **ADR-NNN: <short title>**
-  - **Context** — the forces and constraints that made a decision necessary
-  - **Decision** — what was chosen
-  - **Consequences** — the resulting trade-offs, both positive and negative
-  - **Alternatives Rejected** — the other viable options considered and why they were not chosen
-
-Number ADRs sequentially (`ADR-001`, `ADR-002`, …). Where a decision came from a Step 4 component-boundary option block, its rejected options populate that ADR's **Alternatives Rejected**. If no significant decision was made (a single obvious decomposition with no trade-offs), state that explicitly in a single ADR rather than leaving the file empty.
-
-### Step 6: Record Traceability
-
-Create `<record>/inception/domain-design/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage domain-design --output-path <that path> --write-upstream`:
-when `stories.md` exists it lists every `USx.y`, otherwise every `FR`
-Requirements Analysis recorded (a requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and needs no row of its own), each with a `GAP` row. Map each upstream ID to the **component or entity**
-in `components.md` that realizes it — those are the only identifiers this
-stage's source of truth defines (it does not name services or public methods;
-method- and API-level targets are pinned later in Contract Design and
-Functional Design):
+Write `.legion/inception/domain-design/traceability.json`. List every upstream ID: every `USx.y` when `stories.md` exists, otherwise every `FR` ID that Requirements Analysis recorded (a requirement with sub-requirements is traced through its `FR{n}.{m}` IDs). Map each to the component or entity in `components.md` that realizes it. Those are the only identifiers this stage defines (method- and API-level targets come later, in Contract Design and Functional Design). An ID that no component realizes gets a `GAP` row; fix every `GAP` before finishing, or explain it.
 
 ```json
 {
@@ -173,45 +161,10 @@ Functional Design):
 }
 ```
 
-### Step 7: Completion Handoff
+### Step 6: Review
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage domain-design --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+The reviewer (`legion-architecture-reviewer`) checks the catalogue, the ADRs and the traceability, at most twice. Fix what it finds.
 
-### Step 8: Present Completion & Request Approval
+### Last Step: Finish
 
-Use stage-protocol.md completion template with completion emoji: :building_construction:
-- Summary of components identified (count, key boundaries, entity ownership)
-- Key boundary decisions highlighted (with a pointer to the ADR log in `decisions.md`)
-- Review path: `<record>/inception/domain-design/`
-- Structured approval question with options:
-  - Approve (continue to next stage)
-  - Request Changes (provide revision feedback)
-  - Approve, and add Units Generation next (if it was skipped in execution plan)
-
-If they pick "Approve, and add Units Generation next", run
-`{{INVOKE}} engine orchestrate next --add units-generation` and follow its
-step, which names the report that records their approval; Units Generation
-runs next. If they only ask to add Units Generation, run the same
-`next --add units-generation`, say in one line that it is on the plan, and ask
-once whether they approve the design as it is or want anything changed.
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/inception/domain-design/` (`components.md` and `decisions.md`) plus `traceability.json`.
-
-Imports: `required-sections`, `upstream-coverage`, `traceability`.
-
-Upstream targets: `requirements`, `stories`, `architecture`, `component-inventory`, `team-practices`.
-
-`traceability` owns `traceability.json` and checks every story, or every
-fallback functional requirement, is declared and covered.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: how many components, the key boundary decisions, and a pointer to `decisions.md`. Then run `legion run done domain-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own. If Units Generation was skipped but the design needs it, say so in the summary and run `legion run next` to see the plan.

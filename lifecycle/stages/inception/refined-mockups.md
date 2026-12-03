@@ -37,70 +37,58 @@ scopes:
   - classic
   - workshop
 inputs: Rough mockups from rough-mockups stage, user stories from user-stories stage, requirements from requirements-analysis stage
-outputs: mockups.md, interaction-spec.md, design-system-mapping.md, accessibility-checklist.md, refined-mockups-questions.md (under this stage's record dir, engine-resolved)
+outputs: mockups.md, interaction-spec.md, design-system-mapping.md, accessibility-checklist.md, refined-mockups-questions.md under .legion/inception/refined-mockups/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 7db25a58609683c7246e28523f82074ac417ffdb -->
 # Refined Mockups & UX Design
 
+Lead: `design`, supported by `product`. Turn the rough mockups into mid-to-high fidelity designs that match the user stories. For an API with no user interface, produce the developer experience specification instead.
+
 ## Steps
+
+### Step 0: Does This Stage Apply?
+
+If there is no user interface and no API to design: then run `legion run skip refined-mockups --reason "<plain reason>"` and stop. Otherwise continue.
 
 ### Step 1: Load Prior Context
 
-- Read rough mockups from `<record>/ideation/rough-mockups/` (if exists)
-- Read user stories from `<record>/inception/user-stories/`
-- Read requirements from `<record>/inception/requirements-analysis/`
+- Rough mockups from `.legion/ideation/rough-mockups/` (if they exist)
+- User stories from `.legion/inception/user-stories/`
+- Requirements from `.legion/inception/requirements-analysis/`
 
-The classic scope skips rough-mockups by design (no Ideation phase); when the wireframes and user-flow inputs are absent, design the refined mockups directly from the user stories and requirements — never invent the content of a missing artifact.
+Some work types skip the Ideation phase, so wireframes and the user flow may be absent. Then design the refined mockups directly from the user stories and requirements. Never invent the content of a missing artifact.
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Design Points
 
-Create `<record>/inception/refined-mockups/refined-mockups-questions.md` with questions:
+Write `.legion/inception/refined-mockups/refined-mockups-questions.md`. For each point below, record the answer the stories and requirements support and fill every `[Answer]:` tag; mark anything you had to assume. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+
 - How should each user story be represented in the UI?
 - What interaction patterns are needed (modals, inline edits, wizards, progressive disclosure)?
 - What states must each screen handle (loading, empty, error, success, partial)?
-- Does the design align with the existing design system / component library?
-- What accessibility requirements apply (WCAG level)?
+- Does the design fit the existing design system or component library?
+- What accessibility level applies (WCAG level)?
 - What responsive breakpoints are needed?
 - For APIs: what does the developer experience look like?
 
-Follow stage-protocol.md question flow.
+Check the decisions against the stories and requirements for consistency. This stage decides for itself; it does not hand the user a questionnaire.
 
-### Step 3: Collect and Analyze Answers
+### Step 3: Write the Artifacts
 
-Validate design decisions against user stories and requirements for consistency.
+Under `.legion/inception/refined-mockups/` write:
 
-### Step 4: Generate Artifacts
+- `mockups.md`: mid-to-high fidelity mockups, one per user story or screen, plus the responsive behaviour
+- `interaction-spec.md`: the interaction specification. Use `lifecycle/knowledge/design/component-spec-template.md` as the format for component-level specifications.
+- `design-system-mapping.md`: which design system components each screen uses
+- `accessibility-checklist.md`: the accessibility compliance checklist
 
-Create mid-to-high fidelity mockups (per user story/screen), interaction specification document (use `{{HARNESS_DIR}}/knowledge/legion-design/component-spec-template.md` as the format for component-level specifications), design system mapping, responsive behavior specification, and accessibility compliance checklist.
+For a non-UI project, write the API developer experience specification in `mockups.md` and keep the other files short. Each artifact ends with `## Assumptions & Open Questions` (write `None.` if there are none).
 
-For non-UI: create API developer experience specification.
+### Step 4: Review
 
-### Step 5: Completion Handoff
+The reviewer (`legion-product-lead`) checks the artifacts, at most twice. Fix what it finds.
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage refined-mockups --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
+### Last Step: Finish
 
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :art:
-Review path: `<record>/inception/refined-mockups/`
-Standard approval gate (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/inception/refined-mockups/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `wireframes`, `user-flow`, `stories`, `requirements`, `team-practices`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of the design. Then run `legion run done refined-mockups`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

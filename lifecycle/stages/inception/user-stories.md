@@ -37,136 +37,71 @@ scopes:
   - mvp
   - classic
   - workshop
-inputs: <record>/inception/requirements-analysis/requirements.md, RE artifacts (if brownfield)
-outputs: stories.md, personas.md, user-stories-assessment.md, traceability.json (under this stage's record dir, engine-resolved)
+inputs: .legion/inception/requirements-analysis/requirements.md, RE artifacts (if brownfield)
+outputs: stories.md, personas.md, user-stories-assessment.md, traceability.json under .legion/inception/user-stories/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 1fd4a89ec22833cca1e5291286879f8732b6b623 -->
 # User Stories
 
+Lead: `product`, supported by `design`, `implementer` and `tester`. Turn the requirements into personas and user stories with acceptance criteria.
+
 ## Steps
 
-### Step 1: Load the Lead Persona (mob stage)
+### Step 1: Decide Whether Stories Are Needed
 
-The step carries the legion-product persona (`directive.lead_persona`); work
-this stage as that agent. Read every path in `directive.inline_context_paths` per
-the stage protocol: for this mob it holds the product agent's shared and role
-knowledge only. The product manager owns the inline draft and integration work.
-
-This stage runs `mode: mob` (stage-protocol-ensemble.md §5 "Multi-agent stages"): the support agents (legion-design for user experience, legion-implementer for implementability, legion-tester for testability) are NOT voices to adopt — they are dispatched as independent participants during PART 2. Do not load their personas into your own context.
-
-### Step 2: Validate User Stories Are Needed
-
-Assess whether user stories add value for this project. Provide reasoning:
-- **Execute if**: user-facing features, multiple user personas, complex business logic, cross-team coordination needed
-- **Skip if**: pure refactoring, isolated bug fixes, infrastructure-only, developer tooling
-
-Create `<record>/inception/user-stories/user-stories-assessment.md` documenting the assessment:
+Assess whether user stories add value here, and write `.legion/inception/user-stories/user-stories-assessment.md`:
 - Decision: Execute or Skip
-- Rationale: Why user stories are or are not needed for this project
-- Factors considered: project type, user-facing scope, complexity signals
-- If executing: key areas where stories will add the most value
-- If skipping: what alternative coverage exists (e.g., requirements alone are sufficient)
+- Rationale
+- Factors considered: project type, user-facing scope, complexity
+- If executing: where stories add the most value
+- If skipping: what covers the same ground (for example, the requirements alone are enough)
 
-If skipping, run
-`{{INVOKE}} engine orchestrate report --stage user-stories --result skipped --reason '<reason>'`.
-The engine records the skip and advances to the next in-scope stage.
+Execute when there are user-facing features, several personas, complex business logic, or cross-team work. Skip for pure refactoring, isolated bug fixes, infrastructure-only changes and developer tooling. If skipping, run `legion run skip user-stories --reason "<plain reason>"` and stop.
 
-### Step 3: Load Prior Context
+### Step 2: Load Prior Context
 
-- Read `<record>/inception/requirements-analysis/requirements.md`
-- If brownfield: Read relevant RE artifacts from `.legion/codekb/<repo>/` (the directory `codekb-path --repo <repo>` prints)
+- `.legion/inception/requirements-analysis/requirements.md`
+- If brownfield: the relevant reverse-engineering artifacts under `.legion/inception/reverse-engineering/`
 
----
+### Step 3: Plan the Stories
 
-## PART 1: Planning
+Write `.legion/inception/user-stories/user-stories-questions.md` with the story plan:
+- **Persona approach**: who are the users and what are their goals?
+- **Story format**: INVEST (Independent, Negotiable, Valuable, Estimable, Small, Testable)
+- **Prioritization**: a MoSCoW priority (Must, Should, Could, Won't) per story, from the requirements. Delivery Planning decides the MVP boundary; these priorities inform it.
+- **Breakdown approach**: by feature, persona, workflow, domain area, or epic
+- **Granularity**: how small a story is
 
-### Step 4: Create Story Plan with Questions
+Record the decision you can support for each point, and mark assumptions. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan for vague wording and contradictions and resolve them. This stage decides for itself; only a problem you cannot infer goes to the user, through `legion run wait "<question>"`.
 
-Create a story plan in `<record>/inception/user-stories/user-stories-questions.md` containing:
-- **Persona development approach** — Who are the users? What are their goals?
-- **Story format** — Using INVEST criteria (Independent, Negotiable, Valuable, Estimable, Small, Testable)
-- **Story prioritization** — Assign MoSCoW priority (Must Have / Should Have / Could Have / Won't Have) to each story based on requirements analysis. The MVP boundary will be formally decided during Delivery Planning; story priorities inform that decision.
-- **Breakdown approach options** — By feature, by persona, by workflow, by domain area, by epic
-- **Embedded questions** — Using [Answer]: tag format for user input on personas, story granularity
+### Step 4: Draft Personas and Stories
 
-### Step 5: Collect Answers
-
-Collect answers following stage-protocol.md §3 question flow (collect answers, write back to file).
-
-### Step 6: Analyze Answers
-
-MANDATORY ambiguity analysis:
-- Scan ALL responses for vague language ("mix of", "not sure", "depends")
-- Check for contradictions between answers
-- Identify missing details
-- Create follow-up questions if ANY ambiguity found
-
-### Step 7: Present plan and generate
-
-Present the story plan summary (persona count, story count, breakdown approach) inline. Then immediately proceed to PART 2: Generation. The user will review and approve the combined output (plan + generated stories) at the completion gate.
-
-If the user interjects with feedback before generation completes, treat it as a revision request — update the plan accordingly before continuing generation.
-
----
-
-## PART 2: Generation (mob elaboration)
-
-### Step 8: Execute Plan — Generate Stories and Personas via the Mob
-
-This is the mob-elaboration ritual: the Product Manager (lead) owns the
-draft, Developers and QA (and Design) collaborate as independent
-participants, and the Product Leader reviews afterwards (`stage-protocol-reviewer.md` §12a).
-
-**Round 0 — lead drafts.** As the lead, based on the approved plan, draft:
-
-**`<record>/inception/user-stories/personas.md`:**
-- User persona definitions (name, role, goals, pain points, context)
+Write `.legion/inception/user-stories/personas.md`:
+- Persona definitions (name, role, goals, pain points, context)
 - Persona relationships and priority ranking
 
-**`<record>/inception/user-stories/stories.md`:**
-- User stories in standard format: "As a [persona], I want [goal], so that [benefit]". Give each story a stable `US{group}.{seq}` ID (for example `US1.1`).
-- Acceptance criteria for each story. Give each criterion a three-segment `AC{story-group}.{story-seq}.{criterion-seq}` ID (for example `AC1.1.1`).
-- Story priority (Must Have / Should Have / Could Have / Won't Have)
+Write `.legion/inception/user-stories/stories.md`:
+- Stories in the form "As a [persona], I want [goal], so that [benefit]". Give each a stable `US{group}.{seq}` ID (for example `US1.1`).
+- Acceptance criteria per story. Give each a three-part `AC{story-group}.{story-seq}.{criterion-seq}` ID (for example `AC1.1.1`).
+- Story priority (Must / Should / Could / Won't)
 - Story dependencies and relationships
 - INVEST compliance notes
 
-**Round 1 — dispatch the mob.** Per stage-protocol-collaborators.md `mode: mob`,
-dispatch exactly the collaborators the directive lists in `support_agents`, in
-parallel against the draft (artifacts by path: the two draft artifacts, the Q&A
-file, requirements.md; rules per `stage-protocol.md` § "For subagent stages" step 2),
-mutually blind. Each WRITES its contribution file at
-`<record>/inception/user-stories/contributions/<agent-slug>.md` (§11 format:
-identity-marker first line, Contribution, Positions): design on UX and
-persona fidelity, developer on implementability and story sizing, quality on
-testability of the acceptance criteria.
+### Step 5: Get Independent Perspectives
 
-**If `directive.support_agents` is empty, skip Round 1 and the triage below** —
-the collaborators switch is off for this scope, so the lead works alone
-(§5): your draft stands as the user stories, with no mob round to dispatch,
-integrate, or triage, and no contribution files.
+Dispatch these as subagents, in parallel when you can. Each reads the two drafts, the questions file and `requirements.md`, and writes `.legion/inception/user-stories/contributions/<role>.md`. Its first line is `**Collaborator:** <role>`, followed by `## Contribution` and `## Positions`. They do not see each other's files.
 
-**Integrate and triage.** As the lead, fold the contributions into the two
-artifacts, then triage unresolved objections per stage-protocol-collaborators.md: a judgment call (both
-positions legitimate) goes to the user NOW as a structured question (add it
-to the questions file first, blank `[Answer]:` tag); a knowledge dispute
-goes to **round 2** — re-dispatch only the objecting agent(s) with the
-revised draft and the other participants' positions (they update their own
-contribution files). Maintained dissent is quoted verbatim in the Step 10
-completion summary. The dispatched collaborators' contribution files are this
-stage's ensemble evidence — the engine refuses approval while any in the
-directive's effective `support_agents` is missing. A lead working alone has none.
+- `legion-design`: user experience and persona fidelity
+- `legion-implementer`: implementability and story sizing
+- `legion-tester`: testability of the acceptance criteria
 
-**Write element-level traceability.** Create
-`<record>/inception/user-stories/traceability.json` by running
-`{{INVOKE}} engine sensor-traceability --stage user-stories --output-path <that path> --write-upstream`:
-it lists every `FR` and `NFR` ID Requirements Analysis recorded in
-`upstream_ids`, each with a `GAP` row (a requirement with sub-requirements is
-traced through its `FR{n}.{m}` IDs and needs no row of its own). Set each
-row's `status` and `target`: `OK` targets must name one or more existing
-`USx.y` IDs. Use `Deferred`
-only with a named downstream stage and `N/A` only with a justification:
+Fold their contributions into the two artifacts. Where two legitimate positions conflict, decide, and record the decision and the rejected alternative as an assumption. If a point is a knowledge dispute, send the revised draft back to the objecting agent once. Quote any dissent that remains verbatim in the final summary. If you work alone, skip this step; your draft stands.
+
+### Step 6: Write Traceability
+
+Write `.legion/inception/user-stories/traceability.json`. List every `FR` and `NFR` ID that Requirements Analysis recorded in `upstream_ids` (a requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and needs no row of its own). Give each row a `status` and `target`: an `OK` target names one or more existing `USx.y` IDs in `stories.md`. Use `Deferred` only with a named later stage, and `N/A` only with a justification. Resolve every `GAP`.
 
 ```json
 {
@@ -180,48 +115,12 @@ only with a named downstream stage and `N/A` only with a justification:
 }
 ```
 
-### Step 9: Open the Approval Gate
+Each markdown artifact ends with `## Assumptions & Open Questions` (write `None.` if there are none).
 
-After verifying the three lead artifacts and every dispatched collaborator's
-contribution file (none when the lead works alone), run:
+### Step 7: Review
 
-```bash
-{{INVOKE}} engine orchestrate report \
-  --stage user-stories --result awaiting-approval
-```
+The reviewer (`legion-product-lead`) checks the personas, stories and traceability, at most twice. Fix what it finds.
 
-If the engine refuses missing or malformed ensemble evidence, restore that
-evidence before presenting the human gate.
+### Last Step: Finish
 
-### Step 10: Present Completion & Request Approval
-
-Use stage-protocol.md completion template with completion emoji: :books:
-- Summary of personas and stories produced
-- Review path: `<record>/inception/user-stories/`
-- Structured approval question with options: Approve / Request Changes. On the Approve option's description write `Continue to <next stage name>`, taking that name from the `next_stage` field of the reply that opened the gate, else the run-stage directive's (`Complete workflow` when it is null) - the user sees the real stage name, never a field name.
-
-STOP for the human response, then read it. Report **Approve** with
-`--result approved --user-input "Approve"`; report
-**Request Changes** with `--result rejected --user-input "Request Changes"`
-(their words are kept with the record; add `--reason` only to say more), run the
-revision loop, and report `--result revised` before re-presenting. The engine
-owns every lifecycle transition and advancement.
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/inception/user-stories/`.
-
-Imports: `required-sections`, `upstream-coverage`, `traceability`.
-
-Upstream targets: `requirements`, `business-overview`, `component-inventory`, `team-practices`.
-
-`traceability` owns `traceability.json`, verifies every requirement is
-declared and covered, and checks that each `OK` target exists in `stories.md`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary: how many personas and stories. Then run `legion run done user-stories`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
