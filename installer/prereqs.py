@@ -1,4 +1,4 @@
-"""Check what Legion needs (git, python, node, claude) and that hooks will find Python 3.13."""
+"""Check what Legion needs (git, python, node, claude) and that hooks will find Python 3.10 or newer."""
 import platform, re
 from pathlib import Path
 from typing import Mapping
@@ -7,7 +7,6 @@ from .runner import Runner
 from .steps import Context, Outcome, Status, Step
 
 MIN_PYTHON = (3, 10)  # the floor the installer and hooks/run.sh accept
-TARGET_PYTHON = (3, 13)
 MIN_NODE = (24,)
 BOOTSTRAP = 'Run install.ps1 (Windows) or install.sh (macOS, Linux, WSL2) from the Legion folder; it installs this for you.'
 CLAUDE_HELP = ('Claude Code is not installed. ' + BOOTSTRAP +
@@ -84,10 +83,10 @@ def step_prereqs(ctx: Context) -> Outcome:
     if not found['claude']:
         return Outcome(Status.FAILED, CLAUDE_HELP)
     hooks = hook_python(ctx.run, ctx.env)
-    if not hooks or hooks[:2] < TARGET_PYTHON:
+    if not hooks or hooks[:2] < MIN_PYTHON:  # the same floor as hooks/run.sh
         seen = f'only finds Python {_dotted(hooks)}' if hooks else 'finds no working Python'
-        return Outcome(Status.FAILED, f'Legion\'s safety checks start in a plain shell, which {seen}, not '
-                       f'{_dotted(TARGET_PYTHON)}. The folder with the tool shims is not on your PATH yet. '
+        return Outcome(Status.FAILED, f'Legion\'s safety checks start in a plain shell, which {seen}; they need '
+                       f'Python {_dotted(MIN_PYTHON)} or newer. The folder with the tool shims is not on your PATH yet. '
                        'Run the installer script again, then open a new terminal.')
     return Outcome(Status.ALREADY, 'Git, Python, Node and Claude Code are all in place.')
 
