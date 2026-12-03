@@ -65,7 +65,16 @@ def glob_reaches_legion(token, cwd):
 def home_ref():
     """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name)."""
     home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
-    return r"~|\$\{?home\b|%userprofile%|\$env:userprofile|" + r"[\\/]+".join(map(re.escape, home[-2:]))
+    names = r"(?:home|userprofile|homedrive|homepath)"
+    return (rf"~|\.\.|\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
+            + r"[\\/]+".join(map(re.escape, home[-2:])))
+
+
+def at_or_above_home(cwd):
+    """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
+    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold()
+    here = ntpath.normpath(cwd).replace("/", "\\").casefold().rstrip("\\")
+    return home == here or home.startswith(here + "\\")
 
 
 def glob_words(text):
@@ -153,7 +162,8 @@ def shell_reason(command, cwd):
     expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
     reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
     # fail closed: a substitution it could not parse, in a command that names home anywhere, could build any path
-    if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)):
+    if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
+                                    or at_or_above_home(cwd)):
         reason = GLOB_MESSAGE
     return None if reason is None or read_only(command) else reason
 
