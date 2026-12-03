@@ -1,0 +1,133 @@
+import io, json, tempfile, unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from engine import gate, graph, run_cli, state
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def stage(produces=(), optional=(), slug='s1', phase='inception'):
+    return graph.Stage(slug, phase, Path('x.md'), None, None, None, list(produces), list(optional), [], [], [], None, False)
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.project, self.lifecycle = base / 'my project', base / 'lifecycle'
+        (self.lifecycle / 'templates').mkdir(parents=True)
+        self.dir = self.project / '.legion' / 'inception' / 's1'
+        self.dir.mkdir(parents=True)
+
+    def put(self, name, text, ext='md', data=None):
+        (self.dir / f'{name}.{ext}').write_bytes(data if data is not None else text.encode('utf-8'))
+
+    def check(self, *names, optional=()):
+        return gate.check(self.project, stage(names, optional), self.lifecycle)
+
+    def test_missing_file(self):
+        out = self.check('plan')
+        self.assertEqual(len(out), 1)
+        self.assertIn('.legion/inception/s1/plan.md', out[0])
+
+    def test_blank_file(self):
+        self.put('plan', ' \n\n')
+        self.assertIn('empty', self.check('plan')[0])
+
+    def test_placeholder_outside_code_fails_inside_code_passes(self):
+        self.put('plan', 'ok\nTODO: later\n')
+        self.assertIn('TODO', self.check('plan')[0])
+        self.put('plan', 'ok\n```\nTODO fix\n```\nTODOS and xxxx are fine\n~~~\nTBD\n~~~\n')
+        self.assertEqual(self.check('plan'), [])
+
+    def test_unanswered_question(self):
+        self.put('q-questions', 'Q1\n[Answer]:\n[Answer]: yes\nQ3\n[Answer]:\n\nnext words\nQ4\n[Answer]:\n')
+        out = self.check('q-questions')
+        self.assertEqual(len(out), 1)
+        self.assertIn('2 questions', out[0])
+
+    def test_required_sections_with_emoji_and_crlf(self):
+        (self.lifecycle / 'templates' / 'plan.md').write_text('# Plan\n\n## Overview\n## Next Steps ##\n', encoding='utf-8')
+        self.put('plan', '', data='# Plan\r\n\r\n## \U0001F4CC Overview\r\n\r\nx\r\n## next steps\r\n'.encode('utf-8'))
+        self.assertEqual(self.check('plan'), [])
+        self.put('plan', '# Plan\n## Overview\n')
+        self.assertIn('Next Steps', self.check('plan')[0])
+
+    def test_timestamp_is_any_content(self):
+        (self.lifecycle / 'templates' / 'a-timestamp.md').write_text('## Heading\n', encoding='utf-8')
+        self.put('a-timestamp', 'TODO 2026-12-03')
+        self.assertEqual(self.check('a-timestamp'), [])
+
+    def test_bad_json(self):
+        self.put('traceability', '{nope', ext='json')
+        self.assertIn('not valid JSON', self.check('traceability')[0])
+        self.put('traceability', '{"a": 1}', ext='json')
+        self.assertEqual(self.check('traceability'), [])
+
+    def test_non_utf8_is_a_problem_not_a_crash(self):
+        self.put('plan', '', data=b'\xff\xfe\x00bad \x80')
+        self.assertIn('could not be read as text', self.check('plan')[0])
+
+    def test_optional_only_when_present(self):
+        self.assertEqual(self.check(optional=('extra',)), [])
+        self.put('extra', 'TODO')
+        self.assertEqual(len(self.check(optional=('extra',))), 1)
+
+
+class Done(unittest.TestCase):
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.project = base / 'my project'
+        self.project.mkdir()
+        self.home = base / 'home'
+        self.home.mkdir()
+        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(self.home)}
+        self.run_('start', '--work-type', 'bugfix', '--request', 'x')
+
+    def run_(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = run_cli.main(list(argv), env=self.env)
+        return code, out.getvalue() + err.getvalue()
+
+    def activate(self, slug):
+        run = state.load(self.project)
+        for s in run['stages']:
+            s['status'] = 'active' if s['slug'] == slug else s['status']
+        run['current'] = slug
+        run['nudges'] = 2
+        state.save(self.project, run)
+
+    def test_done_refuses_non_active(self):
+        code, out = self.run_('done', 'workspace-scaffold')
+        self.assertEqual(code, 1)
+        self.assertIn('pending', out)
+        self.assertEqual(self.run_('done', 'nope')[0], 2)
+
+    def test_done_passes_and_does_not_finish_the_run(self):
+        self.activate('workspace-scaffold')
+        code, _ = self.run_('done', 'workspace-scaffold')
+        run = state.load(self.project)
+        self.assertEqual((code, run['nudges'], run['status']), (0, 0, 'running'))
+        self.assertEqual(run['stages'][0]['status'], 'done')
+
+    def test_done_strict_waits(self):
+        (self.home / 'profile.json').write_text(json.dumps({'approvals': 'strict'}), encoding='utf-8')
+        self.activate('workspace-scaffold')
+        code, out = self.run_('done', 'workspace-scaffold')
+        run = state.load(self.project)
+        self.assertEqual((code, run['status']), (0, 'waiting'))
+        self.assertEqual(run['waiting_for'], 'Stage workspace-scaffold is done. Say continue to go on, or tell me what to change.')
+        self.assertIn('waiting', out)
+
+    def test_done_failure_changes_nothing(self):
+        self.activate('requirements-analysis')
+        before = state.path(self.project).read_bytes()
+        code, out = self.run_('done', 'requirements-analysis')
+        self.assertEqual(code, 1)
+        self.assertIn('requirements.md is missing', out)
+        self.assertEqual(state.path(self.project).read_bytes(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()

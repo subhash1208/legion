@@ -3,7 +3,8 @@
 import argparse, datetime, json, os, re, shutil, sys
 from pathlib import Path
 
-from engine import graph, miniyaml, state
+from engine import gate, graph, miniyaml, state
+from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 BUSY = ('running', 'waiting', 'paused')
@@ -30,6 +31,8 @@ def parser():
     k = sub.add_parser('skip', help='skip a conditional stage')
     k.add_argument('slug')
     k.add_argument('--reason', required=True)
+    d = sub.add_parser('done', help='mark the active stage done, after the gate checks its outputs')
+    d.add_argument('slug')
     w = sub.add_parser('wait', help='wait for an answer from the user')
     w.add_argument('question')
     sub.add_parser('continue', help='the user answered, carry on')
@@ -179,6 +182,35 @@ def skip(project, run, args, root) -> int:
     return 0
 
 
+def done(project, run, args, root, env) -> int:
+    stage = _find(run, args.slug)
+    if stage is None:
+        print(f'There is no stage "{args.slug}" in this run.')
+        return 2
+    if stage['status'] != 'active':
+        print(f'The stage {args.slug} is {stage["status"]}, and only the active stage can be marked done. '
+              'Run: legion run next')
+        return 1
+    problems = gate.check(project, graph.load_stages(root)[args.slug], root)
+    if problems:
+        print(f'The stage {args.slug} is not done yet:')
+        for p in problems:
+            print(f'- {p}')
+        return 1
+    stage['status'] = 'done'
+    run.update(current=None, nudges=0)
+    strict = (profile.read(paths.legion_home(env)) or {}).get('approvals') == 'strict'
+    if strict:
+        run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
+    state.save(project, run)
+    if strict:
+        print(f'The stage {args.slug} is done. The run is now waiting for the user: '
+              'ask them to say continue or what to change, then run: legion run continue')
+    else:
+        print(f'The stage {args.slug} is done. Next: legion run next')
+    return 0
+
+
 def wait(project, run, question) -> int:
     if run['status'] == 'done':
         print('The run is finished, so there is nothing to wait for.')
@@ -264,6 +296,8 @@ def main(argv, *, env=None, root=None) -> int:
             return next_stage(project, run, args.json, root)
         if args.cmd == 'skip':
             return skip(project, run, args, root)
+        if args.cmd == 'done':
+            return done(project, run, args, root, env)
         if args.cmd == 'wait':
             return wait(project, run, args.question)
         if args.cmd == 'continue':
