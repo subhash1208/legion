@@ -68,6 +68,7 @@ class LegionCli(unittest.TestCase):
     def test_from_claude(self):
         self.assertTrue(legion_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))
         self.assertTrue(legion_cli.from_claude({'CLAUDECODE': '1'}, Tty()))
+        self.assertTrue(legion_cli.from_claude({'CLAUDECODE': ''}, Tty()))
         self.assertTrue(legion_cli.from_claude({}, io.StringIO()))
         self.assertTrue(legion_cli.from_claude({}, None))
         self.assertFalse(legion_cli.from_claude({}, Tty()))

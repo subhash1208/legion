@@ -17,7 +17,7 @@ LABELS = {'agent_name': "Agent's name", 'address': 'I call you', 'plan': 'Claude
 
 def from_claude(env, stdin) -> bool:
     """True when Claude (not the person) runs this: Claude sets these variables, and its commands have no terminal."""
-    if env.get('CLAUDE_CODE_CHILD_SESSION') or env.get('CLAUDECODE'):
+    if 'CLAUDE_CODE_CHILD_SESSION' in env or 'CLAUDECODE' in env:  # present at all, even set to empty
         return True
     try:
         return not (stdin and stdin.isatty())
