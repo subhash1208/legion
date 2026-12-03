@@ -180,6 +180,19 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
 
+    def test_shell_expansions_count_as_wildcards(self):
+        # third review: brace lists, ANSI-C quoting and command substitution expand like a glob
+        for command in ('cp x ~/.{legion,a}/python', 'cp x ~/{.legion,a}/python', 'cp x ~/.l{e,x}gion/python',
+                        "cp x ~/$'\\x2elegion'/python", 'cp x ~/$(printf .l)egion/python',
+                        'cp x ~/`printf .l`egion/python', 'cd ~ && cp x .{legion,a}/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~'), command='cp x .{legion,a}/python'))
+        for command in ('git commit -m "$(cat msg.txt)"', 'find . -name "*.pyc" -exec rm {} +',
+                        'cp src/{a,b}.py dst/', 'echo $(date) > build/stamp.txt'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
         self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))

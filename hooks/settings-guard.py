@@ -16,6 +16,7 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION = r"(?<![\w.-])\.legion(?![\w.-])|\bLEGION_HOME\b"  # Legion's folder, by name or by its variable
 GLOB = r"[*?\[]"
+EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
 HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
 GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
@@ -61,6 +62,12 @@ def glob_reaches_legion(token, cwd):
                for h in legion_homes(cwd))
 
 
+def glob_words(text):
+    """Words that could expand to other paths (shell_reason has already turned every expansion into *)."""
+    text = text.replace('"', "").replace("'", "")
+    return [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
+
+
 def home_glob(token):
     """True for a wildcard path anchored at home, a variable or an absolute path that lies in or above home."""
     if not re.search(GLOB, token): return False
@@ -98,16 +105,14 @@ def touched(text, cwd):
     if re.search(SETTINGS + "|" + LEGION, text, re.I) or re.search(SETTINGS + "|" + LEGION, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
-    globbed = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
+    globbed = glob_words(text)
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
         return GLOB_MESSAGE
-    if any(glob_reaches_legion(t, cwd) for t in re.split(r"[\s;&|<>(){}=,]+", flat) if re.search(GLOB, t)):
+    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(flat)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
     for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
-        if re.search(GLOB, token) and glob_reaches_legion(token, cwd):
-            return MESSAGE
         bare = not re.search(r"[\\/]", token)
         if not bare and (reason := protected(token, cwd)):
             return reason
@@ -134,7 +139,8 @@ def read_only(command):
 
 def shell_reason(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
-    reason = touched(re.sub(r"[\"'`]", "", command), cwd)  # quotes may split a name: .claude/"settings".json
+    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
+    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(re.sub(EXPANSION, "*", command), cwd)
     return None if reason is None or read_only(command) else reason
 
 
