@@ -1,0 +1,24 @@
+#!/bin/sh
+# legion: shows and changes Legion's settings. Runs with the Python the installer pinned in $LEGION_HOME/python,
+# else the first Python 3.13+ on PATH (same order as hooks/run.sh). Input is passed through on purpose: the command
+# checks for a terminal before it loosens anything.
+dir=${0%/*}
+[ "$dir" = "$0" ] && dir=.
+root=$(cd "$dir/.." && { pwd -W 2>/dev/null || pwd; })  # pwd -W: a Windows path for a Windows Python (Git Bash)
+probe='import sys; sys.exit(sys.version_info < (3, 13))'
+pin=
+{ IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"${LEGION_HOME:-$HOME/.legion}/python"
+pin=${pin%"$(printf '\r')"}
+case $pin in
+  /*|[A-Za-z]:/*)
+    if [ -x "$pin" ] && "$pin" -c "$probe" </dev/null >/dev/null 2>&1; then
+      PYTHONPATH="$root" exec "$pin" -B -m installer.legion_cli "$@"
+    fi ;;
+esac
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "$probe" </dev/null >/dev/null 2>&1; then
+    PYTHONPATH="$root" exec "$py" -B -m installer.legion_cli "$@"
+  fi
+done
+echo "legion: no Python 3.13 or newer was found. Run the Legion installer again." >&2
+exit 1
