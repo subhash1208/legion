@@ -1,7 +1,10 @@
 """The legion command: shows and changes Legion's settings. Inside Claude it can tighten but never loosen security."""
 import argparse, os, sys
+from pathlib import Path
 
-from . import profile
+from . import machine, profile
+from .runner import Runner
+from .security import detect_kind
 from .paths import legion_home
 
 NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
@@ -27,6 +30,8 @@ def parse(argv):
     prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
     prof.add_argument('action', nargs='?', choices=['set'])
     prof.add_argument('pairs', nargs='*', metavar='name=value')
+    mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
+    mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
     return p.parse_args(argv)
 
 
@@ -62,6 +67,21 @@ def set_fields(home, pairs) -> int:
     return 0
 
 
+def machine_check(home, env, save: bool) -> int:
+    m = machine.check(Runner(), [Path.home(), Path.cwd()], detect_kind(env))
+    lite, why = machine.suggest_lite(m)
+    disk = {'hdd': 'a spinning hard disk', 'ssd': 'a solid-state disk', 'unknown': 'a disk I could not identify'}[m['disk']]
+    memory = f"{m['ram_gb']:g} GB of memory" if m['ram_gb'] else 'memory I could not measure'
+    print(f"This computer has {memory}, {m['cpus']} processor cores and {disk}.")
+    print(why)
+    if lite:
+        print('Lite mode means at most 2 agents at a time, and an offer to run heavy work in Claude cloud sessions.')
+    if save:
+        profile.write(home, {**(profile.read(home) or {}), 'machine': m, 'lite': lite})
+        print('Saved. Change it any time: legion profile set lite=yes (or no).')
+    return 0
+
+
 def main(argv=None, *, env=None, stdin=None) -> int:
     env = os.environ if env is None else env
     stdin = sys.stdin if stdin is None else stdin
@@ -72,6 +92,8 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     home = legion_home(env)
     if args.cmd == 'profile':
         return set_fields(home, args.pairs) if args.action == 'set' else show(home)
+    if args.cmd == 'machine':
+        return machine_check(home, env, args.save)
     return 2
 
 
