@@ -63,6 +63,14 @@ class VersionTest(unittest.TestCase):
         self.assertIsNone(prereqs.check(Fake({**GOOD, 'node': Result(0, 'v22.1.0', '')}))['node'])
         self.assertEqual(prereqs.check(Fake(GOOD))['node'], (24, 3, 0))
 
+    def test_mise_node_wins_over_an_older_one_first_on_path(self):
+        # a Node installed for all users comes first on the Windows Path (seen on CI)
+        fake = Fake({**GOOD, 'node': Result(0, 'v22.1.0', ''), 'mise': Result(0, '/m/node\n', ''),
+                     '/m/node': Result(0, 'v24.1.0', '')})
+        self.assertEqual(prereqs.find_node(fake), ('/m/node', (24, 1, 0)))
+        self.assertEqual(prereqs.check(fake)['node'], (24, 1, 0))
+        self.assertEqual(prereqs.find_node(Fake(GOOD)), ('node', (24, 3, 0)))  # no mise: node on PATH
+
 
 class StepTest(unittest.TestCase):
     def test_all_present_is_already(self):
@@ -82,10 +90,17 @@ class StepTest(unittest.TestCase):
         self.assertFalse([a for a, _ in run.calls if a[0] in ('npm', 'curl', 'bash', 'powershell')])  # installs nothing
 
     def test_hook_python_old_is_a_problem(self):
-        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'sh': Result(0, 'Python 3.11.4', '')})))
+        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'sh': Result(0, 'Python 3.9.18', '')})))
         self.assertEqual(o.status, Status.FAILED)
+        self.assertIn('3.10 or newer', o.message)
         self.assertIn('not on your PATH', o.message)
         self.assertIn('open a new terminal', o.message)
+
+    def test_hook_python_310_plus_is_fine(self):
+        # hooks/run.sh accepts 3.10+; a system 3.12 first on the Windows Path is fine (seen on CI)
+        for v in ('Python 3.10.0', 'Python 3.12.10'):
+            o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'sh': Result(0, v, '')})))
+            self.assertEqual(o.status, Status.ALREADY, v)
 
     def test_no_pipe_to_shell_anywhere(self):
         text = (ROOT / 'installer' / 'prereqs.py').read_text(encoding='utf-8')
@@ -99,7 +114,7 @@ class HookPythonTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.shims, self.other = self.tmp / 'shims', self.tmp / 'other'
         shim(self.shims, 'python3', '3.13.1')
-        shim(self.other, 'python3', '3.11.2')
+        shim(self.other, 'python3', '3.9.2')
         self.shdir = str(Path(SH).parent)
 
     def env(self, *folders, **extra):
@@ -116,11 +131,11 @@ class HookPythonTest(unittest.TestCase):
 
     def test_hook_python_without_shims_on_path_is_problem(self):
         env = self.env(self.other)
-        self.assertEqual(prereqs.hook_python(Fake({}, real_sh=True), env), (3, 11, 2))
+        self.assertEqual(prereqs.hook_python(Fake({}, real_sh=True), env), (3, 9, 2))
         o = prereqs.step_prereqs(ctx(Fake(GOOD, real_sh=True), env))
         self.assertEqual(o.status, Status.FAILED)
         self.assertIn('not on your PATH', o.message)
-        self.assertIn('3.11', o.message)
+        self.assertIn('3.9', o.message)
 
 
 class PlatformTest(unittest.TestCase):

@@ -79,6 +79,21 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('user=C:\\U1;%USERPROFILE%\\bin;%LOCALAPPDATA%\\mise\\shims', out)
         self.assertIn('machine_same=True', out)
 
+    def test_claude_folder_added_to_path_once(self):
+        # Claude Code's Windows installer puts claude.exe in %USERPROFILE%\.local\bin (seen on CI)
+        bin_dir = self.tmp / '.local' / 'bin'
+        bin_dir.mkdir(parents=True)
+        (bin_dir / 'claude.exe').write_bytes(b'')
+        out = self.driver("$env:USERPROFILE = '%s'\nAdd-ClaudePath\nAdd-ClaudePath\n"
+                          "'writes=' + $script:Writes\n'user=' + $script:Reg['User']\n'path=' + $env:Path\n" % self.tmp)
+        self.assertIn('writes=1', out)
+        self.assertIn('%USERPROFILE%\\.local\\bin', out)
+        self.assertIn(str(bin_dir), out)  # this session finds claude right away
+
+    def test_no_claude_no_path_change(self):
+        out = self.driver("$env:USERPROFILE = '%s'\nAdd-ClaudePath\n'writes=' + $script:Writes\n" % self.tmp)
+        self.assertIn('writes=0', out)
+
     def test_path_refreshed_after_install(self):
         out = self.driver(
             "$script:Reg['User'] = 'C:\\OnlyInRegistry'\nUpdate-SessionPath\n'path=' + $env:Path\n")
@@ -95,6 +110,18 @@ class BootstrapPs1(unittest.TestCase):
         bad = self.driver(setup + "$script:Reg['User'] = 'C:\\Nowhere'\n'ok=' + (Test-HookPython)\n")
         self.assertIn('ok=False', bad)
         self.assertIn('Problem:', bad)
+
+    def test_hook_python_accepts_an_earlier_310_plus(self):
+        # the Machine Path comes first in a new terminal; any 3.10+ there is fine for the hooks (seen on CI)
+        shims, system = self.tmp / 'shims', self.tmp / 'system'
+        self.stub_python(shims, 'Python 3.13.1')
+        sysdir = os.environ.get('SystemRoot', r'C:\Windows') + r'\System32'
+        for found, ok in (('Python 3.11.9', 'True'), ('Python 3.8.10', 'False')):
+            self.stub_python(system, found)
+            out = self.driver("$script:Reg['Machine'] = '%s;%s'\n$script:Reg['User'] = '%s'\n'ok=' + (Test-HookPython)\n"
+                              % (sysdir, system, shims))
+            self.assertIn('ok=' + ok, out, found)
+            if ok == 'False': self.assertIn('3.8.10', out)  # says what the new terminal found
 
     def test_claude_install_is_download_then_run(self):
         r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude'})

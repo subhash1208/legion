@@ -106,9 +106,12 @@ function Test-HookPython {
     $proc = [System.Diagnostics.Process]::Start($psi)
     $out = $proc.StandardOutput.ReadToEnd() + $proc.StandardError.ReadToEnd()
     $proc.WaitForExit()
-    if ($proc.ExitCode -eq 0 -and $out -notmatch 'Microsoft Store' -and $out -match 'Python 3\.13\.') { return $true }
-    Write-Host 'Problem: a fresh terminal does not find Python 3.13 (Legion hooks need it).'
-    Write-Host "  Fix: make sure $ShimsDir is in your user Path, then open a new terminal and run this again."
+    # Same floor as hooks/run.sh (3.10+): the system Path comes first, so an older-but-fine Python there is OK.
+    if ($proc.ExitCode -eq 0 -and $out -notmatch 'Microsoft Store' -and $out -match 'Python 3\.(\d+)\.' -and [int]$Matches[1] -ge 10) { return $true }
+    $found = $(if ($proc.ExitCode -eq 0 -and $out.Trim()) { $out.Trim() } else { 'no Python' })
+    Write-Host "Problem: a fresh terminal finds $found, and Legion hooks need Python 3.10 or newer."
+    Write-Host '  Why: Windows searches the system Path before your own, so a Python installed for all users comes first.'
+    Write-Host "  Fix: make sure $ShimsDir is in your user Path, and remove or upgrade any older Python on the system Path. Then open a new terminal and run this again."
     return $false
 }
 
@@ -131,6 +134,14 @@ function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {
     Write-Host "Running: $shown"
     & winget @WingetArgs --accept-package-agreements --accept-source-agreements
     if ($LASTEXITCODE -ne 0) { throw "winget failed ($shown). Install it by hand and run this again." }
+}
+
+# Claude Code's installer puts claude.exe in %USERPROFILE%\.local\bin: make sure new terminals and this one find it.
+function Add-ClaudePath {
+    $dir = '%USERPROFILE%\.local\bin'
+    if (-not (Test-Path (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'claude.exe'))) { return }
+    Add-UserPath $dir | Out-Null
+    Update-SessionPath
 }
 
 # Official installer: download to a temp file, run that file; fall back to npm.
@@ -234,6 +245,7 @@ try {
     if ($needClaude) {
         if (-not (Install-ClaudeCode)) { exit 1 }
     }
+    if (-not $DryRun) { Add-ClaudePath }
 
     if ($DryRun) {
         Write-Host ('Would run: python -m installer ' + ($passthrough -join ' '))
