@@ -161,23 +161,7 @@ else
   } >>"$PROFILE" || die "cannot write $PROFILE."
 fi
 
-# ---- 5. a clean shell sees python 3.13 or newer ----
-if [ -n "$DRY" ]; then
-  say "would check that a clean shell resolves python3 to 3.13 or newer"
-else
-  mk_tmp
-  inblk=
-  while IFS= read -r l || [ -n "$l" ]; do
-    if [ "$l" = "$MARK" ]; then inblk=1; fi
-    if [ -n "$inblk" ]; then printf '%s\n' "$l"; fi
-    if [ "$l" = "$ENDMARK" ]; then inblk=; fi
-  done <"$PROFILE" >"$TMPD/block"
-  got=$(env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin sh -c '. "$1" && python3 --version' sh "$TMPD/block" 2>&1)
-  case $got in
-    "Python 3."1[3-9]*|"Python 3."[2-9]*) say "Python 3.13 or newer is available to hooks." ;;
-    *) die "a clean shell does not find Python 3.13 or newer (got: ${got:-nothing}). Make sure $HOME/.local/share/mise/shims is on your PATH, open a new terminal and run this again." ;;
-  esac
-fi
+# ---- 5. (no clean-shell Python check: hooks use the Python the installer pins in Legion's folder) ----
 
 # ---- 6. Claude Code ----
 if ! have claude; then

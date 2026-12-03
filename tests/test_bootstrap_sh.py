@@ -174,19 +174,11 @@ class BootstrapTest(unittest.TestCase):
         self.shims()
         rc, out, _ = self.run_sh()
         self.assertEqual(rc, 0, out)
-        self.assertIn("Python 3.13 or newer is available", out)
         # like a login shell: clean env, profile sourced, then python3
         r = subprocess.run(
             [SH, "-c", "env -i HOME=\"$HOME\" PATH=/usr/bin:/bin sh -c '. \"$HOME/.zprofile\"; python3 --version'"],
             capture_output=True, text=True, env={**os.environ, "HOME": posix(self.home)})
         self.assertIn("Python 3.13", r.stdout, r.stderr)
-
-    def test_missing_shims_is_a_plain_problem(self):
-        self.present(*ALL)  # no shims python3 in HOME
-        rc, out, _ = self.run_sh()
-        self.assertEqual(rc, 1)
-        self.assertIn("Problem:", out)
-        self.assertIn("Python 3.13", out)
 
     def test_claude_install_is_download_then_run(self):
         self.present("git", "mise", "python3", "curl", "bash", "npm")
