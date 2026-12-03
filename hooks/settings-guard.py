@@ -140,7 +140,9 @@ def read_only(command):
 def shell_reason(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
-    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(re.sub(EXPANSION, "*", command), cwd)
+    expanded = command
+    while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
+    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
     return None if reason is None or read_only(command) else reason
 
 
