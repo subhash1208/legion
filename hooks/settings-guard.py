@@ -62,6 +62,12 @@ def glob_reaches_legion(token, cwd):
                for h in legion_homes(cwd))
 
 
+def home_ref():
+    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name)."""
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
+    return r"~|\$\{?home\b|%userprofile%|\$env:userprofile|" + r"[\\/]+".join(map(re.escape, home[-2:]))
+
+
 def glob_words(text):
     """Words that could expand to other paths (shell_reason has already turned every expansion into *)."""
     text = text.replace('"', "").replace("'", "")
@@ -143,8 +149,12 @@ def shell_reason(command, cwd):
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
     expanded = command
     while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
-    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)  # fail closed: a substitution it could not parse is a wildcard
+    unparsed = re.search(r"\$\(|<\(|`", expanded)
+    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
     reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
+    # fail closed: a substitution it could not parse, in a command that names home anywhere, could build any path
+    if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)):
+        reason = GLOB_MESSAGE
     return None if reason is None or read_only(command) else reason
 
 
