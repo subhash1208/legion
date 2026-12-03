@@ -54,6 +54,17 @@ class LegionCli(unittest.TestCase):
         self.assertEqual(cli(self.home, 'profile', 'set', 'plan=pro')[0], 0)
         self.assertEqual(cli(self.home, 'profile')[0], 0)
 
+    def test_apply_uses_the_profile_plan(self):
+        claude = Path(tempfile.mkdtemp())
+        env = {'CLAUDE_CONFIG_DIR': str(claude)}
+        self.assertEqual(cli(self.home, 'apply', env=env)[0], 0)  # no profile yet: Pro
+        self.assertIn('model: claude-haiku-5-5', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        cli(self.home, 'profile', 'set', 'plan=max')
+        code, out = cli(self.home, 'apply', env=env)
+        self.assertIn('Max plan', out)
+        self.assertIn('model: claude-sonnet-5-5', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        self.assertIn('nothing changed', cli(self.home, 'apply', env=env)[1])
+
     def test_from_claude(self):
         self.assertTrue(legion_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))
         self.assertTrue(legion_cli.from_claude({'CLAUDECODE': '1'}, Tty()))

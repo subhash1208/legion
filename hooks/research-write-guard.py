@@ -10,7 +10,7 @@ SHELLS = ('Bash', 'PowerShell', 'Monitor')
 
 
 def is_researcher(agent_type):
-    return isinstance(agent_type, str) and (agent_type == 'researcher' or agent_type.endswith(':researcher'))
+    return isinstance(agent_type, str) and (agent_type in ('researcher', 'legion-researcher') or agent_type.endswith(':researcher'))
 
 
 def allowed(path, project):

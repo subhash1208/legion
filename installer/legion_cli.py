@@ -2,7 +2,8 @@
 import argparse, os, sys
 from pathlib import Path
 
-from . import machine, profile
+from . import machine, profile, routing_apply
+from .paths import claude_home
 from .runner import Runner
 from .security import detect_kind
 from .paths import legion_home
@@ -32,6 +33,7 @@ def parse(argv):
     prof.add_argument('pairs', nargs='*', metavar='name=value')
     mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
     mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
+    sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     return p.parse_args(argv)
 
 
@@ -82,6 +84,16 @@ def machine_check(home, env, save: bool) -> int:
     return 0
 
 
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+
+
+def apply(home, env) -> int:
+    plan = (profile.read(home) or {}).get('plan') or 'pro'  # before onboarding: the lighter Pro table
+    lines = routing_apply.apply(PLUGIN_ROOT, claude_home(env), home, plan)
+    print(chr(10).join(lines) if lines else 'Already in place, nothing changed.')
+    return 0
+
+
 def main(argv=None, *, env=None, stdin=None) -> int:
     env = os.environ if env is None else env
     stdin = sys.stdin if stdin is None else stdin
@@ -92,6 +104,8 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     home = legion_home(env)
     if args.cmd == 'profile':
         return set_fields(home, args.pairs) if args.action == 'set' else show(home)
+    if args.cmd == 'apply':
+        return apply(home, env)
     if args.cmd == 'machine':
         return machine_check(home, env, args.save)
     return 2

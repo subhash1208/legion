@@ -151,3 +151,12 @@ Floor design notes:
 - **Manual allow list:** the same rule syntax as the floor (`Bash(git status *)`); a built-in set of read-only commands
   and file reads in the project never ask, so the list is only `git status`, `git diff`, `git log`.
   https://code.claude.com/docs/en/permissions
+
+## Routing (verified 2026-12-03)
+Plugin agents are namespaced (`legion:implementer`), so a user agent named `implementer` does **not** replace
+them: both are listed. Checked with `claude -p --plugin-dir <legion> --model haiku` in a throwaway project that held
+`.claude/agents/implementer.md`; the Agent tool listed `implementer` and `legion:implementer` side by side.
+So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code), and `legion apply` writes them to
+`<claude home>/agents/legion-<role>.md` with the plan's `model` and `effort`. Each copy carries a
+`<!-- legion-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
+that differs from its template (so an edited tool list is put back).

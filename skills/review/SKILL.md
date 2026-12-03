@@ -18,7 +18,7 @@ git -C <repo> --no-pager status && git -C <repo> --no-pager diff
 
 ## 2. Delegate
 
-Delegate to the `legion:reviewer` agent using the `Agent` tool with `run_in_background: false`, passing
+Delegate to the `legion-reviewer` agent using the `Agent` tool with `run_in_background: false`, passing
 this brief plus the collected diff:
 
 > You are performing a thorough code review to identify potential bugs. Find all potential bugs
@@ -46,4 +46,4 @@ this brief plus the collected diff:
 ## 3. Report
 
 Relay the reviewer's findings verbatim. If the verdict is RED, ask whether to spawn
-`legion:implementer` to fix them.
+`legion-implementer` to fix them.

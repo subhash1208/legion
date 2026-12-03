@@ -16,7 +16,7 @@ If it is empty, or a required detail cannot be inferred, ask the user what to pl
 ## Planning
 
 - Load relevant memory with short keyword searches, then think the approach through before writing.
-- Gather context through `legion:researcher`, one per area in parallel. Read code yourself only
+- Gather context through `legion-researcher`, one per area in parallel. Read code yourself only
   for quick fact-finding.
 - Produce the plan: Problem Statement, Requirements (EARS: WHEN <trigger> THE SYSTEM SHALL <behavior>),
   Architecture Impact, Task Breakdown (ordered, each step verifiable, with the tests that validate it),
@@ -28,11 +28,11 @@ If it is empty, or a required detail cannot be inferred, ask the user what to pl
 
 - A planning-only request ends with the plan. Do not implement, edit, or write code or config.
 - Implement only when the user explicitly asks to build or change something. Then run:
-  research → `legion:implementer` → `legion:tester` (must report `EDGE CASES: ALL COVERED`)
-  → `legion:reviewer` (once, after tester sign-off, only for a larger code change; otherwise the main chat reviews it)
-  → `legion:memory-updater` (only if durable facts exist).
-- Docs (specs, ADRs, plans written to disk) go to `legion:scribe`.
-- Memory writes go only to `legion:memory-updater`, batched into one final stage.
+  research → `legion-implementer` → `legion-tester` (must report `EDGE CASES: ALL COVERED`)
+  → `legion-reviewer` (once, after tester sign-off, only for a larger code change; otherwise the main chat reviews it)
+  → `legion-memory-updater` (only if durable facts exist).
+- Docs (specs, ADRs, plans written to disk) go to `legion-scribe`.
+- Memory writes go only to `legion-memory-updater`, batched into one final stage.
 
 ## Delegation
 

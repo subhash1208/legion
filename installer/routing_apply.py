@@ -1,0 +1,95 @@
+"""Routing (spec 7.6): writes Legion's agents into <claude home>/agents as legion-<role>.md with the plan's model
+and effort, and sets the main chat's model. Plugin agents are namespaced (legion:x) and cannot be overridden by name,
+so the plugin ships templates only and these copies are the agents (verified 2026-12-03, see docs/hook-rules.md).
+Safe to run at every session start: it writes only what differs."""
+import copy, json, re, shutil
+from pathlib import Path
+
+from tools.routing import table
+
+from .floor import FloorError, read_settings, write_atomic, write_json_atomic
+
+MARKER = '<!-- legion-routed'
+PREFIX = 'legion-'
+
+
+def _version(plugin_root: Path) -> str:
+    try: return json.loads((plugin_root / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+    except (OSError, ValueError, KeyError): return 'unknown'
+
+
+def render(text: str, role: str, routed: tuple[str, str] | None, plan: str, version: str) -> str:
+    """The template with name set to legion-<role>, model and effort routed, and the marker line after the frontmatter."""
+    m = re.match(r'---\n(.*?)\n---\n', text.replace('\r\n', '\n'), re.S)
+    if not m: raise ValueError(f'agent template {role} has no frontmatter')
+    fields = {'name': PREFIX + role, **({'model': routed[0], 'effort': routed[1]} if routed else {})}
+    lines = m.group(1).split('\n')
+    for key, value in fields.items():
+        i = next((i for i, l in enumerate(lines) if l.startswith(key + ':')), None)
+        if i is None: lines.append(f'{key}: {value}')
+        else: lines[i] = f'{key}: {value}'
+    marker = f'{MARKER} plan={plan} source={role} version={version}; rewritten at session start, edit the plugin -->\n'
+    return '---\n' + '\n'.join(lines) + '\n---\n' + marker + text.replace('\r\n', '\n')[m.end():]
+
+
+def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
+    lines, version, sources = [], _version(plugin_root), sorted((plugin_root / 'agent-templates').glob('*.md'))
+    for src in sources:
+        target = agents_dir / (PREFIX + src.stem + '.md')
+        current = target.read_text(encoding='utf-8') if target.exists() else None
+        if current is not None and MARKER not in current:
+            lines.append(f'You have your own {target.stem} agent, so I left it as it is.')
+            continue
+        want = render(src.read_text(encoding='utf-8'), src.stem, routes.get(src.stem), plan, version)
+        if current != want:
+            write_atomic(target, want)
+    names = {PREFIX + s.stem for s in sources}
+    for old in agents_dir.glob(PREFIX + '*.md'):
+        if old.stem not in names and MARKER in old.read_text(encoding='utf-8', errors='replace'):
+            old.unlink()
+    return lines
+
+
+def _main_model(claude_home, record, main) -> tuple[list[str], dict]:
+    path = claude_home / 'settings.json'
+    try: settings = read_settings(path)
+    except FloorError as exc: return [f'I could not set the main model: {exc}'], record
+    model, effort = main
+    out = copy.deepcopy(settings)
+    current = out.get('model')
+    lines = []
+    if current not in (None, record.get('main_model'), model):
+        lines.append(f'You picked {current} yourself as the main model, so I kept it.')
+    else:
+        out['model'] = model
+        per = out.setdefault('modelSettings', {})
+        if isinstance(per, dict):
+            entry = per.setdefault(model, {})
+            if isinstance(entry, dict) and entry.get('effortLevel') in (None, record.get('main_effort')):
+                entry['effortLevel'] = effort
+        record = {**record, 'main_model': model, 'main_effort': effort}
+    if out != settings:
+        backup = path.with_name(path.name + '.legion-backup')
+        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        write_json_atomic(path, out)
+    return lines, record
+
+
+def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) -> list[str]:
+    """Plain-words lines for anything the user should know; [] when nothing needed saying or changing."""
+    routes = table(plan)
+    rec_path = legion_home / 'applied.json'
+    try: record = json.loads(rec_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError): record = {}
+    if not isinstance(record, dict): record = {}
+    before = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')} if (claude_home / 'agents').exists() else {}
+    lines = _agents(plugin_root, claude_home / 'agents', plan, routes)
+    main_lines, new_record = _main_model(claude_home, record, routes['main'])
+    new_record = {**new_record, 'plan': plan, 'version': _version(plugin_root)}
+    after = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')}
+    changed = before != after or new_record.get('main_model') != record.get('main_model')
+    if new_record != record:
+        write_json_atomic(rec_path, new_record)
+    if changed:
+        lines.insert(0, f'I set up Legion\'s agents with the models for the {plan.capitalize()} plan.')
+    return lines + main_lines

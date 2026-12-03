@@ -12,7 +12,7 @@ BANNED = [LIFECYCLE, 'Co-Authored-By', 'AI attribution', 'AI-attribution']
 
 def frontmatter(role):
     """The agent's frontmatter as {key: str or list}, and its full text."""
-    text = (ROOT / 'agents' / f'{role}.md').read_text(encoding='utf-8')
+    text = (ROOT / 'agent-templates' / f'{role}.md').read_text(encoding='utf-8')
     lines = text.split('\n')
     if lines[0] != '---':
         raise ValueError(f'{role}: no frontmatter')
@@ -34,7 +34,7 @@ def tools(role):
 
 class AgentsTest(unittest.TestCase):
     def test_agents_named_as_files(self):
-        self.assertEqual(sorted(p.stem for p in (ROOT / 'agents').glob('*.md')), sorted(ROLES))
+        self.assertEqual(sorted(p.stem for p in (ROOT / 'agent-templates').glob('*.md')), sorted(ROLES))
         for role in ROLES:
             self.assertEqual(frontmatter(role)[0]['name'], role)
 
@@ -70,7 +70,7 @@ class AgentsTest(unittest.TestCase):
                 self.assertTrue(ref.startswith('legion:'), ref)
 
     def test_no_company_or_attribution_text(self):
-        files = [ROOT / 'agents' / f'{r}.md' for r in ROLES] + list((ROOT / 'skills').glob('*/SKILL.md'))
+        files = [ROOT / 'agent-templates' / f'{r}.md' for r in ROLES] + list((ROOT / 'skills').glob('*/SKILL.md'))
         for path in files:
             text = path.read_text(encoding='utf-8')
             for word in BANNED:
