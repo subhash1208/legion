@@ -60,9 +60,34 @@ def is_legion_run(raw):
     return bool(re.match(LEGION_RUN, re.sub(r'["\'`]', '', raw).replace(chr(92), '/'), re.I))
 
 
+def split_command(command):
+    """The command's parts, split on ; & | and newlines outside quotes only (an & in 2>&1 or &> does not split)."""
+    out, cur, quote, i = [], [], None, 0
+    while i < len(command):
+        ch = command[i]
+        if ch == chr(92) and quote != "'" and command[i + 1:i + 2] in ('"', "'", chr(92)):
+            cur.append(command[i:i + 2])
+            i += 2
+            continue
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in (chr(34), chr(39)):
+            quote = ch
+        elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<') and command[i + 1:i + 2] != '>':
+            out.append(''.join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(ch)
+        i += 1
+    if quote:  # an unterminated quote: cannot tell what is quoted, so split everywhere
+        return re.split('[;&|' + chr(10) + ']+', command)
+    return out + [''.join(cur)]
+
+
 def parts(command):
     """The command's parts (flat), `legion run ...` itself left out (it is never blocked)."""
-    return [flat(p) for p in re.split(r'[;&|\n]+', command) if not is_legion_run(p)]
+    return [flat(p) for p in split_command(command) if not is_legion_run(p)]
 
 
 def kinds(tool_name, tool_input):

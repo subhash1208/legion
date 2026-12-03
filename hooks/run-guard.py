@@ -32,9 +32,9 @@ def writes_state(command, approvals):
     text = re.sub(r"[\"'`]", "", command).replace("\\", "/")
     if not re.search(r"\.legion\b", text, re.I) or not re.search(PROTECTED, text, re.I):
         return False
-    text = re.sub(SAFE_REDIRECT, " ", text, flags=re.I)
-    for part in re.split(r"[;&|\n]+", text):
-        if approvals.is_legion_run(part):
+    for raw in approvals.split_command(command):
+        part = re.sub(SAFE_REDIRECT, " ", re.sub(r"[\"'`]", "", raw).replace("\\", "/"), flags=re.I)
+        if approvals.is_legion_run(raw):
             if re.search(r">\s*\S*(?:" + PROTECTED + r")|\btee\b", part, re.I):  # `legion run start > .legion/state.yaml`
                 return True
             continue

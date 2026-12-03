@@ -175,6 +175,19 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='legion run status $(terraform apply)'), 'This would')
         self.blocked(self.run_('Bash', command='legion run status "ok" (terraform apply)'), 'This would')
 
+    def test_commands_split_outside_quotes_only(self):
+        for said in ('yes; vercel deploy', 'yes & npm publish', 'ok | terraform apply', 'yes\\" ; terraform apply'):
+            with self.subTest(said=said):
+                self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
+        self.allowed(self.run_('Bash', command="legion run approve deploy --said 'yes; terraform apply'"))
+        for c in ('legion run status; terraform apply', 'legion run status && kubectl delete pod x',
+                  'echo "a" ; terraform destroy', 'echo "a; b" ; terraform destroy',
+                  'legion run approve deploy --said "ok" && terraform apply'):
+            with self.subTest(c=c):
+                self.blocked(self.run_('Bash', command=c), 'This would')
+        self.blocked(self.run_('Bash', command='echo "x; y" > .legion/state.yaml'), 'legion run')
+        self.allowed(self.run_('Bash', command='cat .legion/state.yaml 2>&1'))
+
     def test_other_tools_untouched(self):
         self.allowed(self.run_('Bash', command='git status'))
         self.allowed(self.run_('mcp__memory__read_graph'))
