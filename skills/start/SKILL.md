@@ -1,0 +1,42 @@
+---
+name: start
+description: "First-time Legion setup, one friendly question at a time: the agent's name, how to address the user, their Claude plan, a machine check (lite mode), security, approval stops, and a first project. Use when the session says Legion is not set up yet, or the user runs /legion:start or asks to set Legion up again. Saves answers with the legion command; never edits settings files."
+---
+
+# Legion first-time setup
+
+Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). Ask **one
+question at a time** and wait for the answer. If the user seems unsure, explain what the choice means for them and
+suggest one. Save each answer as soon as you have it, with the `legion` command (it is on your PATH). Never edit
+settings files or anything in Legion's folder yourself.
+
+1. **Names, both ways.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. What would you
+   like to call me? And what's your name?" Save both: `legion profile set agent_name=<my name> user_name=<their
+   name>` (quote a name that has spaces). If they give only one, ask for the other.
+2. **How to address them.** Say: "Subhash Medaka, the architect of Legion, asks me to call him boss. Would you like me
+   to call you boss, or something else?" Save it: `legion profile set address=<what they chose>`.
+3. **Plan.** Ask whether they have Claude Pro or Max. Explain: "Claude Code can't see your plan, and it decides which
+   models do which job, so heavier work goes to stronger models on Max." Save: `legion profile set plan=pro` (or
+   `plan=max`). If they don't know, suggest checking claude.ai settings, and use pro until then.
+4. **Machine check.** Run `legion machine` and tell them the result in one sentence. If it suggests lite mode, say
+   why and ask if that's OK. Save with `legion machine --save`; if they say no to lite mode, then
+   `legion profile set lite=no`.
+5. **Security.** Run `legion security` to see the chosen mode.
+   - If a mode is set, say which one in one sentence, and that it can be changed later.
+   - If none is set, explain the three modes in plain words: Automatic (Claude does most things on its own and only
+     asks for the risky ones), Manual (Claude asks before almost everything), Sandboxed (Claude's commands run in a
+     locked box; not on plain Windows). Then tell them to type `legion security <mode>` **in their own terminal**,
+     because loosening security can only be done by them, never from chat. Wait until they say it's done, then
+     check again with `legion security`.
+6. **Approval stops.** Explain: "I always stop before spending money, deploying, or anything that can't be undone.
+   Beyond that, I can stop only where I truly need you, or also at the end of each stage." Suggest "only where I
+   truly need you". Save: `legion profile set approvals=needed` (or `approvals=strict`).
+7. **What Legion is best for.** In two or three sentences: long tasks, building something from a single prompt, and
+   steering from the phone while it works.
+8. **First project.** Ask for a project folder or repo to start with. Save it:
+   `legion profile set project=<folder or repo>`. Say the basic setup is done.
+
+Then run `legion apply` and tell the user the one line it prints, if any. Finally, ask the `legion-memory-updater`
+agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the
+security mode, approvals, and the first project. The profile file stays the source of truth; memory is so later
+sessions and agents can recall them. Tell them that `/legion:settings` changes any of these answers later.

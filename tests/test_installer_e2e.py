@@ -39,7 +39,8 @@ class E2ETest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
         self.claude, self.legion = t / 'claude', t / 'legion'
-        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.legion), 'PATH': ''}
+        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.legion), 'PATH': '',
+                    'LEGION_BIN': str(self.legion / 'bin')}  # never the real ~/.local/bin
         self.settings = self.claude / 'settings.json'
 
     def run_installer(self, fake, *args, interactive=False, answers=()):
@@ -80,7 +81,7 @@ class E2ETest(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)  # no new file, so no new backup either
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
         results = [l for l in out if l.startswith(('Done.', 'Already done', 'Skipped', 'Problem'))]
-        self.assertEqual(len(results), 5)
+        self.assertEqual(len(results), 6)
         self.assertTrue(all(l.startswith('Already done') for l in results), results)
 
     def test_dry_run_changes_nothing_anywhere(self):

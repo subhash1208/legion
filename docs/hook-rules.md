@@ -57,6 +57,7 @@ terminal. Pinned by `tests/test_settings_guard.py`.
 |---|---|---|
 | G1 | Write anywhere in `<legion home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$LEGION_HOME` or a bash escape; the home is `LEGION_HOME`, else `~/.legion` | block |
 | G2 | A writing command with a wildcard path (a shell expansion counts: `{a,b}`, `{1..3}`, `$'..'`, `$(..)`, backticks) anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead | block |
+| G3 | `legion security <mode>` (also `legion.cmd`, `python -m installer.legion_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `legion` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`) is blocked because its target can't be read. Writes to the terminal shim (`~/.local/bin/legion`, `legion.cmd`, or under `LEGION_BIN`) are blocked like Legion's folder | block |
 
 When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.
@@ -151,3 +152,12 @@ Floor design notes:
 - **Manual allow list:** the same rule syntax as the floor (`Bash(git status *)`); a built-in set of read-only commands
   and file reads in the project never ask, so the list is only `git status`, `git diff`, `git log`.
   https://code.claude.com/docs/en/permissions
+
+## Routing (verified 2026-12-03)
+Plugin agents are namespaced (`legion:implementer`), so a user agent named `implementer` does **not** replace
+them: both are listed. Checked with `claude -p --plugin-dir <legion> --model haiku` in a throwaway project that held
+`.claude/agents/implementer.md`; the Agent tool listed `implementer` and `legion:implementer` side by side.
+So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code), and `legion apply` writes them to
+`<claude home>/agents/legion-<role>.md` with the plan's `model` and `effort`. Each copy carries a
+`<!-- legion-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
+that differs from its template (so an edited tool list is put back).

@@ -39,6 +39,8 @@ class ResearchGuardTest(unittest.TestCase):
     def test_prefixed_researcher_limited(self):
         self.assertEqual(self.write(self.root / 'src/app.py', 'legion:researcher'), 2)
         self.assertEqual(self.write('docs/research/x/a.md', 'legion:researcher'), 0)
+        self.assertEqual(self.write(self.root / 'src/app.py', 'legion-researcher'), 2)  # the routed copy's name
+        self.assertEqual(self.write('docs/research/x/a.md', 'legion-researcher'), 0)
 
     def test_researcher_shell_write_blocked(self):
         for command in ('echo x > src/a.py', 'echo x>>src/a.py', 'git log 2>&1 > src/a.py', 'echo x | tee -a src/a.py',
@@ -62,7 +64,7 @@ class ResearchGuardTest(unittest.TestCase):
         self.assertEqual(self.call('Monitor', {'command': 'ls'}), 2)
 
     def test_researcher_tools_have_no_shell(self):
-        frontmatter = (ROOT / 'agents/researcher.md').read_text(encoding='utf-8-sig').split('---')[1]
+        frontmatter = (ROOT / 'agent-templates/researcher.md').read_text(encoding='utf-8-sig').split('---')[1]
         tools = next(line for line in frontmatter.splitlines() if line.startswith('tools:'))
         for shell in ('Bash', 'PowerShell', 'Monitor'):
             self.assertNotIn(shell, tools)
@@ -81,9 +83,9 @@ class ResearchGuardTest(unittest.TestCase):
 
     def test_researcher_agent_file_has_no_hooks(self):
         # an agent file's own hooks did not run in a live session, so the guard lives in hooks.json
-        agent = ROOT / 'agents/researcher.md'
+        agent = ROOT / 'agent-templates/researcher.md'
         if not agent.exists():
-            self.skipTest('agents/researcher.md not created yet (Task 8)')
+            self.skipTest('agent-templates/researcher.md not created yet (Task 8)')
         frontmatter = agent.read_text(encoding='utf-8-sig').split('---')[1]
         self.assertNotRegex(frontmatter, r'(?m)^hooks\s*:')
 

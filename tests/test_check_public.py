@@ -46,7 +46,9 @@ class CheckPublicTest(unittest.TestCase):
         source = SCRIPT.read_text(encoding='utf-8').lower()
         if local.exists():
             for line in local.read_text(encoding='utf-8').splitlines():
-                for term in line.removeprefix('allow:').split():
+                # a term is checked word by word; an allow line is one exact phrase
+                terms = [line.removeprefix('allow:').strip()] if line.startswith('allow:') else line.split()
+                for term in filter(None, terms):
                     self.assertNotIn(term.lower(), source)
         self.assertNotIn('company term', PATTERNS)
         self.assertNotIn('owner detail', PATTERNS)

@@ -5,6 +5,7 @@ Settings hold the permission rules, so any write could loosen them, however harm
 The plugin files hold this guard, so writing them could switch it off.
 """
 import fnmatch
+import json
 import ntpath
 import os
 import re
@@ -99,11 +100,14 @@ def protected(path, cwd):
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
     homes = legion_homes(cwd)
+    # the user's terminal `legion` command: the one that may loosen security
+    bins = [os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")]
+    shims = {ntpath.normpath(os.path.join(b, n)).replace("/", "\\").casefold() for b in bins for n in ("legion", "legion.cmd")}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
-        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or any(
+        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or full in shims or any(
                 full == h or full.startswith(h + "\\") for h in homes):
             return MESSAGE
         if any(pair == (".claude", "plugins") for pair in zip(parts, parts[1:])) or root and (
@@ -168,6 +172,31 @@ def shell_reason(command, cwd):
     return None if reason is None or read_only(command) else reason
 
 
+# G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).
+LEGION_SECURITY = r"(?:\blegion(?:\.cmd)?|\blegion_cli)\s+security\s+(automatic|sandboxed|manual)\b"
+RANK = {"automatic": 0, "sandboxed": 1, "manual": 2}
+SECURITY_MESSAGE = "Loosening security is done only by you, in your own terminal: legion security <mode>."
+
+
+def security_reason(command):
+    home = os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))
+    try:
+        with open(os.path.join(home, "security.json"), encoding="utf-8-sig") as f:
+            current = json.load(f).get("mode")
+    except (OSError, ValueError, AttributeError):
+        current = None
+    floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
+    flat = re.sub(r"[\"'`\\]", "", command)  # quotes, escapes
+    # fail closed: a security command with a shell expansion ($X, $(..), {a,b}, %X%) has a target the guard can't read
+    if re.search(r"\blegion(?:\.cmd)?\b|\blegion_cli\b", flat, re.I) and re.search(r"\bsecurity\b", flat, re.I) and \
+            re.search(r"[$`{%]|\(", command):
+        return SECURITY_MESSAGE
+    for target in re.findall(LEGION_SECURITY, flat, re.I):
+        if RANK[target.lower()] < floor:
+            return SECURITY_MESSAGE
+    return None
+
+
 def check(tool, args, data):
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     if tool in FILE_TOOLS:
@@ -175,7 +204,8 @@ def check(tool, args, data):
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
-    return shell_reason(shell_command(tool, args), cwd)
+    command = shell_command(tool, args)
+    return security_reason(command) or shell_reason(command, cwd)
 
 
 run_guard("settings-guard", check)

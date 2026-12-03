@@ -115,7 +115,7 @@ class MainTest(unittest.TestCase):
             for text in (s.title, s.why): self.assertTrue(0 < len(text) < 200, s.key)
 
     def test_real_step_order(self):
-        self.assertEqual([s.key for s in main.STEPS], ['prereqs', 'plugins', 'mcp', 'floor', 'security'])
+        self.assertEqual([s.key for s in main.STEPS], ['prereqs', 'plugins', 'mcp', 'floor', 'security', 'command'])
 
     def test_security_flag_parsed(self):
         seen = []

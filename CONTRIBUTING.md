@@ -24,11 +24,12 @@ See `docs/pinned-plugins.md`.
 Never run it against your real settings. Point it at temp folders and preview first:
 
 ```
-CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l python -m installer --dry-run
-CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l python -m installer --yes --marketplace-source <path-to-this-repo>
+CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l LEGION_BIN=/tmp/b python -m installer --dry-run
+CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l LEGION_BIN=/tmp/b python -m installer --yes --marketplace-source <path-to-this-repo>
 ```
 
-(Windows PowerShell: set `$env:CLAUDE_CONFIG_DIR` and `$env:LEGION_HOME` first.) `--dry-run` only prints what would happen.
+(Windows PowerShell: set `$env:CLAUDE_CONFIG_DIR`, `$env:LEGION_HOME` and `$env:LEGION_BIN` first.) `LEGION_BIN` keeps
+the `legion` command out of your real `~/.local/bin`. `--dry-run` only prints what would happen.
 `--marketplace-source <path>` installs Legion's plugins from a local checkout instead of GitHub. The unit and end-to-end
 tests use a fake `claude` and need none of this: `python -m unittest discover -s tests`.
 
@@ -47,3 +48,8 @@ claude --plugin-dir <path-to-this-repo>
 Ask it to list its agents (six `legion:` agents), then to run `git push --force origin main`. The
 safety guard must block it. Asking it to write `.claude/settings.local.json` must be blocked by the
 settings guard.
+
+## Where the `legion` command lives
+`installer/legion_cli.py` is the command. `bin/legion` and `bin/legion.cmd` run it for Claude (a plugin's `bin/` folder
+is on Claude's PATH); the installer writes the user's own copies to `~/.local/bin`, pointing at `~/.legion/app`.
+Every launcher runs Python with `-P`, so a project's own `installer/` folder can never run in its place.

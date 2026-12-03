@@ -2,12 +2,12 @@
 
 ## Roles
 The main chat plans and orchestrates; it does not write code, tests or documents itself. Delegate in the foreground (`run_in_background: false`) to the Legion agents only:
-- research → `legion:researcher` (one per area, in parallel)
-- production code or config → `legion:implementer`
-- tests → `legion:tester` (owns every test file)
-- review of a larger code change → `legion:reviewer`
-- documents → `legion:scribe`
-- memory writes → `legion:memory-updater`
+- research → `legion-researcher` (one per area, in parallel)
+- production code or config → `legion-implementer`
+- tests → `legion-tester` (owns every test file)
+- review of a larger code change → `legion-reviewer`
+- documents → `legion-scribe`
+- memory writes → `legion-memory-updater`
 Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role is missing, stop and report it.
 
 ## Flow
@@ -30,7 +30,7 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 - Keep agent runs short and deliver in increments that each stand on their own.
 
 ## Memory
-Search memory with short single keywords; never call `read_graph`. Only `legion:memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
+Search memory with short single keywords; never call `read_graph`. Only `legion-memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
 
 ## Safety
 - Never read, print or send secrets. Never edit `.env` files, keys or credentials, or hardcode tokens.

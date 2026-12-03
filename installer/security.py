@@ -9,7 +9,7 @@ from .steps import Context, Outcome, Status, Step
 
 RERUN = 'Run the installer again in a terminal (or pass --security automatic|manual|sandboxed) to choose.'
 LATER = ('You can tighten security from chat any time. Loosening it needs a command you run yourself in a '
-         'terminal (coming with Legion), so it cannot be done from your phone.')
+         'terminal (`legion security <mode>`), so it cannot be done from your phone.')
 NO_SANDBOX_WINDOWS = ('The locked-box (sandboxed) mode does not run on plain Windows. You can install WSL2 and use '
                       'it there. Meanwhile the safety rules and Legion hooks still apply in the other two modes.')
 NO_SANDBOX_WSL1 = 'The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and hooks still apply.'
@@ -55,8 +55,8 @@ def read_record(home: Path) -> dict | None:
     return data if isinstance(data, dict) and data.get('mode') else None
 
 
-def write_record(home: Path, mode: str, scope: str = 'user', kept: list[str] | None = None) -> None:
-    rec = {'mode': mode, 'scope': scope, 'chosen_at': datetime.date.today().isoformat(), 'by': 'installer'}
+def write_record(home: Path, mode: str, scope: str = 'user', kept: list[str] | None = None, by: str = 'installer') -> None:
+    rec = {'mode': mode, 'scope': scope, 'chosen_at': datetime.date.today().isoformat(), 'by': by}
     if kept: rec['kept'] = kept
     write_json_atomic(record_path(home), rec)
 
@@ -141,3 +141,70 @@ def step_security(ctx: Context) -> Outcome:
 
 STEP = Step('security', 'Choose how much Claude does on its own',
             'You pick one of three modes; nothing is chosen for you.', False, step_security)
+
+
+# Strictness, least to most strict. An unrecorded mode counts as the strictest, so Claude can only ever tighten.
+RANK = {'automatic': 0, 'sandboxed': 1, 'manual': 2}
+NAMES = {'automatic': 'Automatic', 'sandboxed': 'Sandboxed (locked box)', 'manual': 'Manual'}
+
+
+def settings_rank(settings: dict) -> int | None:
+    """How strict a settings file is by itself: auto mode, sandbox on, or manual; None when it says nothing."""
+    perms = settings.get('permissions') if isinstance(settings.get('permissions'), dict) else {}
+    sandbox = settings.get('sandbox') if isinstance(settings.get('sandbox'), dict) else {}
+    if perms.get('defaultMode') == 'auto': return RANK['automatic']
+    if sandbox.get('enabled'): return RANK['sandboxed']
+    if perms.get('defaultMode') in ('default', 'manual'): return RANK['manual']
+    return None
+
+
+def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: str,
+           project: Path | None = None, confirm=None) -> tuple[int, str]:
+    """(exit code, plain message). 0 done, 2 not possible here, 3 loosening refused (Claude asked, or not confirmed)."""
+    if mode not in available_modes(kind):
+        return 2, NO_SANDBOX_WINDOWS if kind == 'windows' else NO_SANDBOX_WSL1 if kind == 'wsl1' else f'"{mode}" is not available here.'
+    if project and mode == 'automatic':
+        return 2, 'Automatic mode only works for all projects; run `legion security automatic` in your terminal.'
+    path = (project / '.claude' / 'settings.local.json') if project else claude_dir / 'settings.json'
+    try:
+        settings = read_settings(path)
+        user = settings if not project else read_settings(claude_dir / 'settings.json')
+    except FloorError as e:
+        return 2, f'{path}: {e}'
+    # The current strictness comes from the record AND the files themselves, stricter wins: the record's folder can
+    # be pointed elsewhere by whoever runs the command, the settings file being changed cannot lie about itself.
+    rec = read_record(home)
+    known = [r for r in (RANK.get(rec['mode']) if rec else None, settings_rank(user)) if r is not None]
+    current = max(known) if known else RANK['manual']
+    if project and settings_rank(settings) is not None:
+        current = max(current, settings_rank(settings))  # a project file can make it stricter, never lower the floor
+    if RANK[mode] < current:
+        if from_claude:
+            return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'
+                       + (f' --project {project}' if project else '') + '. This is so text Claude reads can never talk '
+                       'it into loosening your security. It also means it cannot be done from your phone.')
+        if confirm and not confirm(f'This loosens security to {NAMES[mode]} mode. Type yes to go ahead: '):
+            return 3, 'Not changed.'
+    try:
+        if not project and mode == 'automatic' and auto_disabled(settings):
+            return 2, 'Automatic mode is turned off in your settings or by your organization.'
+        merged, _ = apply_mode(settings, mode, overwrite=True)
+        if mode != 'sandboxed' and isinstance(merged.get('sandbox'), dict) and merged['sandbox'].get('enabled'):
+            merged['sandbox']['enabled'] = False
+    except (FloorError, ModeError) as e:
+        return 2, f'{path}: {e}'
+    if merged != settings:
+        backup = path.with_name(path.name + '.legion-backup')
+        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        write_json_atomic(path, merged)
+    where = f'for {project} only' if project else 'for all your projects'
+    if not project:
+        write_record(home, mode, by='chat' if from_claude else 'terminal')
+    return 0, f'{NAMES[mode]} mode is set {where}. Open a new Claude Code session for it to take effect.'
+
+
+def describe(home: Path) -> str:
+    rec = read_record(home)
+    if not rec:
+        return 'Security mode: not chosen yet. Run `legion security automatic|manual|sandboxed` in your terminal.'
+    return f"Security mode: {NAMES.get(rec['mode'], rec['mode'])}, for all your projects, chosen on {rec.get('chosen_at', '?')}."

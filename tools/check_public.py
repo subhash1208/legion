@@ -9,7 +9,7 @@ import re, sys
 from pathlib import Path
 
 LOCAL = '.public-check.local'
-SKIP_DIRS = {'.git', '__pycache__'}
+SKIP_DIRS = {'.git', '__pycache__', '.superpowers'}  # .superpowers: local plan workspace, never committed
 
 PATTERNS = {
     'user path': r'(?i)\b[a-z]:[\\/](users|projects)\b',

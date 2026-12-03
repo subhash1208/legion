@@ -30,6 +30,9 @@ If you already have Claude Code, there is a shorter route: run `claude plugin ma
 4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
    force-pushing, running downloaded scripts blindly, or loosening its own permissions.
 5. **Security mode.** You choose how much Claude does without asking (see below).
+6. **The `legion` command.** Copies Legion's code to `~/.legion/app`, adds the `legion` command to `~/.local/bin`
+   (`legion.cmd` too on Windows), and sets up Legion's agents with the right model for each job. If that folder is
+   not on your PATH, the installer tells you the full path to use.
 
 When it finishes it says: *Open Claude Code anywhere and say hi.*
 
@@ -63,8 +66,34 @@ tells you to run it again.
   Install WSL2 and run Legion inside it to get this mode.
 
 Your choice is saved in `~/.legion/security.json` (or the folder named by `LEGION_HOME`). Security can be loosened only
-by a command you run yourself in your own terminal, never by Claude and never from chat. A `legion security` command for
-that comes in a later release.
+by a command you run yourself in your own terminal, never by Claude and never from chat: `legion security <mode>`.
+It asks you to type `yes`. Claude can make security stricter for you, but never looser.
+
+## First session
+Open Claude Code and say hi. Legion notices it is not set up yet and offers `/legion:start`, a short chat, one question
+at a time:
+1. What to call the agent, your name, and how it should address you.
+2. Whether you have Claude Pro or Max. Claude Code can't see your plan, and Legion uses it to pick which models do
+   which job.
+3. A quick machine check. On a computer with 8 GB of memory or less, or a spinning disk, it suggests lite mode: fewer
+   agents at once, and heavy work offered to a cloud session.
+4. Your security mode (loosening it is done by you, in your terminal).
+5. Whether it stops only where it truly needs you, or also at the end of each stage. It always stops before spending
+   money, deploying, or anything that can't be undone.
+6. A first project folder.
+
+Every answer is also saved to Legion's memory. Change any answer later with `/legion:settings`, or from your terminal:
+
+| Command | What it does |
+|---|---|
+| `legion profile` | Shows your answers |
+| `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
+| `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
+| `legion security` | Shows the security mode; `legion security <mode>` changes it |
+| `legion apply` | Updates Legion's agents and main model after a plan change |
+
+Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
+the main model if you have not picked one yourself.
 
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.

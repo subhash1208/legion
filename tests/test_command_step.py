@@ -1,0 +1,69 @@
+"""Installer step: Legion's code copied to <LEGION_HOME>/app, a `legion` command in ~/.local/bin, agents applied."""
+import os, sys, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from installer import command  # noqa: E402
+from installer.runner import DryRunner  # noqa: E402
+from installer.steps import Context, Options, Status  # noqa: E402
+from installer.ui import Ui  # noqa: E402
+
+
+class CommandStep(unittest.TestCase):
+    def setUp(self):
+        t = Path(tempfile.mkdtemp())
+        self.legion, self.bin, self.claude = t / 'legion home', t / 'bin dir', t / 'claude'
+        self.legion.mkdir()
+        (self.legion / 'python').write_text('C:/Py thon/python.exe\n', encoding='utf-8')
+        self.env = {'LEGION_HOME': str(self.legion), 'LEGION_BIN': str(self.bin), 'CLAUDE_CONFIG_DIR': str(self.claude),
+                    'PATH': str(self.bin)}
+
+    def go(self, dry=False, env=None):
+        ui = Ui(True, False, out=lambda s: None, read=lambda q: '')
+        return command.step_command(Context(ui, DryRunner(), env or self.env, Options(assume_yes=True, dry_run=dry)))
+
+    def test_first_run_then_nothing(self):
+        o = self.go()
+        self.assertEqual(o.status, Status.DONE, o.message)
+        self.assertTrue((self.legion / 'app' / 'installer' / 'legion_cli.py').exists())
+        self.assertTrue((self.legion / 'app' / 'agent-templates' / 'reviewer.md').exists())
+        self.assertTrue((self.legion / 'app' / 'tools' / 'routing.py').exists())
+        self.assertFalse(list((self.legion / 'app').rglob('__pycache__')))
+        sh = (self.bin / 'legion').read_text(encoding='utf-8')
+        self.assertIn("'C:/Py thon/python.exe' -P -B -m installer.legion_cli \"$@\"", sh)  # -P: never cwd first
+        self.assertIn('PYTHONPATH=', sh)
+        if os.name == 'nt':
+            cmd = (self.bin / 'legion.cmd').read_text(encoding='utf-8')
+            self.assertIn('"C:/Py thon/python.exe" -P -B -m installer.legion_cli %*', cmd)
+        else:
+            self.assertFalse((self.bin / 'legion.cmd').exists())  # .cmd is written on Windows only
+        self.assertTrue((self.claude / 'agents' / 'legion-reviewer.md').exists())  # agents exist from the first session
+        files = {p: p.stat().st_mtime_ns for p in self.legion.rglob('*') if p.is_file()}
+        o2 = self.go()
+        self.assertEqual(o2.status, Status.ALREADY, o2.message)
+        self.assertEqual(files, {p: p.stat().st_mtime_ns for p in self.legion.rglob('*') if p.is_file()})
+
+    def test_dry_run_writes_nothing(self):
+        o = self.go(dry=True)
+        self.assertIn('Would', o.message)
+        self.assertFalse((self.legion / 'app').exists())
+        self.assertFalse(self.bin.exists())
+
+    def test_not_on_path_says_full_path(self):
+        o = self.go(env={**self.env, 'PATH': '/usr/bin'})
+        self.assertIn(str(self.bin / 'legion'), o.message)
+
+    def test_no_pin_is_a_problem(self):
+        (self.legion / 'python').unlink()
+        self.assertEqual(self.go().status, Status.FAILED)
+
+
+class ShimQuoting(unittest.TestCase):
+    def test_apostrophe_in_app_path(self):
+        sh = command.shims(Path("/home/o'b/app"), '/usr/bin/python3')['legion']
+        self.assertIn(r"PYTHONPATH='/home/o'\''b/app'", sh)
+
+
+if __name__ == '__main__':
+    unittest.main()

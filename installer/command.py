@@ -1,0 +1,78 @@
+"""Installer step: the `legion` command for the user's own terminal, and Legion's agents for the first session.
+
+Claude runs the plugin's bin/legion. The user's terminal gets ~/.local/bin/legion (and legion.cmd on Windows), which
+runs a copy of this code in <LEGION_HOME>/app with the pinned Python. Claude cannot change that folder
+(settings-guard), so the command that loosens security cannot be edited by a session."""
+import os, shutil
+from pathlib import Path
+
+from . import profile, routing_apply
+from .floor import write_atomic
+from .paths import claude_home, legion_home
+from .steps import Context, Outcome, Status, Step
+
+ROOT = Path(__file__).resolve().parents[1]
+PARTS = ('installer', 'tools', 'routing', 'agent-templates', '.claude-plugin')
+
+
+def bin_dir(env) -> Path:
+    return Path(env['LEGION_BIN']) if env.get('LEGION_BIN') else Path.home() / '.local' / 'bin'
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    out = {}
+    for part in PARTS:
+        for p in (root / part).rglob('*'):
+            if p.is_file() and '__pycache__' not in p.parts:
+                out[p.relative_to(root).as_posix()] = p.read_bytes()
+    return out
+
+
+def shims(app: Path, python: str) -> dict[str, str]:
+    q = "'" + python.replace("'", "'\''") + "'"
+    sh = ('#!/bin/sh\n# legion: Legion settings command, written by the Legion installer.\n'
+          f"PYTHONPATH='{app.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' exec {q} -P -B -m installer.legion_cli \"$@\"\n")
+    cmd = ('@echo off\r\nrem legion: Legion settings command, written by the Legion installer.\r\n'
+           f'setlocal\r\nset "PYTHONPATH={app}"\r\n"{python}" -P -B -m installer.legion_cli %*\r\n')
+    return {'legion': sh, 'legion.cmd': cmd} if os.name == 'nt' else {'legion': sh}
+
+
+def step_command(ctx: Context) -> Outcome:
+    home, dry = legion_home(ctx.env), ctx.options.dry_run
+    try: python = (home / 'python').read_text(encoding='utf-8').strip()
+    except OSError: python = ''
+    if not python and not dry:
+        return Outcome(Status.FAILED, f'{home / "python"} is missing, so the legion command has no Python. Run the installer again.')
+    app, bins = home / 'app', bin_dir(ctx.env)
+    want = _files(ROOT)
+    have = _files(app) if app.exists() else {}
+    todo = []
+    if want != have: todo.append('copy')
+    scripts = shims(app, python or 'python')
+    stale = [n for n, text in scripts.items() if not (bins / n).exists() or (bins / n).read_bytes() != text.encode('utf-8')]
+    if stale: todo.append('shims')
+    if dry:
+        return Outcome(Status.DONE, f'Would set up the legion command in {bins} and Legion\'s agents.') if todo else Outcome(Status.ALREADY)
+    if 'copy' in todo:
+        new = home / 'app.new'
+        shutil.rmtree(new, ignore_errors=True)
+        for rel, data in want.items():
+            (new / rel).parent.mkdir(parents=True, exist_ok=True)
+            (new / rel).write_bytes(data)
+        shutil.rmtree(app, ignore_errors=True)
+        os.replace(new, app)
+    for name in stale:
+        write_atomic(bins / name, scripts[name])
+        if name == 'legion': (bins / name).chmod(0o755)
+    plan = (profile.read(home) or {}).get('plan') or 'pro'
+    agents = routing_apply.apply(ROOT, claude_home(ctx.env), home, plan)
+    if not todo and not agents:
+        return Outcome(Status.ALREADY)
+    on_path = any(Path(p) == bins for p in ctx.env.get('PATH', '').split(os.pathsep) if p)
+    where = 'Type `legion` in a new terminal' if on_path else f'Run {bins / "legion"} in a terminal (that folder is not on your PATH)'
+    return Outcome(Status.DONE, f'{where} to see or change your Legion settings.' + (' ' + ' '.join(agents) if agents else ''))
+
+
+STEP = Step('command', 'Add the legion command',
+            'It lets you see and change Legion\'s settings, and it is the only way to loosen security: from your own terminal.',
+            True, step_command)

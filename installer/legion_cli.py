@@ -1,0 +1,147 @@
+"""The legion command: shows and changes Legion's settings. Inside Claude it can tighten but never loosen security."""
+import argparse, os, sys
+from pathlib import Path
+
+from . import machine, profile, routing_apply
+from .paths import claude_home
+from .runner import Runner
+from . import security
+from .paths import legion_home
+
+NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
+BAD_PROFILE = ('Your Legion profile could not be read. Run `legion profile set agent_name=... address=... plan=...` '
+               'to rewrite it, or /legion:start in Claude Code.')
+LABELS = {'agent_name': "Agent's name", 'address': 'I call you', 'plan': 'Claude plan', 'approvals': 'Approval stops',
+          'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
+
+
+def from_claude(env, stdin) -> bool:
+    """True when Claude (not the person) runs this: Claude sets these variables, and its commands have no terminal."""
+    if 'CLAUDE_CODE_CHILD_SESSION' in env or 'CLAUDECODE' in env:  # present at all, even set to empty
+        return True
+    try:
+        return not (stdin and stdin.isatty())
+    except (AttributeError, ValueError, OSError):
+        return True
+
+
+def confirm(question: str) -> bool:
+    """Ask on the terminal device itself, not stdin, so piped input cannot answer. No terminal means no."""
+    try:
+        if os.name == 'nt':
+            with open('CONOUT$', 'w', encoding='utf-8') as out, open('CONIN$', encoding='utf-8') as inp:
+                out.write(question); out.flush()
+                return inp.readline().strip().lower() == 'yes'
+        with open('/dev/tty', 'r+', encoding='utf-8') as tty:
+            tty.write(question); tty.flush()
+            return tty.readline().strip().lower() == 'yes'
+    except OSError:
+        return False
+
+
+def parse(argv):
+    p = argparse.ArgumentParser(prog='legion', description="Show or change Legion's settings.")
+    sub = p.add_subparsers(dest='cmd', required=True)
+    prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
+    prof.add_argument('action', nargs='?', choices=['set'])
+    prof.add_argument('pairs', nargs='*', metavar='name=value')
+    mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
+    mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
+    sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
+    sec.add_argument('mode', nargs='?', choices=list(security.RANK))
+    sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
+    sub.add_parser('apply', help="set Legion's agents and main model for your plan")
+    return p.parse_args(argv)
+
+
+def show(home) -> int:
+    data = profile.read(home)
+    if data is None:
+        if not profile.path(home).exists():
+            print(NO_PROFILE)
+            return 0  # not set up yet is a normal state, not an error
+        print(BAD_PROFILE)
+        return 1
+    for key, label in LABELS.items():
+        if key in data:
+            value = data[key]
+            print(f'{label}: {"yes" if value is True else "no" if value is False else value}')
+    return 0
+
+
+def set_fields(home, pairs) -> int:
+    if not pairs:
+        print('Nothing to change. Example: legion profile set address=boss')
+        return 2
+    changes = {}
+    for pair in pairs:
+        name, sep, value = pair.partition('=')
+        if not sep or name not in profile.FIELDS:
+            print(f'I do not know "{pair}". You can set: {", ".join(profile.FIELDS)} (as name=value).')
+            return 2
+        try:
+            changes[name] = profile.FIELDS[name](value)
+        except ValueError as exc:
+            print(f'{name} {exc}.')
+            return 2
+    profile.write(home, {**(profile.read(home) or {}), **changes})
+    print('Saved.')
+    return 0
+
+
+def machine_check(home, env, save: bool) -> int:
+    m = machine.check(Runner(), [Path.home(), Path.cwd()], security.detect_kind(env))
+    lite, why = machine.suggest_lite(m)
+    disk = {'hdd': 'a spinning hard disk', 'ssd': 'a solid-state disk', 'unknown': 'a disk I could not identify'}[m['disk']]
+    memory = f"{m['ram_gb']:g} GB of memory" if m['ram_gb'] else 'memory I could not measure'
+    print(f"This computer has {memory}, {m['cpus']} processor cores and {disk}.")
+    print(why)
+    if lite:
+        print('Lite mode means at most 2 agents at a time, and an offer to run heavy work in Claude cloud sessions.')
+    if save:
+        profile.write(home, {**(profile.read(home) or {}), 'machine': m, 'lite': lite})
+        print('Saved. Change it any time: legion profile set lite=yes (or no).')
+    return 0
+
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+
+
+def apply(home, env) -> int:
+    plan = (profile.read(home) or {}).get('plan') or 'pro'  # before onboarding: the lighter Pro table
+    if plan not in ('pro', 'max'):
+        print(f'The plan in your Legion profile ("{plan}") is not pro or max. Fix it with `legion profile set plan=pro`.')
+        return 1
+    lines = routing_apply.apply(PLUGIN_ROOT, claude_home(env), home, plan)
+    print(chr(10).join(lines) if lines else 'Already in place, nothing changed.')
+    return 0
+
+
+def main(argv=None, *, env=None, stdin=None) -> int:
+    env = os.environ if env is None else env
+    stdin = sys.stdin if stdin is None else stdin
+    try:
+        args = parse(sys.argv[1:] if argv is None else argv)
+    except SystemExit as exc:
+        return 2 if exc.code else 0
+    home = legion_home(env)
+    if args.cmd == 'profile':
+        return set_fields(home, args.pairs) if args.action == 'set' else show(home)
+    if args.cmd == 'security':
+        if not args.mode:
+            print(security.describe(home))
+            return 0
+        code, message = security.change(home, claude_home(env), args.mode, from_claude=from_claude(env, stdin),
+                                        kind=security.detect_kind(env), project=args.project and args.project.resolve(),
+                                        confirm=lambda q: confirm(q))
+        print(message)
+        return code
+    if args.cmd == 'apply':
+        return apply(home, env)
+    if args.cmd == 'machine':
+        return machine_check(home, env, args.save)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
