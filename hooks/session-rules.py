@@ -41,11 +41,35 @@ def profile_context() -> list[str]:
     return out
 
 
+def run_context() -> list[str]:
+    from engine import state
+    project = os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd()
+    try:
+        run = state.load(project)
+    except state.StateError:
+        return ["Legion's run file could not be read; run legion run status."]
+    if not run or run['status'] not in ('running', 'waiting', 'paused', 'stuck'):
+        return []
+    done = sum(s['status'] in ('done', 'skipped') for s in run['stages'])
+    words = {'running': 'running', 'waiting': 'waiting for the user', 'paused': 'paused (usage limit or a break)',
+             'stuck': 'stuck (no progress after 3 tries)'}[run['status']]
+    stage = f"stage {run['current']}" if run['current'] else 'between stages'
+    line = f"A Legion run is in progress here: {run['work_type']}, {stage} ({done}/{len(run['stages'])}), {words}."
+    if run['status'] == 'waiting' and run['waiting_for']:
+        line += f" The question: {run['waiting_for']}"
+    return [line + ' When the user says continue, run `legion run next` and carry on with the /legion:run skill.']
+
+
 text = ''
 try:
     text = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
     text += ''.join('\n' + part + '\n' for part in profile_context())
 except Exception as exc:  # a broken install must not stop the session from starting
+    sys.stderr.write(f"[session-rules] {exc}\n")
+try:
+    if text:
+        text += ''.join('\n' + part + '\n' for part in run_context())
+except Exception as exc:  # the run line is a bonus; the rules above must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
 if text:
     add_context("SessionStart", text)

@@ -4,7 +4,7 @@
 name=$1
 case "$name" in
   safety-guard|secret-path-guard|settings-guard|research-write-guard|run-guard) guard=1 ;;
-  session-rules|memory-guard|validate-memory|user-words) guard=0 ;;
+  session-rules|memory-guard|validate-memory|user-words|run-stop|run-limit) guard=0 ;;
   *) echo "[legion] BLOCKED: unknown hook '$name'" >&2; exit 2 ;;
 esac
 dir=${0%/*}

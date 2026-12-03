@@ -169,3 +169,13 @@ Pinned by `tests/test_run_guard.py`. `legion run ...` itself is never blocked, b
 | R1 | A deploy, a spend or an irreversible command (or MCP tool) with no valid approval. Inside a run an approval holds while its stage is current; otherwise for 60 minutes. Record one with `legion run approve KIND --said "..."`, which refuses words that are not in one of the user's last 5 prompts (the `user-words` hook logs the last 10 to `.legion/user-words.log`, only when `.legion/` exists). A `legion run` part is exempt only if it has no `$`, backtick, parentheses, `<`, `>` or braces outside single quotes. Option tokens between a tool and its verb (`kubectl -n prod delete`) do not hide it. Reopening a stage drops the approvals of that stage and later ones. Rollbacks count as irreversible. MCP tools that only read (`get_`, `list_`, ...) are not checked | block |
 | R2 | Write, Edit, MultiEdit or NotebookEdit of a path ending `.legion/state.yaml` or `.legion/user-words.log` | block |
 | R3 | A shell command that names `.legion` and `state.yaml` or `user-words.log` and is not only reading them (redirect, `tee`, `cp`, `mv`, `sed -i`, `Set-Content`, `Out-File`, anything but a known reader) | block |
+
+## run-stop (Stop), run-limit (StopFailure, matcher rate_limit), session-rules run line
+Pinned by `tests/test_run_hooks.py` and `tests/test_session_rules.py`. These hooks never block a tool; any unexpected error lets Claude stop.
+| ID | Rule | Result |
+|---|---|---|
+| S1 | Stop while the run is `running`: Claude is told to carry on with `legion run next`. The same stage at the same progress for more than 3 consecutive stops sets the run `stuck` and lets Claude stop (`legion run continue` resets it) | block, then allow |
+| S2 | Stop with no run, or a run that is `done`, `waiting`, `paused` or `stuck` | allow |
+| S3 | Stop with a broken `.legion/state.yaml` | allow, with a message |
+| S4 | A `rate_limit` stop failure while `running` sets the run `paused`; other errors and statuses change nothing | none |
+| S5 | Session start with a `running`, `waiting`, `paused` or `stuck` run adds one line saying where it is (and the question, if waiting); a broken state file adds a plain line | context |

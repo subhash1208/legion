@@ -13,7 +13,8 @@ class SessionRulesTest(unittest.TestCase):
         self.legion.mkdir()
 
     def run_hook(self, stdin='{}'):
-        env = {**os.environ, 'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude)}
+        env = {**os.environ, 'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude),
+               'CLAUDE_PROJECT_DIR': str(self.legion / 'project')}  # a temp project, never the real one
         return subprocess.run([sys.executable, str(HOOK)], input=stdin.encode('utf-8'), capture_output=True, timeout=60,
                               env=env)
 
@@ -65,6 +66,34 @@ class SessionRulesTest(unittest.TestCase):
     def test_invalid_profile_is_plain(self):
         (self.legion / 'profile.json').write_text('{bad', encoding='utf-8')
         self.assertIn('could not be read', self.context())
+
+    def save_run(self, **kw):
+        from engine import state
+        from tests.test_run_hooks import make_run
+        state.save(self.legion / 'project', make_run(**kw))
+
+    def test_no_run_no_run_line(self):
+        self.assertNotIn('A Legion run is in progress', self.context())
+
+    def test_run_line_for_each_busy_status(self):
+        for status, word in (('running', 'running'), ('paused', 'paused'), ('stuck', 'stuck')):
+            self.save_run(status=status)
+            text = self.context()
+            self.assertIn(f'A Legion run is in progress here: feature, stage s1 (1/3), {word}', text, status)
+            self.assertIn('run `legion run next`', text)
+        self.save_run(status='done')
+        self.assertNotIn('A Legion run is in progress', self.context())
+
+    def test_run_line_for_waiting_gives_question(self):
+        self.save_run(status='waiting', waiting_for='Which database?')
+        self.assertIn('Which database?', self.context())
+
+    def test_broken_run_file_is_plain(self):
+        (self.legion / 'project' / '.legion').mkdir(parents=True)
+        (self.legion / 'project' / '.legion' / 'state.yaml').write_text('status: [oops', encoding='utf-8')
+        text = self.context()
+        self.assertIn("Legion's run file could not be read; run legion run status.", text)
+        self.assertTrue(text.startswith(CORE))
 
     def test_bad_stdin_exits_zero(self):
         for stdin in ('not json', ''):
