@@ -12,12 +12,12 @@ pin=${pin%"$(printf '\r')"}
 case $pin in
   /*|[A-Za-z]:/*)
     if [ -x "$pin" ] && "$pin" -c "$probe" </dev/null >/dev/null 2>&1; then
-      PYTHONPATH="$root" exec "$pin" -B -m installer.legion_cli "$@"
+      PYTHONPATH="$root" exec "$pin" -P -B -m installer.legion_cli "$@"
     fi ;;
 esac
 for py in python3 python py; do
   if command -v "$py" >/dev/null 2>&1 && "$py" -c "$probe" </dev/null >/dev/null 2>&1; then
-    PYTHONPATH="$root" exec "$py" -B -m installer.legion_cli "$@"
+    PYTHONPATH="$root" exec "$py" -P -B -m installer.legion_cli "$@"
   fi
 done
 echo "legion: no Python 3.13 or newer was found. Run the Legion installer again." >&2

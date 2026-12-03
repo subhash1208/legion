@@ -100,11 +100,14 @@ def protected(path, cwd):
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
     homes = legion_homes(cwd)
+    # the user's terminal `legion` command: the one that may loosen security
+    bins = [os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")]
+    shims = {ntpath.normpath(os.path.join(b, n)).replace("/", "\\").casefold() for b in bins for n in ("legion", "legion.cmd")}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
-        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or any(
+        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or full in shims or any(
                 full == h or full.startswith(h + "\\") for h in homes):
             return MESSAGE
         if any(pair == (".claude", "plugins") for pair in zip(parts, parts[1:])) or root and (
@@ -183,7 +186,12 @@ def security_reason(command):
     except (OSError, ValueError, AttributeError):
         current = None
     floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
-    for target in re.findall(LEGION_SECURITY, re.sub(r"[\"'`\\]", "", command), re.I):  # quotes, escapes
+    flat = re.sub(r"[\"'`\\]", "", command)  # quotes, escapes
+    # fail closed: a security command with a shell expansion ($X, $(..), {a,b}, %X%) has a target the guard can't read
+    if re.search(r"\blegion(?:\.cmd)?\b|\blegion_cli\b", flat, re.I) and re.search(r"\bsecurity\b", flat, re.I) and \
+            re.search(r"[$`{%]|\(", command):
+        return SECURITY_MESSAGE
+    for target in re.findall(LEGION_SECURITY, flat, re.I):
         if RANK[target.lower()] < floor:
             return SECURITY_MESSAGE
     return None

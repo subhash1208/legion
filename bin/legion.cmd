@@ -7,4 +7,4 @@ if "%LH%"=="" set "LH=%USERPROFILE%\.legion"
 set "PY="
 if exist "%LH%\python" set /p PY=<"%LH%\python"
 if not defined PY set "PY=python"
-"%PY%" -B -m installer.legion_cli %*
+"%PY%" -P -B -m installer.legion_cli %*

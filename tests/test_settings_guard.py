@@ -255,6 +255,22 @@ class LegionSecurityCommand(unittest.TestCase):
         r = run('PowerShell', _legion_home=home, command='legion security automatic')
         self.assertEqual(r.returncode, 2)
 
+    def test_expansion_in_a_security_command_blocks(self):
+        home = self.home('manual')
+        for command in ('legion security $MODE', 'legion security $(echo automatic)', 'legion security ${M:-automatic}',
+                        'legion security {automatic,manual}'):
+            with self.subTest(command=command):
+                self.assertEqual(run('Bash', _legion_home=home, command=command).returncode, 2)
+
+    def test_terminal_shim_protected(self):
+        shim = os.path.join(os.path.expanduser('~'), '.local', 'bin', 'legion')
+        for path in (shim, shim + '.cmd'):
+            with self.subTest(path=path):
+                self.assertEqual(run('Write', file_path=path, content='x').returncode, 2)
+        self.assertEqual(run('Bash', command='echo x > ~/.local/bin/legion').returncode, 2)
+        self.assertEqual(run('Write', file_path=os.path.join(os.path.expanduser('~'), '.local', 'bin', 'other'),
+                             content='x').returncode, 0)
+
     def test_tightening_and_reading_allowed(self):
         home = self.home('automatic')
         for command in ('legion security manual', 'legion security sandboxed', 'legion security', 'legion profile',

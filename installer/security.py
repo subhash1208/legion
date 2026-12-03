@@ -177,7 +177,7 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
     known = [r for r in (RANK.get(rec['mode']) if rec else None, settings_rank(user)) if r is not None]
     current = max(known) if known else RANK['manual']
     if project and settings_rank(settings) is not None:
-        current = settings_rank(settings)
+        current = max(current, settings_rank(settings))  # a project file can make it stricter, never lower the floor
     if RANK[mode] < current:
         if from_claude:
             return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'

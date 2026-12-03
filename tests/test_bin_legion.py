@@ -9,7 +9,8 @@ SH = shutil.which('sh')
 class BinLegion(unittest.TestCase):
     def test_cmd_has_the_same_call(self):
         text = (ROOT / 'bin' / 'legion.cmd').read_text(encoding='utf-8')
-        self.assertIn('-B -m installer.legion_cli %*', text)
+        self.assertIn('-P -B -m installer.legion_cli %*', text)
+        self.assertEqual((ROOT / 'bin' / 'legion').read_text(encoding='utf-8').count('-P -B -m installer.legion_cli'), 2)
         self.assertIn('PYTHONPATH=%~dp0..', text)
 
     @unittest.skipUnless(SH, 'needs sh')

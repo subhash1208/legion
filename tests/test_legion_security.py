@@ -90,6 +90,13 @@ class LegionSecurity(unittest.TestCase):
         local.write_text('{"permissions": {"defaultMode": "default"}}', encoding='utf-8')  # project is manual
         self.assertEqual(self.cli('security', 'sandboxed', '--project', str(self.project), env=CLAUDE)[0], 3)
 
+    def test_project_file_cannot_lower_the_floor(self):
+        security.write_record(self.home, 'manual')
+        local = self.project / '.claude' / 'settings.local.json'
+        local.parent.mkdir()
+        local.write_text('{"sandbox": {"enabled": true}}', encoding='utf-8')  # project says sandboxed, user is manual
+        self.assertEqual(self.cli('security', 'sandboxed', '--project', str(self.project), env=CLAUDE)[0], 3)
+
     def test_terminal_loosening_needs_typed_yes(self):
         security.write_record(self.home, 'manual')
         with mock.patch.object(legion_cli, 'confirm', return_value=False):

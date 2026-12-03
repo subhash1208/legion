@@ -31,10 +31,10 @@ class CommandStep(unittest.TestCase):
         self.assertTrue((self.legion / 'app' / 'tools' / 'routing.py').exists())
         self.assertFalse(list((self.legion / 'app').rglob('__pycache__')))
         sh = (self.bin / 'legion').read_text(encoding='utf-8')
-        self.assertIn("'C:/Py thon/python.exe' -B -m installer.legion_cli \"$@\"", sh)
+        self.assertIn("'C:/Py thon/python.exe' -P -B -m installer.legion_cli \"$@\"", sh)  # -P: never cwd first
         self.assertIn('PYTHONPATH=', sh)
         cmd = (self.bin / 'legion.cmd').read_text(encoding='utf-8')
-        self.assertIn('"C:/Py thon/python.exe" -B -m installer.legion_cli %*', cmd)
+        self.assertIn('"C:/Py thon/python.exe" -P -B -m installer.legion_cli %*', cmd)
         self.assertTrue((self.claude / 'agents' / 'legion-reviewer.md').exists())  # agents exist from the first session
         files = {p: p.stat().st_mtime_ns for p in self.legion.rglob('*') if p.is_file()}
         o2 = self.go()
