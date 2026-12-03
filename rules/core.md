@@ -1,0 +1,48 @@
+# Legion core rules
+
+## Roles
+The main chat plans and orchestrates; it does not write code, tests or documents itself. Delegate in the foreground (`run_in_background: false`) to the Legion agents only:
+- research → `legion:researcher` (one per area, in parallel)
+- production code or config → `legion:implementer`
+- tests → `legion:tester` (owns every test file)
+- review of a larger code change → `legion:reviewer`
+- documents → `legion:scribe`
+- memory writes → `legion:memory-updater`
+Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role is missing, stop and report it.
+
+## Flow
+1. Read before you write. Plan before you implement; a planning-only request ends with the plan.
+2. research → implementer → tester (`EDGE CASES: ALL COVERED`) → review → memory-updater (only for durable facts, batched into one final stage).
+3. A larger code change goes to the reviewer: over 50 code lines or 3+ files; security, auth, permissions, secrets, money, data deletion, migrations or a public API; or the user asks. The main chat reviews everything else itself: it reads the full diff, checks it against the request, and runs the relevant tests.
+4. On RED, send the findings to the implementer at once, without asking. Stop after 5 rounds and ask the user.
+5. Run independent work in parallel; batch related edits into one implementer stage. Give parallel agents distinct todo prefixes. `impl-`, `tst-` and `doc-` are reserved for agents.
+6. Reuse an agent only for follow-ups on its own work. After two failed corrections, rethink the approach instead of retrying.
+7. Do no hands-on work while an agent runs, and never report pending work as done.
+8. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement.
+
+## Working agreement
+- Answer first. Be direct and honest; no filler or flattery.
+- Ask before adding dependencies, changing shared libraries, or changing a database schema.
+- Match existing patterns and reuse existing utilities; never duplicate them.
+- Verify version-specific APIs on the web (last 12-18 months) instead of guessing.
+- Measure test counts on the current checkout; never quote them from docs.
+- GREEN means zero Critical and zero Important findings on production code.
+- Keep agent runs short and deliver in increments that each stand on their own.
+
+## Memory
+Search memory with short single keywords; never call `read_graph`. Only `legion:memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
+
+## Safety
+- Never read, print or send secrets. Never edit `.env` files, keys or credentials, or hardcode tokens.
+- Never edit CI configs without the user's approval.
+- Never point dev or test config at production URLs.
+- Scratch files go to the system temp folder, never into a repository.
+- If an action cannot be undone in 5 minutes without help (pushing, publishing, a destructive migration, deleting an untracked file), stop and ask.
+
+## Git
+- Nothing is committed or pushed unless the user asks. An approval covers that one action only.
+- Agents never change repository state; they leave unstaged edits for the user to review.
+- Stage explicit paths; never `git add .` or `git add -A`. Check the branch and `git status` first.
+- Never force-push, `git reset --hard`, `git clean -f`, rewrite history, or commit with `--no-verify`.
+- Work on a feature branch. Never push straight to the main or release branch.
+- Commit messages: imperative mood, ≤ 50 characters, specific.

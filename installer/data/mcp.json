@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "memory": {
+      "package": "@modelcontextprotocol/server-memory",
+      "version": "2.2.2",
+      "entry": "dist/index.js",
+      "env": {"MEMORY_FILE_PATH": "{legion_home}/memory.jsonl"}
+    },
+    "sequential-thinking": {
+      "package": "@modelcontextprotocol/server-sequential-thinking",
+      "version": "2.2.0",
+      "entry": "dist/index.js",
+      "env": {}
+    }
+  }
+}

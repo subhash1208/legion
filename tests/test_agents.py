@@ -1,0 +1,82 @@
+import sys, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from routing import table  # noqa: E402
+
+ROLES = ['implementer', 'tester', 'reviewer', 'scribe', 'memory-updater', 'researcher']
+LIFECYCLE = 'ad' + 'lc'  # assembled so the public-content check does not flag this file
+BANNED = [LIFECYCLE, 'Co-Authored-By', 'AI attribution', 'AI-attribution']
+
+
+def frontmatter(role):
+    """The agent's frontmatter as {key: str or list}, and its full text."""
+    text = (ROOT / 'agents' / f'{role}.md').read_text(encoding='utf-8')
+    lines = text.split('\n')
+    if lines[0] != '---':
+        raise ValueError(f'{role}: no frontmatter')
+    end = lines.index('---', 1)
+    meta, key = {}, None
+    for line in lines[1:end]:
+        if line.startswith('  - ') and key:
+            meta[key].append(line[4:].strip())
+        elif ':' in line:
+            key, _, value = line.partition(':')
+            value = value.strip()
+            meta[key] = value.strip('"') if value else []
+    return meta, text
+
+
+def tools(role):
+    return {t.strip() for t in frontmatter(role)[0]['tools'].split(',')}
+
+
+class AgentsTest(unittest.TestCase):
+    def test_agents_named_as_files(self):
+        self.assertEqual(sorted(p.stem for p in (ROOT / 'agents').glob('*.md')), sorted(ROLES))
+        for role in ROLES:
+            self.assertEqual(frontmatter(role)[0]['name'], role)
+
+    def test_agents_match_pro(self):
+        pro = table('pro')
+        for role in ROLES:
+            meta = frontmatter(role)[0]
+            self.assertEqual((meta['model'], meta['effort']), pro[role], role)
+
+    def test_agent_tools(self):
+        self.assertIn('test files', frontmatter('tester')[0]['description'])
+        for role in ROLES:
+            if role != 'tester':
+                self.assertNotIn('test files', frontmatter(role)[0]['description'], role)
+        self.assertEqual([r for r in ROLES if 'mcp__memory__create_entities' in tools(r)], ['memory-updater'])
+        self.assertFalse({'Write', 'Edit', 'MultiEdit', 'NotebookEdit'} & tools('reviewer'))
+
+    def test_researcher_has_no_shell(self):
+        self.assertFalse({'Bash', 'PowerShell'} & tools('researcher'))
+
+    def test_agents_no_unsupported_fields(self):
+        for role in ROLES:
+            self.assertFalse({'hooks', 'mcpServers', 'permissionMode'} & frontmatter(role)[0].keys(), role)
+
+    def test_agent_skill_refs_prefixed(self):
+        ours = {p.parent.name for p in (ROOT / 'skills').glob('*/SKILL.md')}
+        self.assertIn('run-repo-tests', ours)
+        refs = [s for role in ROLES for s in frontmatter(role)[0].get('skills', [])]
+        self.assertIn('legion:run-repo-tests', refs)
+        for ref in refs:
+            self.assertIn(':', ref, f'unqualified skill reference {ref}')
+            if ref.split(':')[-1] in ours:
+                self.assertTrue(ref.startswith('legion:'), ref)
+
+    def test_no_company_or_attribution_text(self):
+        files = [ROOT / 'agents' / f'{r}.md' for r in ROLES] + list((ROOT / 'skills').glob('*/SKILL.md'))
+        for path in files:
+            text = path.read_text(encoding='utf-8')
+            for word in BANNED:
+                self.assertNotIn(word.lower(), text.lower(), f'{path.name}: {word}')
+            self.assertNotIn('.claude/rules/', text, f'{path.name}: plugin has no .claude/rules/')
+
+
+if __name__ == '__main__':
+    unittest.main()

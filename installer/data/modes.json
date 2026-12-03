@@ -1,0 +1,20 @@
+{
+  "automatic": {
+    "explain": "Claude does most things on its own and only asks for the risky ones. Fastest, less control.",
+    "platforms": ["windows", "macos", "linux", "wsl2"],
+    "settings": {"permissions": {"defaultMode": "auto"}}
+  },
+  "manual": {
+    "explain": "Claude asks before almost everything except safe reading and checking your project's git status. Slowest, most control.",
+    "platforms": ["windows", "macos", "linux", "wsl2"],
+    "settings": {"permissions": {"defaultMode": "default"}}
+  },
+  "sandboxed": {
+    "explain": "Claude's commands run inside a locked box that cannot reach the rest of your files or the internet freely, and safe ones run on their own; anything else asks. Not available on plain Windows.",
+    "platforms": ["macos", "linux", "wsl2"],
+    "settings": {
+      "permissions": {"defaultMode": "default"},
+      "sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false, "failIfUnavailable": true}
+    }
+  }
+}

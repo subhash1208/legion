@@ -1,0 +1,18 @@
+{
+  "legion_marketplace_source": "subhash1208/legion",
+  "marketplaces": {
+    "claude-plugins-official": "anthropics/claude-plugins-official"
+  },
+  "mandatory": [
+    "legion@legion",
+    "context7@claude-plugins-official",
+    "security-guidance@claude-plugins-official",
+    "ponytail@legion",
+    "property-based-testing@legion",
+    "mutation-testing@legion"
+  ],
+  "optional": {
+    "superpowers": "superpowers@claude-plugins-official",
+    "pstack": "pstack@legion"
+  }
+}

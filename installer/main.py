@@ -1,0 +1,63 @@
+"""Entry point: parse flags, run each step, print plain words, return the exit code."""
+import argparse, json, os, sys
+from pathlib import Path
+
+from .runner import DryRunner, Runner
+from .steps import Context, Options, Outcome, Status, Step
+from .ui import Ui
+
+from . import floor, mcp, plugins, prereqs, security
+
+STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP]
+CLOSING = 'Open Claude Code anywhere and say hi.'
+
+
+def default_source() -> str | None:
+    try:
+        data = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(encoding='utf-8'))
+        return data.get('legion_marketplace_source')
+    except (OSError, ValueError, AttributeError):
+        return None  # plugins.json is added with the plugins step; the real source is a single constant there
+
+
+def parse(argv: list[str] | None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog='legion-installer', description='Set up Legion for Claude Code.')
+    p.add_argument('--yes', action='store_true', help='answer yes to every yes/no question')
+    p.add_argument('--dry-run', action='store_true', help='show what would happen, change nothing')
+    p.add_argument('--with', dest='with_optional', default='', help='extra plugins, e.g. superpowers,pstack')
+    p.add_argument('--marketplace-source', default=None, help="override Legion's marketplace source")
+    p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
+    return p.parse_args(argv)
+
+
+def line(o: Outcome) -> str:
+    head = {Status.DONE: 'Done.', Status.ALREADY: 'Already done, nothing changed.',
+            Status.SKIPPED: 'Skipped:', Status.FAILED: 'Problem:'}[o.status]
+    return f'{head} {o.message}'.rstrip()
+
+
+def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui | None = None, env=None) -> int:
+    args = parse(argv)
+    env = os.environ if env is None else env
+    opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
+                   args.marketplace_source or default_source(), args.security)
+    ui = ui or Ui(args.yes, sys.stdin.isatty())
+    runner = runner or Runner()
+    if opts.dry_run:
+        runner = DryRunner()
+        ui.say('Nothing will be changed. This shows what would happen.')
+    ctx = Context(ui, runner, env, opts)
+    failed = False
+    for n, step in enumerate(STEPS, 1):
+        ui.step(n, len(STEPS), step.title, step.why)
+        try:
+            outcome = step.run(ctx)
+        except Exception as e:  # a step must never end the install with a traceback
+            outcome = Outcome(Status.FAILED, f'something unexpected went wrong ({e}). Run the installer again.')
+        ui.say(line(outcome))
+        if outcome.status is Status.FAILED:
+            failed = failed or step.mandatory
+            if step.key == 'prereqs': break  # nothing later can work without them
+    if failed: return 1
+    ui.say(f'\n{CLOSING}')
+    return 0

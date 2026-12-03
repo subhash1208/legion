@@ -1,0 +1,145 @@
+"""Installer core: plain-words output, runner, paths and the step loop."""
+import io, json, sys, unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from installer import main, paths, runner, steps, ui  # noqa: E402
+from installer.steps import Outcome, Status, Step  # noqa: E402
+
+
+def fail_read(prompt):
+    raise AssertionError('read must not be called')
+
+
+def fake(key, status, mandatory=True, log=None, message=''):
+    def run(ctx):
+        if log is not None: log.append(key)
+        if isinstance(status, Exception): raise status
+        return Outcome(status, message)
+    return Step(key, f'Title {key}', f'Why {key}', mandatory, run)
+
+
+def run_main(step_list, argv=()):
+    buf = io.StringIO()
+    saved = main.STEPS
+    main.STEPS = step_list
+    try:
+        with redirect_stdout(buf):
+            code = main.main(list(argv), runner=runner.Runner(), ui=ui.Ui(True, False), env={})
+    finally:
+        main.STEPS = saved
+    return code, buf.getvalue()
+
+
+class UiTest(unittest.TestCase):
+    def test_no_tty_no_yes_declines_without_reading(self):
+        self.assertFalse(ui.Ui(False, False, read=fail_read).ask_yes_no('x'))
+
+    def test_assume_yes_accepts(self):
+        self.assertTrue(ui.Ui(True, False, read=fail_read).ask_yes_no('x'))
+
+    def test_choose_returns_key_never_preselects(self):
+        opts = [('a', 'first'), ('b', 'second')]
+        answers = iter(['', '2'])
+        u = ui.Ui(False, True, out=lambda s: None, read=lambda p: next(answers))
+        self.assertEqual(u.choose('q', opts), 'b')  # empty input re-asked, not defaulted
+        self.assertIsNone(ui.Ui(False, False, read=fail_read).choose('q', opts))
+
+    def test_step_prints_title_and_why(self):
+        lines = []
+        ui.Ui(True, False, out=lines.append).step(2, 4, 'Add plugins', 'These add skills')
+        text = '\n'.join(lines)
+        for s in ('Step 2 of 4', 'Add plugins', 'These add skills'): self.assertIn(s, text)
+
+
+class RunnerTest(unittest.TestCase):
+    def test_runner_missing_program(self):
+        self.assertEqual(runner.Runner().run(['definitely-not-a-program']).code, 127)
+
+    def test_dry_runner_records_and_skips(self):
+        d = runner.DryRunner()
+        r = d.run(['definitely-not-a-program', 'x'], changes=True)
+        self.assertEqual(r.code, 0)
+        self.assertEqual(d.planned, [['definitely-not-a-program', 'x']])
+
+    def test_dry_runner_runs_read_only_for_real(self):
+        d = runner.DryRunner()
+        self.assertEqual(d.run([sys.executable, '-c', 'print(7)']).out.strip(), '7')
+        self.assertEqual(d.planned, [])
+
+    def test_paths_honor_env(self):
+        self.assertEqual(paths.claude_home({'CLAUDE_CONFIG_DIR': '/x'}), Path('/x'))
+        self.assertEqual(paths.legion_home({}), Path.home() / '.legion')
+        self.assertEqual(paths.legion_home({'LEGION_HOME': '/y'}), Path('/y'))
+
+
+class MainTest(unittest.TestCase):
+    def test_main_runs_steps_in_order_and_exits_0(self):
+        code, out = run_main([fake('a', Status.DONE), fake('b', Status.ALREADY), fake('c', Status.SKIPPED, message='why')])
+        self.assertEqual(code, 0)
+        positions = [out.index(f'Step {i} of 3') for i in (1, 2, 3)]
+        self.assertEqual(positions, sorted(positions))
+        self.assertTrue(out.rstrip().endswith('Open Claude Code anywhere and say hi.'))
+
+    def test_failed_mandatory_step_exits_1_but_runs_the_rest(self):
+        log = []
+        code, out = run_main([fake('a', Status.DONE, log=log), fake('b', Status.FAILED, log=log, message='broke'),
+                              fake('c', Status.DONE, log=log)])
+        self.assertEqual(code, 1)
+        self.assertEqual(log, ['a', 'b', 'c'])
+        self.assertIn('Problem: broke', out)
+        self.assertNotIn('say hi', out)
+
+    def test_failed_optional_step_exits_0(self):
+        code, _ = run_main([fake('a', Status.FAILED, mandatory=False)])
+        self.assertEqual(code, 0)
+
+    def test_step_exception_becomes_problem(self):
+        code, out = run_main([fake('a', RuntimeError('boom'))])
+        self.assertEqual(code, 1)
+        self.assertIn('Problem:', out)
+        self.assertIn('boom', out)
+        self.assertNotIn('Traceback', out)
+
+    def test_prereqs_failure_stops_everything(self):
+        log = []
+        code, _ = run_main([fake('prereqs', Status.FAILED, log=log), fake('plugins', Status.DONE, log=log)])
+        self.assertEqual(code, 1)
+        self.assertEqual(log, ['prereqs'])
+
+    def test_every_step_has_plain_title_and_why(self):
+        for s in main.STEPS:
+            for text in (s.title, s.why): self.assertTrue(0 < len(text) < 200, s.key)
+
+    def test_real_step_order(self):
+        self.assertEqual([s.key for s in main.STEPS], ['prereqs', 'plugins', 'mcp', 'floor', 'security'])
+
+    def test_security_flag_parsed(self):
+        seen = []
+        probe = Step('p', 't', 'w', True, lambda ctx: (seen.append(ctx.options), Outcome(Status.DONE, ''))[1])
+        run_main([probe], ['--security', 'sandboxed', '--with', 'superpowers,pstack', '--dry-run'])
+        o = seen[0]
+        self.assertEqual((o.security, o.with_optional, o.dry_run), ('sandboxed', ('superpowers', 'pstack'), True))
+        err = io.StringIO()
+        from contextlib import redirect_stderr
+        with redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            main.main(['--security', 'nope'], runner=runner.Runner(), ui=ui.Ui(True, False), env={})
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_default_marketplace_source(self):
+        data = ROOT / 'installer' / 'data' / 'plugins.json'
+        if not data.is_file(): self.skipTest('plugins.json arrives with the plugins step')
+        expected = json.loads(data.read_text(encoding='utf-8'))['legion_marketplace_source']
+        seen = []
+        probe = Step('p', 't', 'w', True, lambda ctx: (seen.append(ctx.options), Outcome(Status.DONE, ''))[1])
+        run_main([probe])
+        self.assertEqual(seen[0].marketplace_source, expected)
+        run_main([probe], ['--marketplace-source', r'C:\dev\legion'])
+        self.assertEqual(seen[1].marketplace_source, r'C:\dev\legion')
+
+
+if __name__ == '__main__':
+    unittest.main()

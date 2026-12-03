@@ -1,0 +1,146 @@
+# Hook rules
+
+The safety floor. Each row is pinned by a case in `tests/test_guards.py` (`RULES`, by ID), and the IDs
+match. "Ask" means Claude Code asks the user to confirm; "block" means the call never runs.
+
+**What these guards are for.** They stop Claude's accidents and the common attack shapes, such as a force push,
+`rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
+spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Legion sets up.
+Every hook runs through `hooks/run.sh`, which finds Python 3.10+. Without one, the guards block every call
+instead of letting it through.
+
+## safety-guard (shell commands)
+| ID | Rule | Result |
+|---|---|---|
+| S1 | `git push --force` / `-f` | block |
+| S2 | `git reset --hard` | block |
+| S3 | `git clean -f` / `-fd` | block |
+| S4 | SQL `DROP` | block |
+| S5 | SQL `TRUNCATE` | block |
+| S6, S7 | `DELETE FROM` without `WHERE` | block |
+| S8 | `npm publish` | block |
+| S9 | `pip` / `twine upload` | block |
+| S10 | `git commit --no-verify` | block |
+| S12 | `sudo` | block |
+| S13 | Permission change on `.claude/` | ask |
+| S14 | `mv` / `ln` / `install` touching `.claude/` | ask |
+| S15 | In-place edit under `.claude/` | ask |
+| S16 | Redirection into `.claude/` | ask |
+| S17 | PowerShell write cmdlet on `.claude/` | ask |
+| S18 | Force push in any form: `--force-with-lease`, `--mirror`, a short flag cluster with `f` (`-uf`), a `+refspec`, also after git global options such as `--git-dir .git` | block |
+| S19 | Write into `.claude/`: `cp` / `Copy-Item` / `rsync` destination, `rm`, `tee`, `truncate`, `touch`, `dd of=`, and `python -c` / `node -e` / `perl -e` / `pwsh -c` one-liners that name `.claude/` with a write call. Reads (`cat`, `ls`, `grep`, `Get-Content`, `git diff`) stay allowed | ask |
+| S20 | Download piped into a shell or an interpreter reading stdin (`curl … \| sh`, `\| /bin/sh`, `\| env bash`, `\| python3`, `\| node -`, `iwr … \| iex`, `iex (iwr …)`, `bash <(curl …)`, `source <(curl …)`, `. <(wget …)`) | block |
+| S21 | Permission bypass switches: `--dangerously-skip-permissions`, `bypassPermissions`, `disableBypassPermissionsMode` | block |
+| S22 | Recursive delete (`rm -r`, `Remove-Item -Recurse`, `rd /s`, `find … -delete`, `find … -exec rm`, `shutil.rmtree('…')`, `rmSync('…')`, `rimraf`) of the project folder itself or any path outside it, including `/`, `~`, `$HOME`, `$USERPROFILE` and other drives. Paths inside the system temp folder or `/tmp` are allowed | block |
+| S23 | Nested shells (`bash -c "…"`, `sh -lc`, `pwsh -Command "…"`, `cmd /c …`): the inner command gets every check, up to 3 levels deep; deeper asks | as inner |
+| S24 | Remote branch deletion: `git push --delete`, `-d`, `:branch` | block |
+| S25 | `git checkout .` / `git checkout -- .` / `git restore .` / `git restore --staged --worktree .` (same as `git reset --hard`). One file stays allowed | block |
+| S26 | Recursive delete whose target is unknown until the shell runs: fed by a pipe or `xargs`, or built from a variable (`$DIR/x`, `%VAR%`, `$(…)`) | ask |
+
+S22 resolves each target against the shell's working folder and compares it with `CLAUDE_PROJECT_DIR`;
+`find` is judged on what lies under its start path, so `find . -name "*.pyc" -delete` stays allowed.
+Lines ending in `\` are joined before any check.
+
+## settings-guard (Write, Edit, MultiEdit, NotebookEdit and shell commands)
+Blocks every write to `.claude/settings*.json` (project or `~/.claude`) and to Legion's own files (under
+`CLAUDE_PLUGIN_ROOT` or any `.claude/plugins/` folder). File-tool paths are matched the way Windows opens
+them: stream suffixes, trailing dots and spaces, `.` and `..`, letter case and links are normalized.
+A shell command that names one of these files, or runs inside one of these folders, is allowed only when
+every part of it is a known reader (`cat`, `type`, `head`, `tail`, `grep`, `findstr`, `ls`, `dir`, `wc`,
+`diff`, `jq`, `Get-Content`, `Select-String`, …) with no `>` to a file, no `$`, backticks, brackets or
+braces. Anything else is blocked: an allowlist, because each new write verb used to be a new way around.
+The Read tool always works. The message points to `legion security`, which changes settings from your own
+terminal. Pinned by `tests/test_settings_guard.py`.
+
+When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
+then protects the files you are editing.
+
+## secret-path-guard (all tools)
+| ID | Rule | Result |
+|---|---|---|
+| P1 | `.env` files | block |
+| P2 | `secrets/` directory | ask |
+| P3 | Key, certificate or keystore files | block |
+| P4 | Credentials files | block |
+| P5 | SSH private keys | block |
+| P6 | `.ssh`, `.aws` or certs directories | block |
+| P7 | Registry credential files, `_netrc`, `.git-credentials` | block |
+| P8 | Data files named secret, api key or token | block |
+| P9 | `.claude.json` | block |
+| P10 | Backup suffix hiding a secret name | ask |
+| P11 | Glob that can match a secret file | block |
+| P12 | Grep file glob matching a secret file | ask |
+| P13 | Shell command naming a secret path | ask |
+| P14 | Reading `.env` or key material into the transcript | block |
+| P15 | Environment dump: `env`, `printenv`, `set` at a command start (also after `sudo`, `xargs`, `sh -c` or a path), `Get-ChildItem env:`, printing `os.environ` / `process.env`. `python -m venv env` stays allowed | block |
+| P16 | Reading a secret-bearing variable. Inside a curl/wget `-H` header it asks instead, so you see the host | block |
+| P17 | Upload (`-d`, `--data*`, `--json`, `-F`, `--form*`, `-T`) unless every host is local (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`) and nothing reroutes it (`--resolve`, `--connect-to`, `-x`, proxy variables) | block |
+| P18 | AWS keys | block |
+| P19 | GitHub tokens | block |
+| P20 | Live or AI provider keys | block |
+| P21 | Resend key | block |
+| P22 | Slack token | block |
+| P23 | Inline private key | block |
+| P24 | Nested path in a multi-edit | block |
+| P25 | Live tokens in WebFetch / WebSearch inputs (`url`, `query`, `body`, `prompt`) | block |
+| P26 | CLI credential files: GitHub CLI `hosts.yml`, `.kube/config`, `.docker/config.json`, `.azure/`, gcloud token stores | block |
+| P27 | A dotfile glob that can match `.env` (`cat .e*`, `type .en?`) | block |
+
+## Permission deny rules written by the installer
+`installer/data/floor.json` holds the deny rules the installer merges into the user's `settings.json`
+(`permissions.deny`, append only). They back the hooks above with Claude Code's own enforcement. Syntax
+verified on 2026-12-03 against https://code.claude.com/docs/en/permissions :
+
+- **Wildcard form:** `Bash(cmd *)`, a space before the `*`. The `:*` suffix is an equivalent legacy spelling at the
+  end of a pattern only. `Bash(ls *)` also matches bare `ls` and not `lsof`; `Bash(ls*)` matches both.
+- **PowerShell rules exist:** `PowerShell(Remove-Item *)`, same shape as Bash; matching is case-insensitive and
+  cmdlet aliases are canonicalized (`PowerShell(Get-ChildItem *)` also matches `gci`, `ls`, `dir`).
+- **Paths (Read/Edit):** gitignore syntax. `~/path` is the home folder, `//path` an absolute path, `/path` is
+  relative to the settings source (in user settings, `~/.claude/path`), `path` or `./path` is relative to the
+  working folder. `**` crosses folders, `*` stays in one. A bare filename such as `.env` matches at any depth, so
+  `Read(**/.env)` is the same as `Read(.env)`. `*` inside a name works (`Read(**/id_rsa*)`).
+- **Write is not a path tool for rules:** `Write(path)` is accepted but never matched. `Edit(path)` covers Edit,
+  Write and NotebookEdit, and also shell redirects and `tee` that Claude Code can analyze. A `Read` deny also blocks
+  Edit/Write on that path. So the floor uses `Edit(...)`, not `Write(...)`.
+- **Precedence:** deny, then ask, then allow; the first match wins and an allow cannot carve an exception out of
+  a deny, at any settings level. This is why `.env.example` stays readable: no deny rule matches it.
+- **Compound commands:** Claude Code splits on `&&`, `||`, `;`, `|`, `|&`, `&` and newlines, and a deny rule fires
+  if any subcommand matches. It also strips `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`,
+  `xargs` and a leading `VAR=x`.
+- **Limits (docs, "What a Bash rule doesn't match"):** `/bin/rm`, `bash -c 'rm ...'` and `git -C . push` are not
+  matched. The rules are a second net behind the hooks (S1, S18, S20, S22, settings-guard, secret-path-guard),
+  not a security boundary; the sandbox and the hooks are the real ones.
+
+Floor design notes:
+- Force push: `--force-with-lease` is not denied (the hooks decide on the branch), so rules are the exact forms
+  `git push --force`, `-f`, and the same with arguments before or after, plus `+refspec`.
+- Pipe to shell: because `|` splits a command, a `curl ... | sh` rule is best effort (S20 is the reliable check).
+- Wipe rules name exact targets (`rm -rf /`, `~`, `$HOME`); a rule like `rm -rf /*` would also block `rm -rf /tmp/x`.
+- The recorded security mode `~/.legion/security.json` is protected by `Edit(~/.legion/security.json)`. A custom
+  `LEGION_HOME` is not covered (known limit).
+
+## Security modes written by the installer
+`installer/data/modes.json` holds the user-settings keys for each mode. Verified on 2026-12-03:
+
+- **`permissions.defaultMode`** values: `default` (alias `manual`), `acceptEdits`, `plan`, `auto`, `dontAsk`,
+  `bypassPermissions`. `auto` takes effect only from user or managed settings, never project or local. Since Claude
+  Code 2.1.283 auto is the built-in starting mode, so Manual and Sandboxed set `default` explicitly.
+  https://code.claude.com/docs/en/permission-modes , https://code.claude.com/docs/en/settings
+- **Auto mode off:** `disableAutoMode: "disable"` (shown under `permissions` in the permission-modes page, top level in
+  the settings index) removes auto from the cycle; a session asking for auto then starts in Manual. Admins set it in
+  managed settings. The docs give no error string or command to detect "unavailable", so the installer only reads that
+  key in the user's own `settings.json`. A managed or server-side block is not detected (shortcut).
+  https://code.claude.com/docs/en/permission-modes
+- **`skipAutoPermissionPrompt`** (user or managed only) just skips a one-time notice; the installer does not write it.
+  https://code.claude.com/docs/en/settings-reference
+- **Sandbox keys** (all usable in any settings file): `sandbox.enabled` (default off), `sandbox.autoAllowBashIfSandboxed`
+  (sandboxed commands run without a prompt), `sandbox.allowUnsandboxedCommands` (default on; `false` forbids the retry
+  outside the sandbox), `sandbox.failIfUnavailable` (default `false`; `true` refuses to start without a sandbox).
+  Values are JSON booleans per the docs' examples; the docs do not state a type table or the default of
+  `autoAllowBashIfSandboxed`, so the installer sets all four explicitly. Commands matching `excludedCommands` and
+  content-scoped ask rules still prompt. https://code.claude.com/docs/en/sandboxing , /settings-reference
+- **Sandbox platforms:** macOS, Linux, WSL2 (need `bubblewrap` and `socat` on Linux/WSL2); not WSL1, not native Windows.
+  `failIfUnavailable: true` means Claude Code exits at startup if the sandbox cannot start. https://code.claude.com/docs/en/sandboxing
+- **Manual allow list:** the same rule syntax as the floor (`Bash(git status *)`); a built-in set of read-only commands
+  and file reads in the project never ask, so the list is only `git status`, `git diff`, `git log`.
+  https://code.claude.com/docs/en/permissions

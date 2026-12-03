@@ -1,0 +1,56 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  checks:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.10', '3.13']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Base branch
+        if: github.base_ref == 'main' && github.head_ref != 'develop'
+        env:
+          HEAD_REF: ${{ github.head_ref }}  # via env, never inline: branch names are untrusted
+        run: |
+          echo "WHAT: this PR targets main from $HEAD_REF." | tee -a checks.log
+          echo "WHY:  main takes releases only, and they come from develop." | tee -a checks.log
+          echo "FIX:  PRs go into develop. Change the base branch to develop." | tee -a checks.log
+          exit 1
+
+      - name: Tests
+        run: python -m unittest discover -s tests 2>&1 | tee -a checks.log
+
+      - name: Public content
+        run: python tools/check_public.py 2>&1 | tee -a checks.log
+
+      - name: Comment on failure
+        if: failure() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "PR checks failed on ${{ matrix.os }}, Python ${{ matrix.python }}."
+            echo
+            echo '```'
+            tail -c 60000 checks.log
+            echo '```'
+          } > comment.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
