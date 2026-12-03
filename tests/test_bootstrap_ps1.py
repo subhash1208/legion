@@ -79,6 +79,21 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('user=C:\\U1;%USERPROFILE%\\bin;%LOCALAPPDATA%\\mise\\shims', out)
         self.assertIn('machine_same=True', out)
 
+    def test_claude_folder_added_to_path_once(self):
+        # Claude Code's Windows installer puts claude.exe in %USERPROFILE%\.local\bin (seen on CI)
+        bin_dir = self.tmp / '.local' / 'bin'
+        bin_dir.mkdir(parents=True)
+        (bin_dir / 'claude.exe').write_bytes(b'')
+        out = self.driver("$env:USERPROFILE = '%s'\nAdd-ClaudePath\nAdd-ClaudePath\n"
+                          "'writes=' + $script:Writes\n'user=' + $script:Reg['User']\n'path=' + $env:Path\n" % self.tmp)
+        self.assertIn('writes=1', out)
+        self.assertIn('%USERPROFILE%\\.local\\bin', out)
+        self.assertIn(str(bin_dir), out)  # this session finds claude right away
+
+    def test_no_claude_no_path_change(self):
+        out = self.driver("$env:USERPROFILE = '%s'\nAdd-ClaudePath\n'writes=' + $script:Writes\n" % self.tmp)
+        self.assertIn('writes=0', out)
+
     def test_path_refreshed_after_install(self):
         out = self.driver(
             "$script:Reg['User'] = 'C:\\OnlyInRegistry'\nUpdate-SessionPath\n'path=' + $env:Path\n")

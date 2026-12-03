@@ -136,6 +136,14 @@ function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {
     if ($LASTEXITCODE -ne 0) { throw "winget failed ($shown). Install it by hand and run this again." }
 }
 
+# Claude Code's installer puts claude.exe in %USERPROFILE%\.local\bin: make sure new terminals and this one find it.
+function Add-ClaudePath {
+    $dir = '%USERPROFILE%\.local\bin'
+    if (-not (Test-Path (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'claude.exe'))) { return }
+    Add-UserPath $dir | Out-Null
+    Update-SessionPath
+}
+
 # Official installer: download to a temp file, run that file; fall back to npm.
 function Save-Download([string]$Url, [string]$Path) {
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Path
@@ -237,6 +245,7 @@ try {
     if ($needClaude) {
         if (-not (Install-ClaudeCode)) { exit 1 }
     }
+    if (-not $DryRun) { Add-ClaudePath }
 
     if ($DryRun) {
         Write-Host ('Would run: python -m installer ' + ($passthrough -join ' '))
