@@ -53,6 +53,37 @@ class Gate(unittest.TestCase):
         self.put('q-questions', '## Question 1\n[Answer]:\n\nUse Postgres.\n')
         self.assertEqual(self.check('q-questions'), [])
 
+    def test_next_line_starting_with_q_word_is_an_answer(self):
+        for nxt in ('Quick fix', 'Queue it'):
+            self.put('q-questions', f'## Question 1\n[Answer]:\n{nxt}\n')
+            self.assertEqual(self.check('q-questions'), [], nxt)
+        for nxt in ('Q1 next', 'Q: next', '**Q2** next'):
+            self.put('q-questions', f'## Question 1\n[Answer]:\n{nxt}\n')
+            self.assertEqual(len(self.check('q-questions')), 1, nxt)
+
+    def test_unclosed_fence_is_a_problem(self):
+        self.put('plan', 'a\n```\nb\nTODO\n')
+        out = self.check('plan')
+        self.assertEqual(len(out), 1)
+        self.assertIn('never closed', out[0])
+
+    def test_fence_matching_rules(self):
+        self.put('plan', 'a\n```\nx\n~~~\nTODO inside\n```\nb\n')
+        self.assertEqual(self.check('plan'), [])
+        self.put('plan', 'a\n````\n```\nTODO inside\n````\nTODO after\n')
+        out = self.check('plan')
+        self.assertEqual(len(out), 1)
+        self.assertIn('TODO', out[0])
+        self.put('plan', 'a\n    ```\nTODO here\n')  # indented 4: not a fence
+        self.assertIn('TODO', self.check('plan')[0])
+
+    def test_unreadable_template_is_a_problem(self):
+        (self.lifecycle / 'templates' / 'plan.md').write_bytes(b'## A\n\xff\xfe\x80')
+        self.put('plan', '## A\n')
+        out = self.check('plan')
+        self.assertEqual(len(out), 1)
+        self.assertIn('templates', out[0])
+
     def test_required_sections_with_emoji_and_crlf(self):
         (self.lifecycle / 'templates' / 'plan.md').write_text('# Plan\n\n## Overview\n## Next Steps ##\n', encoding='utf-8')
         self.put('plan', '', data='# Plan\r\n\r\n## \U0001F4CC Overview\r\n\r\nx\r\n## next steps\r\n'.encode('utf-8'))

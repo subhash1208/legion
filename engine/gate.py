@@ -5,10 +5,10 @@ from pathlib import Path
 from engine import graph
 
 PLACEHOLDER = re.compile(r'\b(TODO|TBD|FIXME|XXX)\b')
-FENCE = re.compile(r'^\s*(```|~~~)')
+FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 ANSWER = re.compile(r'\[Answer\]:(.*)')
 # a heading, or the start of the next question: Q1, **Q1, - [ ], 1. or 2)
-NOT_ANSWER = re.compile(r'#|\*{0,2}Q|- \[ \]|\d+[.)]\s')
+NOT_ANSWER = re.compile(r'#|\*{0,2}Q(\d|:)|- \[ \]|\d+[.)]\s')
 
 
 def _headings(text):
@@ -21,12 +21,18 @@ def _headings(text):
 
 
 def _outside_code(text):
-    fenced = False
+    """(the lines outside fenced code blocks, whether every block was closed). CommonMark fence rules."""
+    out, opener = [], None
     for line in text.splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced:
-            yield line
+        m = FENCE.match(line)
+        if opener is None:
+            if m:
+                opener = m.group(1)
+            else:
+                out.append(line)
+        elif m and m.group(1)[0] == opener[0] and len(m.group(1)) >= len(opener) and not line.strip().strip('`~'):
+            opener = None
+    return out, opener is None
 
 
 def _unanswered(lines):
@@ -57,7 +63,9 @@ def _check_one(path, rel, name, lifecycle):
     if name.endswith('-timestamp'):
         return []
     problems = []
-    lines = list(_outside_code(text))
+    lines, closed = _outside_code(text)
+    if not closed:
+        problems.append(f'{rel} has a code block that is never closed.')
     for word in sorted({m.group(1) for l in lines for m in PLACEHOLDER.finditer(l)}):
         problems.append(f'{rel} still has a {word} placeholder.')
     if name.endswith('-questions'):
@@ -67,7 +75,11 @@ def _check_one(path, rel, name, lifecycle):
     template = Path(lifecycle) / 'templates' / f'{name}.md'
     if template.exists():
         have = _headings(text)
-        for h in re.findall(r'^## (.*)$', template.read_text(encoding='utf-8-sig'), re.M):
+        try:
+            wanted = re.findall(r'^## (.*)$', template.read_text(encoding='utf-8-sig'), re.M)
+        except (UnicodeDecodeError, OSError):
+            return problems + [f'The template {template.name} in the lifecycle templates could not be read. Reinstall Legion.']
+        for h in wanted:
             if next(iter(_headings('## ' + h))) not in have:
                 problems.append(f'{rel} is missing the section "{h.strip()}".')
     return problems
