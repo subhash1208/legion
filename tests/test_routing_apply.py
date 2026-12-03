@@ -92,6 +92,15 @@ class RoutingApply(unittest.TestCase):
         self.assertTrue(any('not valid JSON' in l for l in lines), lines)
         self.assertTrue((self.claude / 'agents' / 'legion-reviewer.md').exists())
 
+    def test_kept_lines_said_once(self):
+        (self.claude / 'agents').mkdir(parents=True)
+        (self.claude / 'agents' / 'legion-reviewer.md').write_text('mine', encoding='utf-8')
+        (self.claude / 'settings.json').write_text('{"model": "opus"}', encoding='utf-8')
+        self.assertEqual(len([l for l in self.apply() if 'left it as it is' in l or 'opus yourself' in l]), 2)
+        self.assertEqual(self.apply(), [])  # nothing new to say at the next session start
+        (self.claude / 'agents' / 'legion-reviewer.md').unlink()
+        self.assertTrue(self.apply())  # the situation changed, so it speaks again
+
     def test_idempotent(self):
         self.assertTrue(self.apply('max'))
         files = list((self.claude / 'agents').glob('*.md')) + [self.claude / 'settings.json', self.legion / 'applied.json']

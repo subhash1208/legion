@@ -88,8 +88,11 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
     new_record = {**new_record, 'plan': plan, 'version': _version(plugin_root)}
     after = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')}
     changed = before != after or new_record.get('main_model') != record.get('main_model')
+    kept = lines + main_lines
+    new_record['said'] = kept  # "I kept yours" is said when it changes, not at every session start
     if new_record != record:
         write_json_atomic(rec_path, new_record)
+    out = kept if kept != record.get('said') else []
     if changed:
-        lines.insert(0, f'I set up Legion\'s agents with the models for the {plan.capitalize()} plan.')
-    return lines + main_lines
+        out.insert(0, f'I set up Legion\'s agents with the models for the {plan.capitalize()} plan.')
+    return out

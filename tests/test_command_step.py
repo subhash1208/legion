@@ -56,5 +56,11 @@ class CommandStep(unittest.TestCase):
         self.assertEqual(self.go().status, Status.FAILED)
 
 
+class ShimQuoting(unittest.TestCase):
+    def test_apostrophe_in_app_path(self):
+        sh = command.shims(Path("/home/o'b/app"), '/usr/bin/python3')['legion']
+        self.assertIn(r"PYTHONPATH='/home/o'\''b/app'", sh)
+
+
 if __name__ == '__main__':
     unittest.main()

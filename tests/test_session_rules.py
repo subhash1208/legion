@@ -56,6 +56,12 @@ class SessionRulesTest(unittest.TestCase):
         self.assertIn('claude-opus-5-5', (self.claude / 'agents' / 'legion-reviewer.md').read_text(encoding='utf-8'))
         self.assertNotIn('Max plan', self.context())  # nothing changed the second time
 
+    def test_bad_plan_keeps_identity(self):
+        self.profile(agent_name='Ava', address='boss', plan='Max')  # hand-edited
+        text = self.context()
+        self.assertIn('Your name is Ava.', text)
+        self.assertIn('could not be read', text)
+
     def test_invalid_profile_is_plain(self):
         (self.legion / 'profile.json').write_text('{bad', encoding='utf-8')
         self.assertIn('could not be read', self.context())

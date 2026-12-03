@@ -28,7 +28,14 @@ def profile_context() -> list[str]:
             out.append(f"Your name is {data['agent_name']}.{user} Call the user {data['address']}.")
         if data.get('lite'):
             out.append((ROOT / 'rules' / 'lite.md').read_text(encoding='utf-8').strip())
-    lines = routing_apply.apply(ROOT, claude_home(os.environ), home, (data or {}).get('plan') or 'pro')
+    plan = (data or {}).get('plan') or 'pro'
+    if plan not in ('pro', 'max'):  # hand-edited: keep the name lines, say it plainly, use the lighter table
+        out.append(BAD)
+        plan = 'pro'
+    try:
+        lines = routing_apply.apply(ROOT, claude_home(os.environ), home, plan)
+    except Exception as exc:  # the identity lines above must survive a routing failure
+        lines = [f'Legion could not update its agents: {exc}']
     if lines:
         out.append('Tell the user in one short sentence: ' + ' '.join(lines))
     return out

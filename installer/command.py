@@ -31,7 +31,7 @@ def _files(root: Path) -> dict[str, bytes]:
 def shims(app: Path, python: str) -> dict[str, str]:
     q = "'" + python.replace("'", "'\''") + "'"
     sh = ('#!/bin/sh\n# legion: Legion settings command, written by the Legion installer.\n'
-          f"PYTHONPATH='{app.as_posix()}' exec {q} -P -B -m installer.legion_cli \"$@\"\n")
+          f"PYTHONPATH='{app.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' exec {q} -P -B -m installer.legion_cli \"$@\"\n")
     cmd = ('@echo off\r\nrem legion: Legion settings command, written by the Legion installer.\r\n'
            f'setlocal\r\nset "PYTHONPATH={app}"\r\n"{python}" -P -B -m installer.legion_cli %*\r\n')
     return {'legion': sh, 'legion.cmd': cmd} if os.name == 'nt' else {'legion': sh}
