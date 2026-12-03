@@ -32,68 +32,48 @@ scopes:
   - feature
   - mvp
 inputs: Intent statement from intent-capture stage, market research from market-research stage (if executed)
-outputs: feasibility-assessment.md, constraint-register.md, raid-log.md, feasibility-questions.md (under this stage's record dir, engine-resolved)
+outputs: feasibility-assessment.md, constraint-register.md, raid-log.md, feasibility-questions.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 6dafec4bf722680c01f81d1bdee624a6847edb89 -->
 # Feasibility & Constraint Analysis
 
+Lead: `architect`, with `legion-compliance` for regulatory points and `legion-aws-platform` only when the host is AWS.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read intent statement from `<record>/ideation/intent-capture/`
-- Read market research from `<record>/ideation/market-research/` (if exists)
-- Load guardrails from
-  `.legion/memory/{org,team,project}.md`
+- Read the intent statement from `.legion/ideation/intent-capture/`
+- Read market research from `.legion/ideation/market-research/` (if it ran)
+- Read the project memory, `.legion/memory/project.md`, if it exists
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Open Points
 
-Create `<record>/ideation/feasibility/feasibility-questions.md` with questions:
-- What existing systems must this integrate with?
-- Are there regulatory/compliance requirements (PCI, HIPAA, SOC2, data residency)?
-- What is the team's current tech stack and skill profile?
-- What are the budget and timeline constraints?
-- Are there organizational blockers (change freeze, competing priorities)?
-- What AWS services and accounts are currently in use?
+Write `.legion/ideation/feasibility/feasibility-questions.md`. List each point below, the answer you can find in the code, the request or the earlier artifacts, and the assumption you make where you cannot find one:
+- What existing systems must this work with?
+- Are there regulatory or compliance rules (PCI, HIPAA, SOC2, data residency)?
+- What is the team's tech stack and skill profile?
+- What are the budget and timeline limits?
+- Are there organizational blockers (a change freeze, competing priorities)?
+- When the host is AWS: which AWS services and accounts are in use?
 
-Follow stage-protocol.md question flow.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
 
-### Step 3: Collect and Analyze Answers
+### Step 3: Analyze
 
-Run ambiguity detection and contradiction analysis.
+Check the assumptions for contradictions and for vagueness ("probably", "mix of"). Fix what you can from the evidence; leave the rest as a marked assumption.
 
-### Step 4: Generate Artifacts
+### Step 4: Write the Artifacts
 
-Create feasibility assessment (technical viability, risk analysis), constraint register (technical, organizational, regulatory), and RAID log (Risks, Assumptions, Issues, Dependencies).
+Under `.legion/ideation/feasibility/`:
+- `feasibility-assessment.md`: technical viability and risk analysis
+- `constraint-register.md`: technical, organizational and regulatory constraints
+- `raid-log.md`: Risks, Assumptions, Issues, Dependencies
 
-The orchestrator will pass these artifacts to legion-aws-platform for AWS landscape assessment and legion-compliance for regulatory scanning, then synthesize all inputs.
+Ask `legion-compliance` to scan for regulatory requirements. When the host is AWS, ask `legion-aws-platform` to assess the AWS landscape. Merge what they return into the artifacts.
 
-### Step 5: Completion Handoff
+### Last Step: Finish
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage feasibility --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
-
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :test_tube:
-Review path: `<record>/ideation/feasibility/`
-Standard approval gate (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/ideation/feasibility/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `intent-statement`, `competitive-analysis`, `market-trends`, `build-vs-buy`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of what was decided. Then run `legion run done feasibility`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

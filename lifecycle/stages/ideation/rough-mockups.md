@@ -30,69 +30,47 @@ scopes:
   - feature
   - mvp
 inputs: Intent statement, scope definition, intent backlog
-outputs: wireframes.md, user-flow.md, rough-mockups-questions.md (under this stage's record dir, engine-resolved)
+outputs: wireframes.md, user-flow.md, rough-mockups-questions.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 3ed2ebec3eb87e397d1ea65855650bfbeb462519 -->
 # Rough Mockups & Concept Visualization
 
+Lead: `legion-design`, supported by `product`. Make the idea visible cheaply so people can react to it before anything is built.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read intent statement from `<record>/ideation/intent-capture/`
-- Read scope definition and intent backlog from `<record>/ideation/scope-definition/`
+- Read the intent statement from `.legion/ideation/intent-capture/`
+- Read the scope document and intent backlog from `.legion/ideation/scope-definition/`
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Open Points
 
-Create `<record>/ideation/rough-mockups/rough-mockups-questions.md` with questions:
-- What are the primary user entry points and key screens/views?
-- What is the core user flow (happy path)?
-- What does the information hierarchy look like?
-- Are there existing brand guidelines, design systems, or UI patterns to follow?
-- What device/form factors must be supported?
-- Are there known accessibility requirements (WCAG level, screen reader support, keyboard-only navigation)?
-- For non-UI initiatives: what are the key system interactions and data flows?
+Write `.legion/ideation/rough-mockups/rough-mockups-questions.md`. For each point, give your answer and the assumption behind it:
+- Primary entry points and key screens
+- The core user flow (happy path)
+- The information hierarchy
+- Existing brand guidelines, design systems or UI patterns to follow
+- Devices and form factors
+- Accessibility needs (WCAG level, screen readers, keyboard-only use)
+- For non-UI work: the key system interactions and data flows
 
-Follow stage-protocol.md question flow.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
 
-### Step 3: Collect and Analyze Answers
+### Step 3: Analyze
 
-Run contradiction analysis between UX expectations and scope constraints.
+Check that the screens and flows fit inside the agreed scope. Cut or flag anything that does not.
 
-### Step 4: Generate Artifacts
+### Step 4: Write the Artifacts
 
-For UI initiatives: Create low-fidelity wireframes (ASCII art or structured descriptions), core user flow diagram, information architecture outline. Include a one-line accessibility note per screen: heading level (h1–h3), primary landmark regions (header/main/nav/footer), keyboard entry point.
+Under `.legion/ideation/rough-mockups/`:
+- For UI work, `wireframes.md`: low-fidelity wireframes (ASCII art or structured descriptions), plus an information architecture outline. Add a one-line accessibility note per screen: heading level (h1 to h3), main landmark regions (header, main, nav, footer), and the keyboard entry point.
+- `user-flow.md`: the core flow as a diagram. For non-UI work, a system context diagram and key interaction sketches instead.
 
-For non-UI initiatives: Create system context diagram, key interaction flow sketches.
+Draw diagrams in plain ASCII.
 
-All diagrams follow ASCII diagram standards from stage-protocol.md.
+### Last Step: Finish
 
-### Step 5: Completion Handoff
-
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage rough-mockups --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
-
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :pencil2:
-Review path: `<record>/ideation/rough-mockups/`
-Standard approval gate (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/ideation/rough-mockups/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `intent-statement`, `scope-document`, `intent-backlog`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of what was decided. Then run `legion run done rough-mockups`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

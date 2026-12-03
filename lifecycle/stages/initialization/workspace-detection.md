@@ -30,109 +30,55 @@ outputs: workspace classification (greenfield/brownfield), technology stack dete
 <!-- import-hash: 4ba3754cec5d80bb8f284c2117584b66e962cab2 -->
 # Workspace Detection
 
-Runs deterministically inside `aidlc-utility init`. The detection rules in Step 3 below are the source of truth for the scanner's classification logic.
+Decide whether this is a greenfield project (nothing built yet) or a brownfield project (existing code to understand and change), and note the technology in use. The conductor does this by looking at the folder; no approval is needed.
 
 ## Steps
 
-### Step 1: Update State
+### Step 1: Scan the Workspace
 
-1. Update `<record>/state.md`: set `Current Stage` to `detecting workspace`
-2. Mark workspace-detection as `[-]` in progress
+Look at the top-level files and the usual source folders (`src/`, `app/`, `lib/`, `pages/`, `components/`, `tests/`). Skip `node_modules/`, `.git/`, `dist/`, `build/`, `.next/`, `target/`, `vendor/`, `.legion/`, and the assistant's own folders (`.claude/` and similar).
 
-### Step 2: Scan Workspace
+Look for:
+- Folder structure, top level and key subfolders
+- Configuration files (`package.json`, `pom.xml`, `build.gradle`, `Cargo.toml`, `pyproject.toml`, and so on)
+- Build and delivery files (Makefile, Dockerfile, docker-compose, CI configs)
+- Dependency and lock files
+- Source code and the languages it is written in
+- `.gitmodules` submodule declarations
+- Test setup (test folders, test config, coverage config)
+- Documentation (README, `docs/`, wiki)
 
-The scanner checks top-level files plus known source directories (`src/`, `app/`, `lib/`, `pages/`, `components/`, `tests/`), excluding the harness directories (`.claude/`, `.kiro/`, `.codex/`, `.opencode/`, `.aidlc/`, `.cursor/`), `aidlc/`, `node_modules/`, `.git/`, `dist/`, `build/`, `.next/`, `target/`, `vendor/`.
+If nothing shows at the top level, look up to three levels down in container folders (for example `services/api/src/main.py`). Do not descend below the first folder that has code. Name each nested project root you find.
 
-It also never counts a file AI-DLC wrote whole into the folder, such as Cursor's root `install.ts`: each installed harness lists these as whole-file root integrations in `<harness directory>/tools/data/aidlc-projection.json`, and the scanner reads that list. A root `install.ts` with no installed harness claiming it is the project's own code and still counts.
+### Step 2: Decide the Project Type
 
-Nested-project fallback: when NO top-level signal fires (the layout that would otherwise classify greenfield), the scanner performs a deterministic recursive walk of arbitrarily-named container directories, capped at three levels below the workspace root. At every level it skips the excluded directories above, sample/documentation directories, known source-directory names, hidden dirs, symlinks, and non-directories, then re-applies the same signal set at each visited directory (including that directory's own known-source-dir recursion). Every brownfield hit within the cap has its languages/frameworks/build system merged into the result and its slash-joined relative path recorded as the nested root; the walker does not descend below a hit. When at least one hit is found, every visited git repository (a directory holding `.git`) with no hit at or below it is recorded as a nested root too, so a parent folder of several repos names all of them even when one holds only files outside the language list (such as `index.html`); this never changes the classification. This catches layouts such as `services/api/src/main.py` while avoiding duplicate file counts. The fallback never runs when the root already has a source signal.
+**Brownfield** if any of these is true:
+- Source files exist (`.js`, `.ts`, `.jsx`, `.tsx`, `.py`, `.java`, `.go`, `.rs`, `.rb`, `.cs`, `.cpp`, `.c`, `.kt`, `.swift`, `.php`), scripts included (`.sh`, `.ps1`), and infrastructure code (`.tf`, `.hcl`, `.bicep`)
+- An application framework is configured (next.config, vite.config, angular.json, and so on)
+- A package manifest lists real application dependencies
+- Application source folders exist (`src/`, `app/`, `lib/`, `pages/`, `components/`)
+- `.gitmodules` declares at least one submodule path (the code is declared even if not checked out)
 
-Scan signals:
-- Directory structure (top-level and key subdirectories)
-- Configuration files (package.json, pom.xml, build.gradle, Cargo.toml, pyproject.toml, etc.)
-- Build system files (Makefile, Dockerfile, docker-compose, CI/CD configs)
-- Package/dependency files (lock files, vendor directories)
-- Source code directories and their languages
-- Repo metadata (`.gitmodules` submodule declarations)
-- Test infrastructure (test directories, test config files, coverage config)
-- Documentation (README, docs/, wiki/)
-
-**Exclude from analysis** (framework scaffolding, not application code):
-- The harness directory (`.claude/`, `.kiro/`, `.codex/`, `.opencode/`, `.aidlc/`, or `.cursor/`) — AI-DLC framework files (skills, agents, hooks, tools, knowledge)
-- `aidlc/` — AI-DLC workspace root (the space tree at `aidlc/spaces/<space>/...`)
-- The root files AI-DLC wrote whole (Cursor's `install.ts`), as listed by the installed harness (see above)
-- `node_modules/`, `.git/`
-
-### Step 3: Detect Project Type
-
-Classify based on the scanner's evidence:
-
-Signals are evaluated at the root first; if none fires, the nested-project fallback re-evaluates the same signals in candidate container directories up to three levels below the root (see Step 2).
-
-**Brownfield** — ANY of these indicators present:
-- Source code files exist (`.js`, `.ts`, `.jsx`, `.tsx`, `.py`, `.java`, `.go`, `.rs`, `.rb`, `.cs`, `.cpp`, `.c`, `.kt`, `.swift`, `.php`), scripts included (`.sh`, `.bash`, `.zsh`, `.ksh`, `.ps1`, `.psm1`), infrastructure code included (`.tf`, `.hcl`, `.bicep`; Terraform's `.terraform.lock.hcl` is not counted)
-- Application framework configuration detected (next.config, vite.config, angular.json, etc.)
-- Package manifest with application dependencies (package.json with non-dev deps, requirements.txt, Cargo.toml, go.mod, pom.xml, etc.)
-- Application source directories exist (src/, app/, lib/, pages/, components/)
-- A parseable `.gitmodules` at the workspace root with at least one submodule path entry (repo metadata declares code even when the submodule dirs are not yet initialized)
-
-**Greenfield** — ALL of these must be true:
-- No source code files in any recognized language
+**Greenfield** only if all of these are true:
+- No source files in any recognized language
 - No application framework configuration
-- No package manifest, OR manifest with only scaffolding/dev tooling
-- No application source directories
+- No package manifest, or one with only scaffolding and dev tooling
+- No application source folders
 
-Does NOT make a project brownfield: README, .gitignore, LICENSE, editor configs, empty directories, CI/CD boilerplate without application code, the harness directory (`.claude/`, `.kiro/`, `.codex/`, `.opencode/`, `.aidlc/`, or `.cursor/`, AI-DLC framework), `aidlc/` directory (AI-DLC workspace artifacts), the root files AI-DLC wrote whole (Cursor's `install.ts`, opencode's `opencode.json`).
+These do not make a project brownfield: a README, `.gitignore`, a LICENSE, editor config, empty folders, CI boilerplate without application code, and Legion's own `.legion/` folder.
 
-### Step 4: Verify Classification
+### Step 3: Respect the User's Word
 
-The deterministic scanner applies the rules in Step 3 directly. The person's word on what the work is wins over the scan, and `Project Type Source` records who decided (`workspace scan` or `you`):
+If the user has said in their own words that this is existing code, or that it is a new project (for example a fresh `create-next-app` scaffold they want treated as new), their word wins over the scan. Record who decided: "workspace scan" or "the user".
 
-- At the start, `/aidlc --project-type brownfield` (or `greenfield`) with the request sets the type; the scan still fills in languages, frameworks, and build system.
-- Later, when the person says in their own words that the work is on existing code, or is a new project (for example a `create-next-app` scaffold they intend to treat as new), run `{{INVOKE}} engine orchestrate next --project-type brownfield` (or `greenfield`). The engine scans the folder again, records the type as theirs, refreshes Workspace State, and for existing code records repos added since creation and puts Reverse Engineering back on the plan; when the workflow is already past it, Reverse Engineering runs next and the workflow then returns to the stage the person was on. Never edit `Project Type` by hand.
-- When the scan set the work up as a new project and the folder gains code before Construction, `next` asks the person once which it is. Either answer is recorded as theirs, so it is not asked again.
+### Step 4: Note the Technology
 
-### Step 5: Identify Technology Stack
+Write down the languages (main and secondary), frameworks, build tools and package managers, and test setup (frameworks, runners, coverage tools). Later stages read this from the conductor's summary and from `.legion/inception/reverse-engineering/` when it exists.
 
-From the scan results, identify:
-- **Languages**: Primary and secondary languages detected
-- **Frameworks**: Web frameworks, libraries, UI toolkits
-- **Build Systems**: Build tools, task runners, package managers
-- **Test Infrastructure**: Test frameworks, coverage tools, test runners
+### Step 5: Submodule Warning
 
-### Step 6: Update State and Audit
+If `.gitmodules` lists submodules whose folders are empty, tell the user in one plain line to run `git submodule update --init --recursive` before reverse engineering, because that stage needs the code on disk. Do not run it for them and do not stop for it.
 
-1. Mark workspace-detection as `[x]` completed in `<record>/state.md`
-2. Update Workspace State section with detected languages, frameworks, build system
-3. The engine records WORKSPACE_SCANNED in the audit trail, with the scan results and classification; never append it yourself
+### Step 6: Continue
 
-### Step 6a: Relay the Submodule Warning (if present)
-
-When the creation output carries the uninitialized-submodules warning (the scanner
-found a `.gitmodules` whose submodule paths are empty/uninitialized), relay it to
-the user verbatim and tell them to run `git submodule update --init --recursive`
-before proceeding, since reverse-engineering needs the code on disk. Do NOT offer
-to run the command yourself, and do NOT block auto-proceed - this is an advisory
-relay only.
-
-### Step 7: Auto-Proceed
-
-This stage has NO approval gate — it auto-proceeds to the next stage (state-init).
-
-## Sensors
-
-This stage runs the workspace scanner inside `aidlc-utility init`. It
-emits classification state, not agent-authored markdown — so the
-frontmatter `sensors:` list is empty.
-
-Imports: none.
-
-A customised discovery report should import the relevant manifests here.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+State the result in one line, for example "Existing code found: TypeScript, Next.js, Jest." Then continue with `legion run done workspace-detection`. This stage has no approval.

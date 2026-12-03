@@ -21,65 +21,46 @@ scopes:
   - enterprise
   - feature
 inputs: Intent statement from intent-capture stage
-outputs: competitive-analysis.md, market-trends.md, build-vs-buy.md, market-research-questions.md (under this stage's record dir, engine-resolved)
+outputs: competitive-analysis.md, market-trends.md, build-vs-buy.md, market-research-questions.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: b949aade390921aea0fcd45f90006c7fb59aabc7 -->
 # Market Research & Competitive Analysis
 
+Lead: `product`. Look at what already exists so the project builds the right thing, or buys it.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read intent statement from `<record>/ideation/intent-capture/`
-- Identify market-relevant aspects of the initiative
+- Read the intent statement from `.legion/ideation/intent-capture/`
+- Note which parts of the initiative face a market or have build-vs-buy options
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Frame the Research
 
-Create `<record>/ideation/market-research/market-research-questions.md` with questions:
-- What competing products or solutions exist in the market?
-- What are their strengths, weaknesses, and pricing models?
-- What industry trends or regulatory shifts are relevant?
-- What do customers expect as table-stakes vs. differentiators?
-- For internal initiatives: are there existing tools, SaaS products, or open-source alternatives?
-- What is the build-vs-buy-vs-partner calculus?
-- What market size or addressable audience are we targeting?
+Write `.legion/ideation/market-research/market-research-questions.md` listing each point below, what you found, and what you assumed where research could not settle it:
+- What competing products or solutions exist?
+- What are their strengths, weaknesses and pricing?
+- Which industry trends or regulatory shifts matter?
+- What is table-stakes and what differentiates?
+- For internal initiatives: which existing tools, SaaS products or open-source alternatives exist?
+- Build, buy or partner?
+- How large is the audience being targeted?
 
-Follow stage-protocol.md question flow.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. Use web search for current facts and name the source of each one.
 
-### Step 3: Collect and Analyze Answers
+### Step 3: Analyze
 
-Run ambiguity detection and contradiction analysis on all answers.
+Check for contradictions between findings and the intent. Mark anything you could not verify as an assumption.
 
-### Step 4: Generate Artifacts
+### Step 4: Write the Artifacts
 
-Create competitive analysis, market trends report, build-vs-buy assessment, and differentiation strategy brief based on answers and research.
+Under `.legion/ideation/market-research/` write:
+- `competitive-analysis.md`
+- `market-trends.md`
+- `build-vs-buy.md`, with a short differentiation note
 
-### Step 5: Completion Handoff
+### Last Step: Finish
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage market-research --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
-
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :bar_chart:
-Review path: `<record>/ideation/market-research/`
-Standard approval gate (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/ideation/market-research/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `intent-statement`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of what was decided. Then run `legion run done market-research`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

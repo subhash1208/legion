@@ -42,81 +42,59 @@ scopes:
   - enterprise
   - feature
 inputs: All Ideation phase artifacts (intent, market research, feasibility, scope, team, mockups)
-outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md (under this stage's record dir, engine-resolved)
+outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: caeb7d7db2d550d1c5a56cd242a5190c89ea44d8 -->
 # Initiative Approval & Handoff
 
+Lead: `product`. Pull everything decided in ideation into one brief the user can approve in a minute.
+
 ## Steps
 
 ### Step 1: Load Prior Context
 
-Read ALL Ideation phase artifacts:
-- Intent statement and stakeholder map from `<record>/ideation/intent-capture/`
-- Market research from `<record>/ideation/market-research/` (if exists)
-- Feasibility assessment, constraint register, RAID log from `<record>/ideation/feasibility/` (if exists)
-- Scope definition and intent backlog from `<record>/ideation/scope-definition/`
-- Team formation artifacts from `<record>/ideation/team-formation/` (if exists)
-- Mockups/wireframes from `<record>/ideation/rough-mockups/` (if exists)
+Read the ideation artifacts that exist:
+- Intent statement and stakeholder map from `.legion/ideation/intent-capture/`
+- Market research from `.legion/ideation/market-research/` (if it ran)
+- Feasibility assessment, constraint register and RAID log from `.legion/ideation/feasibility/` (if it ran)
+- Scope document and intent backlog from `.legion/ideation/scope-definition/`
+- Team assessment from `.legion/ideation/team-formation/` (if it ran)
+- Wireframes and user flow from `.legion/ideation/rough-mockups/` (if it ran)
 
-### Step 2: Generate Approval Questions
+### Step 2: Check the Handoff Questions Yourself
 
-Create `<record>/ideation/approval-handoff/approval-handoff-questions.md` with questions:
-- Do all stakeholders agree on the intent and scope?
-- Have all critical risks been acknowledged with mitigations?
-- Is there budget/resource commitment?
-- Do the rough mockups reflect the shared vision?
-- Does the market research support the investment?
-- Are mobs staffed and scheduled?
+Write `.legion/ideation/approval-handoff/approval-handoff-questions.md`. For each question below, answer it from the artifacts and give the evidence. Where the answer is "no" or "unknown", say so plainly; that goes into the brief as a risk.
+- Do the intent and the scope agree?
+- Is every critical risk named, with a mitigation?
+- Is there a budget or resource commitment on record?
+- Do the rough mockups match the intent?
+- Does the market research support going ahead?
+- Is the team or the capacity in place?
 
-Follow stage-protocol.md question flow.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If the budget is unknown and the user has not stated one, that is a budget question: ask it.
 
-### Step 3: Compile Initiative Brief
+### Step 3: Compile the Initiative Brief
 
-Create `<record>/ideation/approval-handoff/initiative-brief.md` — a one-pager combining:
+Write `.legion/ideation/approval-handoff/initiative-brief.md`, a one-pager with:
 - Intent and problem statement
 - Market validation summary
 - Feasibility and risk highlights
 - Scope boundary
-- Concept visuals
+- Concept visuals (a short list or a link to the wireframes)
 - Team plan
-- Go/no-go recommendation
+- Go or no-go recommendation, with the reason
 
-Create `<record>/ideation/approval-handoff/decision-log.md` — record of all decisions made during Ideation.
+Write `.legion/ideation/approval-handoff/decision-log.md`: every decision made during ideation, with who made it (the user or a stage assumption) and why.
 
-### Step 4: Phase Boundary Verification
+### Step 4: Check the Handoff
 
-Run Ideation → Inception verification check:
-- Intent → Scope → Intent Backlog consistency
-- All scope items have feasibility backing
-- Write results to `<record>/verification/phase-check-ideation.md`
+Check that the chain holds together before inception starts:
+- Intent, scope and intent backlog are consistent
+- Every in-scope item has feasibility backing, or a stated assumption
+- Write the result to `.legion/verification/phase-check-ideation.md`
 
-### Step 5: Completion Handoff
+### Last Step: Finish
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage approval-handoff --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
-
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :white_check_mark:
-Review path: `<record>/ideation/approval-handoff/`
-Approval gate: Approve (Continue to `<directive.next_stage>`, the stage the engine names) / Request Changes.
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/ideation/approval-handoff/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `intent-statement`, `stakeholder-map`, `scope-document`, `intent-backlog`, `competitive-analysis`, `feasibility-assessment`, `constraint-register`, `team-assessment`, `wireframes`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of what was decided. Then run `legion run done approval-handoff`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

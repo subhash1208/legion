@@ -25,67 +25,47 @@ scopes:
   - enterprise
   - feature
 inputs: Scope definition, intent backlog, feasibility assessment
-outputs: team-assessment.md, skill-matrix.md, mob-composition.md, team-formation-questions.md (under this stage's record dir, engine-resolved)
+outputs: team-assessment.md, skill-matrix.md, mob-composition.md, team-formation-questions.md under .legion/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 48eefb4d2cee52c11427aa278a92ff5e3ac8f9a5 -->
-# Team Formation & Mob Planning
+# Team Formation & Planning
+
+Lead: `product`. Work out who is available, what skills the work needs, and where the gaps are. Skip it for a solo developer or a small team.
 
 ## Steps
 
 ### Step 1: Load Prior Context
 
-- Read scope definition from `<record>/ideation/scope-definition/`
-- Read feasibility assessment and constraint register (if exist)
-- Read intent backlog for work volume estimation
+- Read the scope document from `.legion/ideation/scope-definition/`
+- Read the feasibility assessment and constraint register from `.legion/ideation/feasibility/` (if they exist)
+- Read the intent backlog to estimate the volume of work
 
-### Step 2: Generate Clarifying Questions
+### Step 2: Settle the Open Points
 
-Create `<record>/ideation/team-formation/team-formation-questions.md` with questions:
-- What teams and individuals are available?
-- What is the current capacity and utilization?
-- What skills are required vs. available?
-- Are there competing initiatives drawing from the same talent pool?
-- What is the preferred team topology?
-- What time zones and locations are team members in?
-- Are external partners, contractors, or AWS Professional Services needed?
-- Who are the decision-makers for each phase?
+Write `.legion/ideation/team-formation/team-formation-questions.md`. For each point, give your answer and the assumption behind it:
+- Which teams and people are available, and how much capacity do they have?
+- Which skills are needed and which are available?
+- Do other initiatives draw on the same people?
+- What team shape is preferred?
+- What time zones and locations are involved?
+- Are external partners or contractors needed?
+- Who decides in each phase?
 
-Follow stage-protocol.md question flow.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
 
-### Step 3: Collect and Analyze Answers
+### Step 3: Analyze
 
-Run gap analysis between required skills and available skills.
+Compare required skills against available skills and list the gaps.
 
-### Step 4: Generate Artifacts
+### Step 4: Write the Artifacts
 
-Create team availability assessment, skill matrix (with gap analysis), mob composition plan, RACI matrix, capacity allocation agreement, skill gap remediation plan, and onboarding checklist.
+Under `.legion/ideation/team-formation/`:
+- `team-assessment.md`: availability and capacity, with a RACI table and a capacity allocation
+- `skill-matrix.md`: required against available skills, with a gap analysis and a plan to close each gap
+- `mob-composition.md`: who works together on what, in which pairs or groups, plus an onboarding checklist
 
-### Step 5: Completion Handoff
+### Last Step: Finish
 
-Hand completion to `stage-protocol.md` via
-`{{INVOKE}} engine orchestrate report --stage team-formation --result <outcome>`.
-That `report` call owns every lifecycle transition and advancement; never perform one in prose, and never narrate this bookkeeping to the user.
-
-### Step 6: Present Completion & Request Approval
-
-Completion emoji: :people_holding_hands:
-Review path: `<record>/ideation/team-formation/`
-Standard approval gate (Approve / Request Changes).
-
-## Sensors
-
-This stage's outputs are markdown artefacts under `<record>/ideation/team-formation/`.
-
-Imports: `required-sections`, `upstream-coverage`.
-
-Upstream targets: `scope-document`, `intent-backlog`, `feasibility-assessment`.
-
-## Learn
-
-When `directive.protocol_modules` lists `learnings`, follow
-`stage-protocol-learnings.md`: keep the diary at `directive.memory_path` while
-working, and take the learnings step before the approval gate; that module says
-when it asks the person anything. When the module is absent, skip both the diary
-and the step.
+Show the user a one-line summary of what was decided. Then run `legion run done team-formation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
