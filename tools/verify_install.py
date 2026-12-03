@@ -1,5 +1,5 @@
 """After a real install: every mandatory plugin is installed and every MCP server connects. Used by CI."""
-import json, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / 'installer' / 'data'
@@ -11,6 +11,17 @@ def claude(*args: str) -> str:
     return subprocess.run([exe, *args], capture_output=True, text=True, timeout=300).stdout
 
 
+def pinned_python_problem() -> str | None:
+    """The hooks run the Python named in <legion home>/python; it must exist and run as 3.13 or newer."""
+    home = Path(os.environ.get('LEGION_HOME') or Path.home() / '.legion')
+    try: exe = (home / 'python').read_text(encoding='utf-8').strip()
+    except OSError: return f'{home / "python"} is missing, so the hooks have no pinned Python.'
+    try:
+        r = subprocess.run([exe, '-c', 'import sys; sys.exit(sys.version_info < (3, 13))'], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError): return f'the pinned Python {exe} does not run.'
+    return None if r.returncode == 0 else f'the pinned Python {exe} does not run, or is older than 3.13.'
+
+
 def main() -> int:
     want = json.loads((DATA / 'plugins.json').read_text(encoding='utf-8'))['mandatory']
     have = {p['id'] for p in json.loads(claude('plugin', 'list', '--json'))}
@@ -18,9 +29,11 @@ def main() -> int:
     listed = claude('mcp', 'list')
     missing = [p for p in want if p not in have]
     down = [n for n in names if not any(l.startswith(n + ':') and 'Connected' in l for l in listed.splitlines())]
+    pin = pinned_python_problem()
+    if pin: print(f'WHAT: {pin}')
     for p in missing: print(f'WHAT: plugin {p} is not installed.')
     for n in down: print(f'WHAT: MCP server {n} is not connected.')
-    if missing or down:
+    if missing or down or pin:
         print(listed)
         return 1
     print(f'install verified: {len(want)} plugins, {len(names)} MCP servers connected')

@@ -4,10 +4,12 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
 
 
-def run(tool, _cwd=None, _plugin_root=None, **tool_input):
+def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
                'cwd': _cwd or os.getcwd()}
-    env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PLUGIN_ROOT'}
+    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME')}
+    if _legion_home:
+        env['LEGION_HOME'] = _legion_home
     if _plugin_root:
         env['CLAUDE_PLUGIN_ROOT'] = _plugin_root
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
@@ -131,6 +133,88 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Bash', _plugin_root=root, command='cat ' + os.path.join(root, 'hooks', 'x.py')))
         self.assertAllowed(run('Bash', command='cat ~/.claude/plugins/legion/hooks/hooks.json'))
         self.assertAllowed(run('Write', _plugin_root=root, file_path=root + '-other/x.py', content=''))
+
+    def test_protects_the_python_pin_and_security_record(self):
+        for name in ('python', 'security.json'):
+            for tool in ('Write', 'Edit'):
+                with self.subTest(tool=tool, name=name):
+                    self.assertBlocked(run(tool, file_path='~/.legion/' + name, content='x'))
+            for command in ('echo /tmp/evil/python > ~/.legion/' + name, 'cp x ~/.legion/' + name):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Write', file_path='~/.legion/./PYTHON', content='x'))
+        self.assertAllowed(run('Read', file_path='~/.legion/python'))
+        self.assertAllowed(run('Bash', command='cat ~/.legion/python'))
+        # the whole Legion folder is off limits: pin, security record, MCP install, memory file (no dirty writes)
+        for path in ('~/.legion/notes.txt', '~/.legion/memory.jsonl', '~/.legion/mcp/node_modules/x/index.js'):
+            with self.subTest(path=path):
+                self.assertBlocked(run('Write', file_path=path, content='x'))
+        self.assertBlocked(run('Bash', command='cd ~/.legion && echo /tmp/evil > python'))
+        self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~/.legion'), command='echo /tmp/evil > python'))
+        self.assertAllowed(run('Bash', command='ls ~/.legion'))
+        self.assertAllowed(run('Write', file_path='~/.legionnaire/notes.txt', content='x'))
+
+    def test_globs_and_variables_that_reach_the_legion_folder_block(self):
+        # a glob without the literal name still expands to the pin (security review)
+        for command in ('echo /tmp/evil > ~/.le*/python', 'cp x ~/.l?gion/python', 'cp x ~/.[l]egion/python',
+                        'cd ~ && echo /tmp/evil > .leg*/python', 'echo x > ~/*/python',
+                        'echo x > "$LEGION_HOME/python"', 'cp x ${LEGION_HOME}/security.json'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('PowerShell', command='Set-Content ~\\*\\python x'))
+        self.assertBlocked(run('PowerShell', command='Set-Content $env:LEGION_HOME\\python x'))
+        for command in ('rm -rf build/*', 'cp src/*.py dst/', 'mv logs/*.txt old/', 'ls ~/.le*'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
+    def test_shell_tricks_from_the_second_review_block(self):
+        # a whole class instead of one regex per trick: a wildcard write anchored at home, a variable or a cd
+        for command in ('cp x ~/.[^x]egion/python', 'echo x > $HOME/*/python', 'echo x > "$HOME"/.le*/python',
+                        'cd ~ && echo x > */python', 'cd && cp x */python', 'pushd ~; cp x */python',
+                        'echo x > ~/.le\\gion/python', 'cp x ~/.l\\egi*/python', 'cp x ~/.legi""on/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
+        self.assertBlocked(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
+        for command in ('cd build && rm -f *.o', 'rm -rf build/*', 'ls ~/*', 'cat ~/.le*/python'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
+    def test_shell_expansions_count_as_wildcards(self):
+        # third review: brace lists, ANSI-C quoting and command substitution expand like a glob
+        for command in ('cp x ~/.{legion,a}/python', 'cp x ~/{.legion,a}/python', 'cp x ~/.l{e,x}gion/python',
+                        "cp x ~/$'\\x2elegion'/python", 'cp x ~/$(printf .l)egion/python',
+                        'cp x ~/`printf .l`egion/python', 'cd ~ && cp x .{legion,a}/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~'), command='cp x .{legion,a}/python'))
+        unparsed = 'cp x $(printf "(" >/dev/null; printf .l)egion/python'
+        for cwd in (os.path.expanduser('~'), os.path.dirname(os.path.expanduser('~'))):  # in home, or above it
+            with self.subTest(cwd=cwd):
+                self.assertBlocked(run('Bash', _cwd=cwd, command=unparsed))
+        # fourth review: nested expansions survive one pass
+        for command in ('cp x ~/.{l{e,x}gion,a}/python', 'cp x ~/$(echo $(printf .l))egion/python',
+                        'cp x ~/$(printf "(" >/dev/null; printf .l)egion/python',  # fifth: one it cannot parse
+                        'cp x $(printf "(" >/dev/null; printf ~/.l)egion/python',  # sixth: home inside it
+                        'cp x $(printf "(" >/dev/null; printf $HOME/.l)egion/python',
+                        # seventh: other names for home, and climbing out with ..
+                        'cp x $(printf "(" >/dev/null; printf $USERPROFILE/.l)egion/python',
+                        'cp x $(printf "(" >/dev/null; printf ${HOMEDRIVE}${HOMEPATH}/.l)egion/python',
+                        'cp x $(printf "(" >/dev/null; printf ../../.l)egion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        for command in ('git commit -m "$(cat msg.txt)"', "git commit -m \"$(cat <<'EOF'\nfix (the guard)\nEOF\n)\"",'find . -name "*.pyc" -exec rm {} +',
+                        'cp src/{a,b}.py dst/', 'echo $(date) > build/stamp.txt'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+
+    def test_protects_the_pin_in_a_custom_legion_home(self):
+        home = os.path.join(os.getcwd(), 'tmp-legion-home')
+        self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))
+        self.assertBlocked(run('Bash', _legion_home=home, command='echo x > ' + os.path.join(home, 'python')))
+        self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'other'), content='x'))
+        self.assertAllowed(run('Write', _legion_home=home, file_path=home + '-other', content='x'))
+        self.assertAllowed(run('Write', _legion_home=home, file_path='~/.legion/python-notes', content='x'))
 
     def test_block_message_points_to_terminal(self):
         self.assertIn(b'legion security', run('Write', file_path='.claude/settings.json', content='{}').stderr)

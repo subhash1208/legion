@@ -9,7 +9,7 @@ Thanks for helping. Every idea is welcome.
 4. A maintainer reviews and merges.
 
 ## Before you open a PR
-- Run the tests: `python -m unittest discover -s tests`
+- Run the tests (Python 3.13 or newer): `python -m unittest discover -s tests`
 - Run the public-content check: `python tools/check_public.py`
 - On your first PR, a bot asks you to sign the Contributor License Agreement (CLA). You keep the
   copyright to your work. The CLA lets the project use it under the project's licenses.

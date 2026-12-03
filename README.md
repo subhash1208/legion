@@ -12,7 +12,7 @@ claude plugin marketplace add subhash1208/legion
 claude plugin install legion@legion
 ```
 
-For the full setup (Node, Python, helper plugins, safety rules, security mode) run the one-command installer from a
+For the full setup (Node 26, Python 3.14, helper plugins, safety rules, security mode) run the one-command installer from a
 downloaded copy of this folder:
 
 - Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`

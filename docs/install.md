@@ -38,7 +38,7 @@ Plugins written by other people are locked to a version the Legion team has revi
 cannot reach your machine without a review. Details: `docs/pinned-plugins.md`.
 
 ## Why mise
-mise is one small tool that installs the right Node 24 and Python 3.13 for you, without administrator rights and
+mise is one small tool that installs the right Node 26 and Python 3.14 for you, without administrator rights and
 without touching the Python or Node your other projects use. Legion's safety checks run in a plain shell that does not
 read your personal startup files, so they need to find Python by themselves. The installer therefore puts mise's
 "shims" folder on your PATH. The PATH is the list of folders your computer searches when you type a program name;

@@ -1,4 +1,4 @@
-"""Check what Legion needs (git, python, node, claude) and that hooks will find Python 3.10 or newer."""
+"""Check what Legion needs (git, python, node, claude) and that Python is new enough for the hooks."""
 import platform, re
 from pathlib import Path
 from typing import Mapping
@@ -6,7 +6,7 @@ from typing import Mapping
 from .runner import Runner
 from .steps import Context, Outcome, Status, Step
 
-MIN_PYTHON = (3, 10)  # the floor the installer and hooks/run.sh accept
+MIN_PYTHON = (3, 13)  # the floor the installer and hooks/run.sh accept
 MIN_NODE = (24,)
 BOOTSTRAP = 'Run install.ps1 (Windows) or install.sh (macOS, Linux, WSL2) from the Legion folder; it installs this for you.'
 CLAUDE_HELP = ('Claude Code is not installed. ' + BOOTSTRAP +
@@ -37,26 +37,20 @@ def find_node(run: Runner) -> tuple[str, tuple[int, ...]] | None:
     return None
 
 
+def find_python(run: Runner) -> tuple[str, tuple[int, ...]] | None:
+    """The Python 3.13+ to use: mise's own first, since an older Python installed for all users can come first on
+    the PATH (Windows searches the system Path before the user's); else python3, python, py on the PATH."""
+    r = run.run(['mise', 'which', 'python'], timeout=30)
+    for exe in ([r.out.strip()] if r.code == 0 and r.out.strip() else []) + ['python3', 'python', 'py']:
+        v = _version(run, [exe, '--version'], MIN_PYTHON)
+        if v: return exe, v
+    return None
+
+
 def check(run: Runner) -> dict[str, tuple[int, ...] | None]:
-    python = None
-    for name in ('python3', 'python', 'py'):  # same order as hooks/run.sh
-        python = _version(run, [name, '--version'], MIN_PYTHON)
-        if python: break
-    return {'git': _version(run, ['git', '--version'], (1,)), 'python': python,
+    return {'git': _version(run, ['git', '--version'], (1,)), 'python': (find_python(run) or (None, None))[1],
             'node': (find_node(run) or (None, None))[1],
             'claude': _version(run, ['claude', '--version'], (1,))}
-
-
-def hook_python(run: Runner, env: Mapping[str, str]) -> tuple[int, ...] | None:
-    """The Python a hook would get: a clean environment, no profile, no mise activation."""
-    path = env.get('PATH') or env.get('Path') or ''
-    clean = {'PATH': path, 'HOME': env.get('HOME') or env.get('USERPROFILE') or ''}
-    for k in ('SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'PATHEXT', 'COMSPEC'):
-        if env.get(k): clean[k] = env[k]  # Windows programs fail to start without these
-    r = run.run(['sh', '-c', 'python3 --version || python --version || py --version'], env=clean, timeout=30)
-    if r.code == 127:  # no sh (native Windows without Git Bash)
-        r = run.run(['cmd', '/c', 'python --version'], env=clean, timeout=30)
-    return parse_version(r.out + r.err) if r.code == 0 else None
 
 
 def platform_kind(env: Mapping[str, str], proc_version: str | None = None, system: str | None = None) -> str:
@@ -82,12 +76,6 @@ def step_prereqs(ctx: Context) -> Outcome:
         return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {BOOTSTRAP}')
     if not found['claude']:
         return Outcome(Status.FAILED, CLAUDE_HELP)
-    hooks = hook_python(ctx.run, ctx.env)
-    if not hooks or hooks[:2] < MIN_PYTHON:  # the same floor as hooks/run.sh
-        seen = f'only finds Python {_dotted(hooks)}' if hooks else 'finds no working Python'
-        return Outcome(Status.FAILED, f'Legion\'s safety checks start in a plain shell, which {seen}; they need '
-                       f'Python {_dotted(MIN_PYTHON)} or newer. The folder with the tool shims is not on your PATH yet. '
-                       'Run the installer script again, then open a new terminal.')
     return Outcome(Status.ALREADY, 'Git, Python, Node and Claude Code are all in place.')
 
 

@@ -1,5 +1,5 @@
-"""Prerequisite check: versions, the hook-PATH check and platform detection. Fake programs only."""
-import os, shutil, stat, sys, tempfile, unittest
+"""Prerequisite check: versions, find_python / find_node and platform detection. Fake programs only."""
+import sys, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,8 +9,6 @@ from installer import prereqs  # noqa: E402
 from installer.runner import Result, Runner  # noqa: E402
 from installer.steps import Context, Options, Status  # noqa: E402
 from installer.ui import Ui  # noqa: E402
-
-SH = shutil.which('sh')
 
 
 class Fake(Runner):
@@ -25,19 +23,11 @@ class Fake(Runner):
 
 
 GOOD = {'git': Result(0, 'git version 2.50.1', ''), 'python3': Result(0, 'Python 3.13.1', ''),
-        'node': Result(0, 'v24.3.0', ''), 'claude': Result(0, '2.1.334 (Claude Code)', ''),
-        'sh': Result(0, 'Python 3.13.1', '')}
+        'node': Result(0, 'v24.3.0', ''), 'claude': Result(0, '2.1.334 (Claude Code)', '')}
 
 
 def ctx(run, env=None):
     return Context(Ui(True, False, out=lambda s: None), run, env or {}, Options())
-
-
-def shim(folder: Path, name: str, version: str):
-    folder.mkdir(parents=True, exist_ok=True)
-    f = folder / name
-    f.write_text(f'#!/bin/sh\necho "Python {version}"\n', newline='\n')
-    f.chmod(f.stat().st_mode | stat.S_IEXEC)
 
 
 class VersionTest(unittest.TestCase):
@@ -48,11 +38,12 @@ class VersionTest(unittest.TestCase):
         self.assertIsNone(prereqs.parse_version('nonsense'))
 
     def test_python_too_old_is_missing(self):
-        got = prereqs.check(Fake({**GOOD, 'python3': Result(0, 'Python 3.9.7', '')}))
-        self.assertIsNone(got['python'])
+        for v in ('Python 3.9.7', 'Python 3.12.10'):
+            got = prereqs.check(Fake({**GOOD, 'python3': Result(0, v, '')}))
+            self.assertIsNone(got['python'], v)
 
-    def test_python_3_10_is_the_floor_and_present(self):
-        self.assertEqual(prereqs.check(Fake({**GOOD, 'python3': Result(0, 'Python 3.10.0', '')}))['python'], (3, 10, 0))
+    def test_python_3_13_is_the_floor_and_present(self):
+        self.assertEqual(prereqs.check(Fake({**GOOD, 'python3': Result(0, 'Python 3.13.0', '')}))['python'], (3, 13, 0))
 
     def test_store_stub_python_is_missing(self):
         stub = Result(9009, '', 'Python was not found; run without arguments to install from the Microsoft Store')
@@ -70,6 +61,19 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(prereqs.find_node(fake), ('/m/node', (24, 1, 0)))
         self.assertEqual(prereqs.check(fake)['node'], (24, 1, 0))
         self.assertEqual(prereqs.find_node(Fake(GOOD)), ('node', (24, 3, 0)))  # no mise: node on PATH
+
+    def test_mise_python_wins_over_an_older_one_first_on_path(self):
+        # a Python installed for all users comes first on the Windows Path
+        fake = Fake({**GOOD, 'python3': Result(0, 'Python 3.12.1', ''), 'python': Result(0, 'Python 3.12.1', ''),
+                     'mise': Result(0, '/m/python\n', ''), '/m/python': Result(0, 'Python 3.14.0', '')})
+        self.assertEqual(prereqs.find_python(fake), ('/m/python', (3, 14, 0)))
+        self.assertEqual(prereqs.check(fake)['python'], (3, 14, 0))
+
+    def test_find_python_falls_back_to_path_in_order_and_gives_none_when_too_old(self):
+        self.assertEqual(prereqs.find_python(Fake(GOOD)), ('python3', (3, 13, 1)))
+        self.assertEqual(prereqs.find_python(Fake({**GOOD, 'python3': Result(127, '', ''),
+                                                   'py': Result(0, 'Python 3.14.0', '')})), ('py', (3, 14, 0)))
+        self.assertIsNone(prereqs.find_python(Fake({**GOOD, 'python3': Result(0, 'Python 3.12.0', '')})))
 
 
 class StepTest(unittest.TestCase):
@@ -89,53 +93,14 @@ class StepTest(unittest.TestCase):
                   'https://code.claude.com/docs/en/setup'): self.assertIn(s, o.message)
         self.assertFalse([a for a, _ in run.calls if a[0] in ('npm', 'curl', 'bash', 'powershell')])  # installs nothing
 
-    def test_hook_python_old_is_a_problem(self):
-        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'sh': Result(0, 'Python 3.9.18', '')})))
+    def test_python_below_3_13_is_a_problem(self):
+        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'python3': Result(0, 'Python 3.12.10', '')})))
         self.assertEqual(o.status, Status.FAILED)
-        self.assertIn('3.10 or newer', o.message)
-        self.assertIn('not on your PATH', o.message)
-        self.assertIn('open a new terminal', o.message)
-
-    def test_hook_python_310_plus_is_fine(self):
-        # hooks/run.sh accepts 3.10+; a system 3.12 first on the Windows Path is fine (seen on CI)
-        for v in ('Python 3.10.0', 'Python 3.12.10'):
-            o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'sh': Result(0, v, '')})))
-            self.assertEqual(o.status, Status.ALREADY, v)
+        self.assertIn('3.13 or newer', o.message)
 
     def test_no_pipe_to_shell_anywhere(self):
         text = (ROOT / 'installer' / 'prereqs.py').read_text(encoding='utf-8')
         for bad in ('| sh', '| iex', 'shell=True'): self.assertNotIn(bad, text)
-
-
-@unittest.skipUnless(SH, 'no sh on this machine')
-class HookPythonTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.shims, self.other = self.tmp / 'shims', self.tmp / 'other'
-        shim(self.shims, 'python3', '3.13.1')
-        shim(self.other, 'python3', '3.9.2')
-        self.shdir = str(Path(SH).parent)
-
-    def env(self, *folders, **extra):
-        return {'PATH': os.pathsep.join([*map(str, folders), self.shdir]), 'HOME': str(self.tmp),
-                'SYSTEMROOT': os.environ.get('SYSTEMROOT', ''), 'MISE_SHELL': 'bash', 'BASH_ENV': '/nope', **extra}
-
-    def test_hook_python_uses_clean_env_and_fake_shims(self):
-        env = self.env(self.shims, self.other)
-        run = Fake({}, real_sh=True)
-        self.assertEqual(prereqs.hook_python(run, env), (3, 13, 1))
-        passed = run.calls[0][1]
-        self.assertEqual(passed['PATH'], env['PATH'])
-        self.assertFalse([k for k in passed if k.startswith('MISE_') or k == 'BASH_ENV'])
-
-    def test_hook_python_without_shims_on_path_is_problem(self):
-        env = self.env(self.other)
-        self.assertEqual(prereqs.hook_python(Fake({}, real_sh=True), env), (3, 9, 2))
-        o = prereqs.step_prereqs(ctx(Fake(GOOD, real_sh=True), env))
-        self.assertEqual(o.status, Status.FAILED)
-        self.assertIn('not on your PATH', o.message)
-        self.assertIn('3.9', o.message)
 
 
 class PlatformTest(unittest.TestCase):

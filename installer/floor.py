@@ -2,6 +2,7 @@
 import copy, json, os, re, shutil, tempfile
 from pathlib import Path, PurePath
 
+from . import prereqs
 from .paths import claude_home, legion_home
 from .steps import Context, Outcome, Status, Step
 
@@ -28,23 +29,27 @@ def custom_rules(env) -> list[str]:
     """Protect settings and the security record in custom config folders; the defaults are in floor.json."""
     rules = []
     if claude_home(env) != Path.home() / '.claude': rules.append(abs_rule(claude_home(env) / 'settings*.json'))
-    if legion_home(env) != Path.home() / '.legion': rules.append(abs_rule(legion_home(env) / 'security.json'))
+    if legion_home(env) != Path.home() / '.legion':
+        rules += [abs_rule(legion_home(env) / n) for n in ('security.json', 'python')]
     return rules
 
 
-def write_json_atomic(path: Path, obj) -> None:
+def write_atomic(path: Path, text: str) -> None:
     """Write next to the target, then replace, so a crash never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + '.', suffix='.tmp')
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(obj, f, indent=2, ensure_ascii=False)
-            f.write('\n')
+            f.write(text)
         os.replace(tmp, path)
     except BaseException:
         try: os.unlink(tmp)
         except OSError: pass
         raise
+
+
+def write_json_atomic(path: Path, obj) -> None:
+    write_atomic(path, json.dumps(obj, indent=2, ensure_ascii=False) + '\n')
 
 
 def merge_floor(settings: dict, rules: list[str]) -> tuple[dict, list[str]]:
@@ -74,6 +79,20 @@ def read_settings(path: Path) -> dict:
     return data
 
 
+def find_pin(ctx: Context) -> str | Outcome:
+    """The absolute path (forward slashes, so Git Bash runs it) of the Python 3.13+ the hooks should use, or a Problem."""
+    need = f'Python {prereqs._dotted(prereqs.MIN_PYTHON)} or newer'
+    found = prereqs.find_python(ctx.run)
+    if not found: return Outcome(Status.FAILED, f'no {need} was found for the hooks. {prereqs.BOOTSTRAP}')
+    r = ctx.run.run([found[0], '-c', 'import sys; print(sys.executable)'], timeout=30)
+    exe = r.out.strip().replace('\\', '/') if r.code == 0 else ''
+    if not re.match(r'(/|[A-Za-z]:/)', exe):
+        return Outcome(Status.FAILED, f'could not find the full path of {found[0]} ({need}) to pin the hooks to it.')
+    if not prereqs._version(ctx.run, [exe, '--version'], prereqs.MIN_PYTHON):
+        return Outcome(Status.FAILED, f'the Python at {exe} does not run, or is older than {need}. {prereqs.BOOTSTRAP}')
+    return exe
+
+
 def step_floor(ctx: Context) -> Outcome:
     path = claude_home(ctx.env) / 'settings.json'
     try:
@@ -84,15 +103,26 @@ def step_floor(ctx: Context) -> Outcome:
         return Outcome(Status.FAILED, msg)
     except (OSError, UnicodeDecodeError) as e:
         return Outcome(Status.FAILED, f'could not read {path} ({e}). Fix or delete it, then run the installer again.')
-    if not added: return Outcome(Status.ALREADY)
-    if ctx.options.dry_run:
-        return Outcome(Status.DONE, f'Would add {len(added)} safety rules to {path}.')
-    backup = path.with_name(path.name + '.legion-backup')
-    if path.exists() and not backup.exists(): shutil.copy2(path, backup)
-    write_json_atomic(path, merged)
-    return Outcome(Status.DONE, f'Added {len(added)} safety rules to {path}.')
+    pin = find_pin(ctx)
+    if isinstance(pin, Outcome): return pin
+    pin_file = legion_home(ctx.env) / 'python'
+    try: new_pin = pin_file.read_text(encoding='utf-8').strip() != pin
+    except (OSError, UnicodeDecodeError): new_pin = True
+    if not added and not new_pin: return Outcome(Status.ALREADY)
+    dry = ctx.options.dry_run
+    done = []
+    if added:
+        if not dry:
+            backup = path.with_name(path.name + '.legion-backup')
+            if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+            write_json_atomic(path, merged)
+        done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
+    if new_pin:
+        if not dry: write_atomic(pin_file, pin + '\n')
+        done.append(f'{"Would pin" if dry else "Pinned"} the hooks to {pin} in {pin_file}.')
+    return Outcome(Status.DONE, ' '.join(done))
 
 
 STEP = Step('floor', 'Add the safety floor',
-            'These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions.',
+            'These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions. It also pins the hooks to your Python 3.13+.',
             True, step_floor)

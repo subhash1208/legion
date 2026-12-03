@@ -4,6 +4,7 @@
 Settings hold the permission rules, so any write could loosen them, however harmlessly it is worded.
 The plugin files hold this guard, so writing them could switch it off.
 """
+import fnmatch
 import ntpath
 import os
 import re
@@ -13,6 +14,13 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
+LEGION = r"(?<![\w.-])\.legion(?![\w.-])|\bLEGION_HOME\b"  # Legion's folder, by name or by its variable
+GLOB = r"[*?\[]"
+EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
+# A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
+HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
+                "Name the files explicitly.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -36,16 +44,67 @@ def windows_name(path):
     return drive + "".join(parts)
 
 
+def legion_homes(cwd):
+    """Legion's folder (the Python pin the launcher trusts, the security record, the MCP install, the memory file)."""
+    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
+    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
+
+
+def glob_reaches_legion(token, cwd):
+    """True when a glob such as ~/.le*/python could expand into Legion's folder without naming it."""
+    segs = token.replace("[^", "[!").replace("/", "\\").casefold().split("\\")  # bash [^x] is fnmatch's [!x]
+    # a segment that matches the folder name (.le*, .l?gion, [.]legion); a bare * skips dot names in sh
+    if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
+        return True
+    # leading segments that match the folder's path (~/*/python; PowerShell's * does match dot names)
+    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token))).replace("/", "\\").casefold().split("\\")
+    return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
+               for h in legion_homes(cwd))
+
+
+def home_ref():
+    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name)."""
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
+    names = r"(?:home|userprofile|homedrive|homepath)"
+    return (rf"~|\.\.|\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
+            + r"[\\/]+".join(map(re.escape, home[-2:])))
+
+
+def at_or_above_home(cwd):
+    """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
+    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold()
+    here = ntpath.normpath(cwd).replace("/", "\\").casefold().rstrip("\\")
+    return home == here or home.startswith(here + "\\")
+
+
+def glob_words(text):
+    """Words that could expand to other paths (shell_reason has already turned every expansion into *)."""
+    text = text.replace('"', "").replace("'", "")
+    return [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
+
+
+def home_glob(token):
+    """True for a wildcard path anchored at home, a variable or an absolute path that lies in or above home."""
+    if not re.search(GLOB, token): return False
+    if re.match(r"[~$%]", token) or "$" in token or "%" in token: return True
+    if not re.match(r"[\\/]|[a-z]:", token, re.I): return False  # relative: glob_reaches_legion covers it
+    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold().split("\\")
+    pattern = ntpath.normpath(windows_name(token)).replace("/", "\\").casefold().split("\\")
+    return all(map(fnmatch.fnmatchcase, home[:len(pattern)], pattern))  # in home, or a parent glob that could be
+
+
 def protected(path, cwd):
     """The block reason if path, as Windows would open it from cwd, is a settings file or a plugin file."""
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
+    homes = legion_homes(cwd)
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
-        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]):
+        if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or any(
+                full == h or full.startswith(h + "\\") for h in homes):
             return MESSAGE
         if any(pair == (".claude", "plugins") for pair in zip(parts, parts[1:])) or root and (
                 full + "\\").startswith(root):
@@ -55,7 +114,17 @@ def protected(path, cwd):
 
 def touched(text, cwd):
     """The block reason if the command names a protected file or runs inside a protected folder."""
-    if re.search(SETTINGS, text, re.I) or protected("settings.json", cwd) == MESSAGE:
+    # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
+    # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
+    # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
+    flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
+    if re.search(SETTINGS + "|" + LEGION, text, re.I) or re.search(SETTINGS + "|" + LEGION, flat, re.I) or MESSAGE in (
+            protected("settings.json", cwd), protected("x", cwd)):
+        return MESSAGE
+    globbed = glob_words(text)
+    if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
+        return GLOB_MESSAGE
+    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(flat)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
@@ -86,7 +155,16 @@ def read_only(command):
 
 def shell_reason(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
-    reason = touched(re.sub(r"[\"'`]", "", command), cwd)  # quotes may split a name: .claude/"settings".json
+    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
+    expanded = command
+    while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
+    unparsed = re.search(r"\$\(|<\(|`", expanded)
+    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
+    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
+    # fail closed: a substitution it could not parse, in a command that names home anywhere, could build any path
+    if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
+                                    or at_or_above_home(cwd)):
+        reason = GLOB_MESSAGE
     return None if reason is None or read_only(command) else reason
 
 
