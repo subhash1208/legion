@@ -12,7 +12,7 @@ from .paths import claude_home, legion_home
 from .steps import Context, Outcome, Status, Step
 
 ROOT = Path(__file__).resolve().parents[1]
-PARTS = ('installer', 'tools', 'routing', 'agent-templates', '.claude-plugin')
+PARTS = ('installer', 'tools', 'routing', 'agent-templates', '.claude-plugin', 'engine', 'lifecycle')
 
 
 def bin_dir(env) -> Path:
