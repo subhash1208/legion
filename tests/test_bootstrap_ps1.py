@@ -96,6 +96,18 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('ok=False', bad)
         self.assertIn('Problem:', bad)
 
+    def test_hook_python_accepts_an_earlier_310_plus(self):
+        # the Machine Path comes first in a new terminal; any 3.10+ there is fine for the hooks (seen on CI)
+        shims, system = self.tmp / 'shims', self.tmp / 'system'
+        self.stub_python(shims, 'Python 3.13.1')
+        sysdir = os.environ.get('SystemRoot', r'C:\Windows') + r'\System32'
+        for found, ok in (('Python 3.11.9', 'True'), ('Python 3.8.10', 'False')):
+            self.stub_python(system, found)
+            out = self.driver("$script:Reg['Machine'] = '%s;%s'\n$script:Reg['User'] = '%s'\n'ok=' + (Test-HookPython)\n"
+                              % (sysdir, system, shims))
+            self.assertIn('ok=' + ok, out, found)
+            if ok == 'False': self.assertIn('3.8.10', out)  # says what the new terminal found
+
     def test_claude_install_is_download_then_run(self):
         r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude'})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

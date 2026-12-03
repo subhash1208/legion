@@ -106,9 +106,12 @@ function Test-HookPython {
     $proc = [System.Diagnostics.Process]::Start($psi)
     $out = $proc.StandardOutput.ReadToEnd() + $proc.StandardError.ReadToEnd()
     $proc.WaitForExit()
-    if ($proc.ExitCode -eq 0 -and $out -notmatch 'Microsoft Store' -and $out -match 'Python 3\.13\.') { return $true }
-    Write-Host 'Problem: a fresh terminal does not find Python 3.13 (Legion hooks need it).'
-    Write-Host "  Fix: make sure $ShimsDir is in your user Path, then open a new terminal and run this again."
+    # Same floor as hooks/run.sh (3.10+): the system Path comes first, so an older-but-fine Python there is OK.
+    if ($proc.ExitCode -eq 0 -and $out -notmatch 'Microsoft Store' -and $out -match 'Python 3\.(\d+)\.' -and [int]$Matches[1] -ge 10) { return $true }
+    $found = $(if ($proc.ExitCode -eq 0 -and $out.Trim()) { $out.Trim() } else { 'no Python' })
+    Write-Host "Problem: a fresh terminal finds $found, and Legion hooks need Python 3.10 or newer."
+    Write-Host '  Why: Windows searches the system Path before your own, so a Python installed for all users comes first.'
+    Write-Host "  Fix: make sure $ShimsDir is in your user Path, and remove or upgrade any older Python on the system Path. Then open a new terminal and run this again."
     return $false
 }
 
