@@ -41,6 +41,10 @@ class SessionRulesTest(unittest.TestCase):
         self.assertNotIn('not set up yet', text)
         self.assertNotIn('Lite mode', text)
 
+    def test_user_name_in_identity(self):
+        self.profile(agent_name='Ava', user_name='Sam', address='boss', plan='max')
+        self.assertIn("Your name is Ava. The user's name is Sam. Call the user boss.", self.context())
+
     def test_lite_rules(self):
         self.profile(agent_name='Ava', address='boss', plan='pro', lite=True)
         self.assertIn((ROOT / 'rules' / 'lite.md').read_text(encoding='utf-8').strip(), self.context())

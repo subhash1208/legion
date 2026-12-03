@@ -24,7 +24,8 @@ def profile_context() -> list[str]:
         out.append(BAD if profile.path(home).exists() else NUDGE)
     else:
         if data.get('agent_name') and data.get('address'):
-            out.append(f"Your name is {data['agent_name']}. Call the user {data['address']}.")
+            user = f" The user's name is {data['user_name']}." if data.get('user_name') else ''
+            out.append(f"Your name is {data['agent_name']}.{user} Call the user {data['address']}.")
         if data.get('lite'):
             out.append((ROOT / 'rules' / 'lite.md').read_text(encoding='utf-8').strip())
     lines = routing_apply.apply(ROOT, claude_home(os.environ), home, (data or {}).get('plan') or 'pro')

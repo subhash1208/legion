@@ -36,7 +36,7 @@ def _folder(value: str) -> str:
 
 
 # What the user may set by name; `machine` and `onboarded` are written by the command itself.
-FIELDS = {'agent_name': _text, 'address': _text, 'plan': _choice('pro', 'max'),
+FIELDS = {'agent_name': _text, 'user_name': _text, 'address': _text, 'plan': _choice('pro', 'max'),
           'approvals': _choice('needed', 'strict'), 'lite': _bool, 'project': _folder}
 
 

@@ -22,7 +22,7 @@ class Profile(unittest.TestCase):
 
     def test_parsers(self):
         self.assertEqual(profile.FIELDS['plan']('max'), 'max')
-        for field, bad in (('plan', 'team'), ('approvals', 'never'), ('agent_name', ''), ('agent_name', 'x' * 41),
+        for field, bad in (('plan', 'team'), ('approvals', 'never'), ('agent_name', ''), ('user_name', ''), ('agent_name', 'x' * 41),
                            ('address', 'a<b>'), ('address', 'two\nlines'), ('lite', 'maybe')):
             with self.subTest(field=field, bad=bad), self.assertRaises(ValueError):
                 profile.FIELDS[field](bad)

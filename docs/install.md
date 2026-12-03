@@ -72,7 +72,7 @@ It asks you to type `yes`. Claude can make security stricter for you, but never 
 ## First session
 Open Claude Code and say hi. Legion notices it is not set up yet and offers `/legion:start`, a short chat, one question
 at a time:
-1. What to call the agent, and how it should address you.
+1. What to call the agent, your name, and how it should address you.
 2. Whether you have Claude Pro or Max. Claude Code can't see your plan, and Legion uses it to pick which models do
    which job.
 3. A quick machine check. On a computer with 8 GB of memory or less, or a spinning disk, it suggests lite mode: fewer
@@ -82,12 +82,12 @@ at a time:
    money, deploying, or anything that can't be undone.
 6. A first project folder.
 
-Change any answer later with `/legion:settings`, or from your terminal:
+Every answer is also saved to Legion's memory. Change any answer later with `/legion:settings`, or from your terminal:
 
 | Command | What it does |
 |---|---|
 | `legion profile` | Shows your answers |
-| `legion profile set plan=max` | Changes one answer (`agent_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
+| `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
 | `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
