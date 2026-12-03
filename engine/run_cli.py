@@ -3,7 +3,7 @@
 import argparse, datetime, json, os, re, shutil, sys
 from pathlib import Path
 
-from engine import gate, graph, miniyaml, state
+from engine import approvals, gate, graph, miniyaml, state
 from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +39,9 @@ def parser():
     r = sub.add_parser('reopen', help='send finished work back to a stage')
     r.add_argument('slug')
     r.add_argument('--reason', required=True)
+    a = sub.add_parser('approve', help='record the user yes to a deploy, spending or an irreversible step')
+    a.add_argument('kind')
+    a.add_argument('--said', required=True)
     t = sub.add_parser('status', help='where the run is')
     t.add_argument('--json', action='store_true')
     return p
@@ -80,7 +83,8 @@ def start(project, args, root) -> int:
               'To drop it and start again, add --replace.')
         return 1
     today = datetime.date.today().isoformat()
-    if raw.exists():
+    placeholder = old is not None and not old['stages']  # made by `approve`: keep its approvals, archive nothing
+    if raw.exists() and not placeholder:
         name = old['run_id'] if old and re.fullmatch(r'\d{4}-\d\d-\d\d-\d+', old['run_id']) \
             else 'broken-' + datetime.datetime.now().strftime('%Y%m%d%H%M%S')
         runs.mkdir(parents=True, exist_ok=True)
@@ -94,7 +98,7 @@ def start(project, args, root) -> int:
         'schema': state.SCHEMA, 'run_id': f'{today}-{n}', 'request': args.request, 'work_type': args.work_type,
         'status': 'running', 'waiting_for': None,
         'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
-        'current': None, 'approvals': [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': state.now()})
+        'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': state.now()})
     print(f'Started a {args.work_type} run with {len(order)} stages. Next: legion run next')
     return 0
 
@@ -251,6 +255,23 @@ def reopen(project, run, args) -> int:
     return 0
 
 
+def approve(project, run, args) -> int:
+    said = args.said.strip()
+    if args.kind not in approvals.KINDS:
+        print(f'I do not know the approval kind "{args.kind}". It is one of: ' + ', '.join(approvals.KINDS) + '.')
+        return 2
+    if not said:
+        print('An approval must carry the words the user said. Add them with --said "TEXT".')
+        return 2
+    run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
+                  'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,
+                  'progress_mark': '', 'paused': None, 'started_at': state.now()}
+    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now()})
+    state.save(project, run)
+    print(f'Recorded the approval to {args.kind}.')
+    return 0
+
+
 def status(run, as_json) -> int:
     done, total = _counts(run)
     if as_json:
@@ -282,6 +303,10 @@ def main(argv, *, env=None, root=None) -> int:
         if args.cmd == 'work-types':
             return work_types(root)
         run = state.load(project)
+        if args.cmd == 'approve':
+            return approve(project, run, args)
+        if run is not None and not run['stages']:  # only approvals so far
+            run = None
         if run is None:
             print(NO_RUN)
             return 0 if args.cmd == 'status' else 1

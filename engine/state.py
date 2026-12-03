@@ -39,7 +39,8 @@ def _check(data):
     if data.get('status') not in STATUSES:
         raise ValueError('"status" is missing or unknown')
     stages = data.get('stages')
-    if not isinstance(stages, list) or not stages or not all(
+    # a state made only by `legion run approve` has no stages and is done
+    if not isinstance(stages, list) or (not stages and data['status'] != 'done') or not all(
             isinstance(s, dict) and isinstance(s.get('slug'), str) and isinstance(s.get('phase'), str)
             and s.get('status') in STAGE_STATUSES for s in stages):
         raise ValueError('the stage list is missing or incomplete')

@@ -161,3 +161,11 @@ So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code)
 `<claude home>/agents/legion-<role>.md` with the plan's `model` and `effort`. Each copy carries a
 `<!-- legion-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
 that differs from its template (so an edited tool list is put back).
+
+## run-guard (Bash, PowerShell, MCP tools, Write, Edit, MultiEdit, NotebookEdit)
+Pinned by `tests/test_run_guard.py`. `legion run ...` itself is never blocked, but the other parts of a compound line are still checked.
+| ID | Rule | Result |
+|---|---|---|
+| R1 | A deploy, a spend or an irreversible command (or MCP tool) with no valid approval. Inside a run an approval holds while its stage is current; otherwise for 60 minutes. Record one with `legion run approve KIND --said "..."`. Rollbacks count as irreversible. MCP tools that only read (`get_`, `list_`, ...) are not checked | block |
+| R2 | Write, Edit, MultiEdit or NotebookEdit of a path ending `.legion/state.yaml` | block |
+| R3 | A shell command that names `.legion` and `state.yaml` and is not only reading them (redirect, `tee`, `cp`, `mv`, `sed -i`, `Set-Content`, `Out-File`, anything but a known reader) | block |

@@ -3,7 +3,7 @@
 # because a hook that cannot start would otherwise let every call through; context hooks stay silent.
 name=$1
 case "$name" in
-  safety-guard|secret-path-guard|settings-guard|research-write-guard) guard=1 ;;
+  safety-guard|secret-path-guard|settings-guard|research-write-guard|run-guard) guard=1 ;;
   session-rules|memory-guard|validate-memory) guard=0 ;;
   *) echo "[legion] BLOCKED: unknown hook '$name'" >&2; exit 2 ;;
 esac
