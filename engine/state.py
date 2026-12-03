@@ -22,11 +22,27 @@ def now() -> str:
     return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
 
 
+# key -> allowed types
+FIELDS = {'run_id': str, 'request': str, 'work_type': str, 'waiting_for': (str, type(None)), 'current': (str, type(None)),
+          'approvals': list, 'nudges': int, 'progress_mark': str, 'paused': (dict, type(None)),
+          'started_at': str, 'updated_at': str}
+
+
 def _check(data):
-    if not isinstance(data, dict) or data.get('status') not in STATUSES or not isinstance(data.get('stages'), list) \
-            or not data['stages'] or not all(isinstance(s, dict) and s.get('slug') and s.get('status') in STAGE_STATUSES
-                                             for s in data['stages']):
-        raise ValueError('it is missing the stage list or a status')
+    if not isinstance(data, dict):
+        raise ValueError('it is not a list of settings')
+    for key, kind in FIELDS.items():
+        if key not in data:
+            raise ValueError(f'"{key}" is missing')
+        if not isinstance(data[key], kind) or isinstance(data[key], bool):
+            raise ValueError(f'"{key}" has the wrong kind of value')
+    if data.get('status') not in STATUSES:
+        raise ValueError('"status" is missing or unknown')
+    stages = data.get('stages')
+    if not isinstance(stages, list) or not stages or not all(
+            isinstance(s, dict) and isinstance(s.get('slug'), str) and isinstance(s.get('phase'), str)
+            and s.get('status') in STAGE_STATUSES for s in stages):
+        raise ValueError('the stage list is missing or incomplete')
 
 
 def load(project) -> dict | None:

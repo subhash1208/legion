@@ -205,6 +205,98 @@ class RunCli(unittest.TestCase):
     def test_project_dir_falls_back_to_cwd(self):
         self.assertEqual(run_cli.project_dir({}), Path.cwd())
 
+    def test_traceability_is_json(self):
+        self.assertEqual(graph.artifact_file('traceability'), 'traceability.json')
+        self.assertEqual(graph.artifact_file('requirements'), 'requirements.md')
+        stages = graph.load_stages(ROOT / 'lifecycle')
+        slug = next(k for k, s in stages.items() if 'traceability' in s.produces and 'bugfix' in s.scopes)
+        self.start()
+        while True:
+            info = json.loads(self.run_('next', '--json')[1])
+            if info['stage'] == slug:
+                break
+            self.mark_done(info['stage'])
+        self.assertIn('traceability.json', [p['path'].rsplit('/', 1)[1] for p in info['produces']])
+
+    def edit_state(self, drop=None, **change):
+        self.start()
+        self.run_('next')
+        run = state.load(self.project)
+        run.pop(drop, None)
+        run.update(change)
+        state.path(self.project).write_text(__import__('engine.miniyaml', fromlist=['x']).dump(run), encoding='utf-8')
+
+    def test_hand_edited_state_is_plain(self):
+        cases = [dict(drop='current'), dict(drop='request'), dict(drop='nudges'), dict(nudges='many'),
+                 dict(stages=[{'slug': 'no-such-stage', 'phase': 'inception', 'status': 'pending', 'reason': None}]),
+                 dict(stages=[{'slug': 'x', 'status': 'pending'}])]
+        for case in cases:
+            self.edit_state(**case)
+            for argv in (('status',), ('next',), ('status', '--json'), ('wait', 'q')):
+                code, out, err = self.run_(*argv)
+                self.assertEqual(code, 3, (case, argv, out))
+                self.assertNotIn('Traceback', out + err)
+                self.assertIn('could not be read', out)
+            self.run_('start', '--work-type', 'bugfix', '--request', 'r', '--replace')
+
+    def test_start_archive_name_is_safe(self):
+        self.edit_state(run_id='../x')
+        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+        runs = self.project / '.legion' / 'runs'
+        self.assertFalse((self.project / '.legion' / 'x.yaml').exists())
+        self.assertEqual(len(list(runs.iterdir())), 1)
+        self.assertTrue(next(runs.iterdir()).name.startswith('broken-'))
+
+    def test_archive_never_overwrites(self):
+        self.start()
+        run_id = state.load(self.project)['run_id']
+        runs = self.project / '.legion' / 'runs'
+        runs.mkdir(parents=True)
+        (runs / f'{run_id}.yaml').write_text('keep', encoding='utf-8')
+        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+        self.assertEqual((runs / f'{run_id}.yaml').read_text(encoding='utf-8'), 'keep')
+        self.assertEqual(len(list(runs.iterdir())), 2)
+
+    def test_continue_unsticks(self):
+        self.start()
+        run = state.load(self.project)
+        run.update(status='stuck', waiting_for='x', nudges=3)
+        state.save(self.project, run)
+        self.assertEqual(self.run_('continue')[0], 0)
+        run = state.load(self.project)
+        self.assertEqual((run['status'], run['waiting_for'], run['nudges']), ('running', None, 0))
+
+    def test_start_over_done_stuck_and_paused(self):
+        for status, code in (('done', 0), ('stuck', 0), ('paused', 1), ('waiting', 1)):
+            self.start()
+            run = state.load(self.project)
+            run['status'] = status
+            state.save(self.project, run)
+            self.assertEqual(self.start()[0], code, status)
+            self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+
+    def test_two_active_stages_are_fixed(self):
+        self.start()
+        run = state.load(self.project)
+        for s in run['stages'][:2]:
+            s['status'] = 'active'
+        run['current'] = run['stages'][1]['slug']
+        state.save(self.project, run)
+        info = json.loads(self.run_('next', '--json')[1])
+        self.assertEqual(info['stage'], run['stages'][1]['slug'])
+        self.assertEqual(list(self.statuses().values()).count('active'), 1)
+
+    def test_plain_next_quotes_path_and_bad_input_is_explained(self):
+        self.start()
+        self.assertIn('"', self.run_('next')[1])
+        code, out, err = self.run_('start', '--work-type', 'poc')
+        self.assertEqual(code, 2)
+        self.assertIn('--request', err)
+
+    def test_request_starting_with_dash(self):
+        self.assertEqual(self.run_('start', '--work-type', 'feature', '--request=-fix')[0], 0)
+        self.assertEqual(state.load(self.project)['request'], '-fix')
+
     def test_legion_run_from_cli(self):
         out = io.StringIO()
         with redirect_stdout(out):

@@ -51,7 +51,7 @@ def parse(argv):
     sec.add_argument('mode', nargs='?', choices=list(security.RANK))
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sub.add_parser('run', help='drive a lifecycle run: legion run --help')
-    sub.add_parser('apply',help="set Legion's agents and main model for your plan")
+    sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     return p.parse_args(argv)
 
 

@@ -7,6 +7,14 @@ from engine import miniyaml
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
 
 
+# artifacts that are not markdown
+ARTIFACT_FILES = {'traceability': 'traceability.json'}
+
+
+def artifact_file(name):
+    return ARTIFACT_FILES.get(name, f'{name}.md')
+
+
 @dataclass
 class Stage:
     slug: str
