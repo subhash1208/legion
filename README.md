@@ -18,6 +18,9 @@ downloaded copy of this folder:
 - Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
 - macOS, Linux, WSL2: `sh install.sh`
 
+Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-time setup. See
+[docs/install.md](docs/install.md#first-session).
+
 It is safe to run twice. See `docs/install.md` for what each step does.
 
 Not released yet.

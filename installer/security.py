@@ -9,7 +9,7 @@ from .steps import Context, Outcome, Status, Step
 
 RERUN = 'Run the installer again in a terminal (or pass --security automatic|manual|sandboxed) to choose.'
 LATER = ('You can tighten security from chat any time. Loosening it needs a command you run yourself in a '
-         'terminal (coming with Legion), so it cannot be done from your phone.')
+         'terminal (`legion security <mode>`), so it cannot be done from your phone.')
 NO_SANDBOX_WINDOWS = ('The locked-box (sandboxed) mode does not run on plain Windows. You can install WSL2 and use '
                       'it there. Meanwhile the safety rules and Legion hooks still apply in the other two modes.')
 NO_SANDBOX_WSL1 = 'The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and hooks still apply.'
