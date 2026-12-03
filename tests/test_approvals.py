@@ -26,18 +26,21 @@ class Classify(unittest.TestCase):
             'kubectl apply -f x.yaml', 'kubectl rollout restart deploy/x', 'kubectl set image d/x c=i', 'helm upgrade a b',
             'wrangler publish', 'firebase deploy', 'az webapp up', 'docker push img', 'npm publish', 'pnpm publish',
             'yarn publish', 'twine upload dist/*', 'cargo publish', 'gh release create v1', 'TERRAFORM APPLY',
-            'ter"raform ap\\ply"', 'cd x && npm publish'],
+            'ter"raform ap\\ply"', 'cd x && npm publish', 'terraform -chdir=infra apply', 'helm --kube-context c upgrade a b',
+            'docker --context c push i', 'git -C x push heroku main', 'kubectl -n prod rollout restart d/x',
+            'kubectl --namespace=p apply -f x'],
             ['npm run publish-docs', 'kubectl get pods', 'terraform plan', 'vercel list', 'docker build .',
              'git push origin main', 'aws s3 ls'])
 
     def test_spend(self):
         self.check('spend', ['vercel domains buy a.com', 'aws ec2 run-instances --x', 'gcloud compute instances create v',
-                             'az vm create -n x'], ['aws ec2 describe-instances', 'vercel domains ls'])
+                             'az vm create -n x', 'aws --region x ec2 run-instances', 'aws --profile p --region r ec2 run-instances'], ['aws ec2 describe-instances', 'vercel domains ls'])
 
     def test_irreversible(self):
         self.check('irreversible', [
             'terraform destroy', 'pulumi destroy', 'kubectl delete pod x', 'aws s3 rb s3://b', 'gcloud sql instances delete x',
             'psql -c "drop table users"', 'DROP DATABASE x', 'vercel remove app', 'vercel rm app', 'heroku apps:destroy',
+            'kubectl -n prod delete deploy x', 'aws --profile p s3 rb s3://b', 'terraform -chdir=x destroy',
             'kubectl rollout undo d/x', 'vercel rollback', 'heroku rollback', 'heroku releases:rollback'],
             ['kubectl get pods', 'gcloud sql instances list', 'echo hello'])
 
@@ -57,6 +60,12 @@ class Classify(unittest.TestCase):
             self.assertEqual(c(n), 'irreversible', n)
         for n in ('mcp__v__get_deployment', 'mcp__v__list_deployments', 'mcp__memory__read_graph', 'mcp__x__list_billing_charges'):
             self.assertIsNone(c(n), n)
+        for n in ('mcp__x__get_and_delete_x', 'mcp__x__deleteFile'):
+            self.assertEqual(c(n), 'irreversible', n)
+        self.assertEqual(c('mcp__x__buyDomain'), 'spend')
+        self.assertEqual(c('mcp__x__createDeployment'), 'deploy')
+        self.assertEqual(c('mcp__x__get_and_purchase'), 'spend')
+        self.assertIsNone(c('mcp__x__getDeployment'))
         self.assertIsNone(approvals.classify('Read', {'file_path': 'x'}))
 
 

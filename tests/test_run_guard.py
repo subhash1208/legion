@@ -2,7 +2,7 @@ import io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from engine import run_cli, state
+from engine import approvals, run_cli, state
 
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'run-guard.py'
 
@@ -15,6 +15,15 @@ class RunGuard(unittest.TestCase):
     def cli(self, *argv):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             return run_cli.main(list(argv), env={'CLAUDE_PROJECT_DIR': str(self.project)})
+
+    def say(self, text):
+        (self.project / '.legion').mkdir(exist_ok=True)
+        approvals.record_words(self.project, text)
+
+    def hook(self, script, **payload):
+        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        return subprocess.run([sys.executable, '-B', str(HOOK.with_name(script))], input=json.dumps(payload).encode(),
+                              capture_output=True, timeout=60, env=env)
 
     def run_(self, tool, **tool_input):
         payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
@@ -38,7 +47,8 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('mcp__v__buy_domain', domain='a.com'), 'spend money')
 
     def test_r1_allowed_after_approval(self):
-        self.cli('approve', 'deploy', '--said=yes, ship it')
+        self.say('Yes, ship it')
+        self.assertEqual(self.cli('approve', 'deploy', '--said=yes,  SHIP it'), 0)
         self.allowed(self.run_('Bash', command='vercel deploy --prod'))
         self.blocked(self.run_('Bash', command='terraform destroy'))  # a different kind
         self.blocked(self.run_('Bash', command='terraform apply && terraform destroy'))  # both parts are checked
@@ -48,6 +58,7 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
         self.cli('next')
         stage = state.load(self.project)['current']
+        self.say('yes')
         self.cli('approve', 'deploy', '--said', 'yes')
         self.assertEqual(state.load(self.project)['approvals'][0]['stage'], stage)
         self.allowed(self.run_('Bash', command='npm publish'))
@@ -92,6 +103,7 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('approve', 'party', '--said', 'yes'), 2)
         self.assertEqual(self.cli('approve', 'deploy', '--said', '  '), 2)
         self.assertEqual(self.cli('approve', 'deploy'), 2)
+        self.say('ok, 5 dollars')
         self.assertEqual(self.cli('approve', 'spend', '--said', 'ok, 5 dollars'), 0)
         self.assertEqual(self.cli('status'), 0)
         self.assertEqual(self.cli('next'), 1)  # no run yet
@@ -100,6 +112,57 @@ class RunGuard(unittest.TestCase):
         self.assertEqual([a['kind'] for a in run['approvals']], ['spend'])  # the earlier yes is kept
         self.assertEqual(run['status'], 'running')
         self.assertFalse((self.project / '.legion' / 'runs').exists())
+
+    def test_approve_needs_the_users_own_words(self):
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes'), 1)  # no log at all
+        self.say('go ahead and deploy')
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'the user said yes'), 1)
+        self.assertFalse((self.project / '.legion' / 'state.yaml').exists())
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'go AHEAD'), 0)
+        for i in range(5):  # only the last 5 prompts count
+            self.say(f'something else {i}')
+        self.assertEqual(self.cli('approve', 'spend', '--said', 'go ahead'), 1)
+
+    def test_user_words_hook(self):
+        payload = {'hook_event_name': 'UserPromptSubmit', 'prompt': 'yes do it', 'cwd': str(self.project)}
+        r = self.hook('user-words.py', **payload)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b'', b''))
+        self.assertFalse((self.project / '.legion').exists())  # never creates the folder
+        (self.project / '.legion').mkdir()
+        for i in range(12):
+            self.hook('user-words.py', **{**payload, 'prompt': f'line {i}\nsecond'})
+        lines = (self.project / '.legion' / 'user-words.log').read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(lines), 10)
+        self.assertIn('line 11', lines[-1])
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'line 11 second'), 0)  # whitespace collapsed
+        self.assertEqual(self.hook('user-words.py', **{'prompt': 5}).returncode, 0)
+
+    def test_user_words_log_is_protected_like_the_state(self):
+        for tool, key in (('Write', 'file_path'), ('Edit', 'file_path')):
+            self.blocked(self.run_(tool, **{key: '.legion/user-words.log'}), 'legion run')
+        self.blocked(self.run_('Bash', command='echo "yes" >> .legion/user-words.log'), 'legion run')
+        self.blocked(self.run_('PowerShell', command='Set-Content .legion\\user-words.log yes'), 'legion run')
+        self.allowed(self.run_('Bash', command='cat .legion/user-words.log'))
+        self.allowed(self.run_('Read', file_path='.legion/user-words.log'))
+
+    def test_reopen_drops_approvals_of_that_stage_and_later(self):
+        self.cli('start', '--work-type', 'bugfix', '--request', 'x')
+        run = state.load(self.project)
+        a, b, c = [s['slug'] for s in run['stages']][:3]
+        run['stages'][0]['status'] = run['stages'][1]['status'] = 'done'
+        run['approvals'] = [{'kind': 'deploy', 'said': 'y', 'stage': x, 'at': state.now()} for x in (a, b, c, None)]
+        state.save(self.project, run)
+        self.assertEqual(self.cli('reopen', b, '--reason', 'again'), 0)
+        self.assertEqual([x['stage'] for x in state.load(self.project)['approvals']], [a, None])
+
+    def test_legion_run_part_with_substitution_is_classified(self):
+        for c in ('legion run status $(terraform apply)', 'legion run status `terraform apply`',
+                  'legion run status > x; terraform apply', 'legion run status <(terraform destroy)'):
+            with self.subTest(c=c):
+                self.blocked(self.run_('Bash', command=c), 'This would')
+        self.allowed(self.run_('Bash', command=".\\legion run done x"))
+        self.allowed(self.run_('Bash', command='legion.cmd run status'))
+        self.blocked(self.run_('PowerShell', command='.\\legion run status; terraform apply'), 'This would deploy')
 
     def test_other_tools_untouched(self):
         self.allowed(self.run_('Bash', command='git status'))

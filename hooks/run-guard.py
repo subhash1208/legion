@@ -10,9 +10,10 @@ from pathlib import Path
 from _hooklib import run_guard
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-STATE_MESSAGE = ("The run state (.legion/state.yaml) is changed only by `legion run`, never by editing it. "
-                 "Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
+STATE_MESSAGE = ("The run state (.legion/state.yaml) and the user's recorded words (.legion/user-words.log) are written "
+                 "only by `legion run` and Legion's hooks, never by editing them. Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
 WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone"}
+PROTECTED = r"state\.yaml|user-words\.log"
 # Redirects that write no file, and the commands that can neither write nor run another program.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo", "cd", "pwd",
@@ -20,25 +21,25 @@ READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir
 
 
 def state_file(path):
-    """True when the path's last two parts are .legion/state.yaml, as Windows would open it (case, streams, trailing dots)."""
+    """True when the path's last two parts are .legion/state.yaml or .legion/user-words.log, as Windows would open it (case, streams, trailing dots)."""
     names = [re.sub(r"^(.*?):.*$", r"\1", p).rstrip(". ").casefold() for p in re.split(r"[\\/]+", path)]
-    return names[-2:] == [".legion", "state.yaml"]
+    return names[-2:] in ([".legion", "state.yaml"], [".legion", "user-words.log"])
 
 
 def writes_state(command, approvals):
     """True when the command names the state file and is not only reading it."""
     # shortcut: a glob such as .legion/state.* or a name built from a variable gets through; the sandbox is the wall there.
     text = re.sub(r"[\"'`]", "", command).replace("\\", "/")
-    if not re.search(r"\.legion\b", text, re.I) or not re.search(r"state\.yaml", text, re.I):
+    if not re.search(r"\.legion\b", text, re.I) or not re.search(PROTECTED, text, re.I):
         return False
     text = re.sub(SAFE_REDIRECT, " ", text, flags=re.I)
     for part in re.split(r"[;&|\n]+", text):
-        if re.match(approvals.LEGION_RUN, part, re.I):
-            if re.search(r">\s*\S*state\.yaml|\btee\b", part, re.I):  # `legion run start > .legion/state.yaml`
+        if approvals.is_legion_run(part):
+            if re.search(r">\s*\S*(?:" + PROTECTED + r")|\btee\b", part, re.I):  # `legion run start > .legion/state.yaml`
                 return True
             continue
         words = part.split()
-        if re.search(r"state\.yaml|\.legion", part, re.I) and (
+        if re.search(PROTECTED + r"|\.legion", part, re.I) and (
                 re.search(r"[>$`(){}]", part) or words and words[0].split("/")[-1].casefold().removesuffix(".exe") not in READERS):
             return True
     return False

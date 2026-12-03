@@ -1,55 +1,77 @@
 """What needs the user's yes (deploying, spending, undoing nothing) and whether a recorded yes still holds."""
 import datetime
+import json
+import os
 import re
+from pathlib import Path
 
 KINDS = ('deploy', 'spend', 'irreversible')
 VALID_MINUTES = 60
 
 # Patterns run on one command part with quotes and backslashes stripped, case-insensitive.
+# "@" stands for the gap between a tool and its verb: any option tokens, each with an optional value
+# (kubectl -n prod delete, terraform -chdir=x apply, aws --profile p s3 rb, git -C x push).
+GAP = r'(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+'
 PATTERNS = {
     'irreversible': [
-        r'\bterraform\s+destroy', r'\bpulumi\s+destroy', r'\bkubectl\s+delete', r'\baws\s+s3\s+rb\b',
-        r'\bgcloud\b.*\bdelete\b', r'\bdrop\s+(table|database|schema)\b', r'\bvercel\s+(remove|rm)\b',
-        r'\bheroku\s+apps:destroy', r'\bkubectl\s+rollout\s+undo\b', r'\bvercel\b.*\brollback\b',
+        r'\bterraform@destroy', r'\bpulumi@destroy', r'\bkubectl@delete', r'\baws@s3@rb\b',
+        r'\bgcloud\b.*\bdelete\b', r'\bdrop\s+(table|database|schema)\b', r'\bvercel@(remove|rm)\b',
+        r'\bheroku@apps:destroy', r'\bkubectl@rollout@undo\b', r'\bvercel\b.*\brollback\b',
         r'\bheroku\b.*\brollback\b'],
     'spend': [
-        r'\bvercel\s+domains\s+buy\b', r'\baws\s+ec2\s+run-instances\b', r'\bgcloud\s+compute\s+instances\s+create\b',
-        r'\baz\s+vm\s+create\b'],
+        r'\bvercel@domains@buy\b', r'\baws@ec2@run-instances\b', r'\bgcloud@compute@instances@create\b',
+        r'\baz@vm@create\b'],
     'deploy': [
-        r'\bvercel\b.*(\bdeploy\b|--prod\b)', r'\bnetlify\b.*\bdeploy\b', r'\bfly(ctl)?\s+deploy\b', r'\brailway\s+up\b',
-        r'\bheroku\b(?!.*rollback).*\b(deploy|releases)\b', r'\bgit\s+push\s+heroku\b', r'\bgcloud\b.*\bdeploy\b',
-        r'\b(cdk|sam|serverless|sls)\s+deploy\b', r'\baws\s+cloudformation\s+(deploy|create-stack|update-stack)\b',
-        r'\bterraform\s+apply\b', r'\bpulumi\s+up\b', r'\bkubectl\s+(apply|create|rollout\s+(?!undo\b)|set\s+image)',
-        r'\bhelm\s+(install|upgrade)\b', r'\bwrangler\s+(deploy|publish)\b', r'\bfirebase\s+deploy\b',
-        r'\baz\b.*\b(deploy|up)\b', r'\bdocker\s+push\b', r'\b(npm|pnpm|yarn)\s+publish\b', r'\btwine\s+upload\b',
-        r'\bcargo\s+publish\b', r'\bgh\s+release\s+create\b'],
+        r'\bvercel\b.*(\bdeploy\b|--prod\b)', r'\bnetlify\b.*\bdeploy\b', r'\bfly(ctl)?@deploy\b', r'\brailway@up\b',
+        r'\bheroku\b(?!.*rollback).*\b(deploy|releases)\b', r'\bgit@push@heroku\b', r'\bgcloud\b.*\bdeploy\b',
+        r'\b(cdk|sam|serverless|sls)@deploy\b', r'\baws@cloudformation@(deploy|create-stack|update-stack)\b',
+        r'\bterraform@apply\b', r'\bpulumi@up\b', r'\bkubectl@(apply|create|rollout@(?!undo\b)|set@image)',
+        r'\bhelm@(install|upgrade)\b', r'\bwrangler@(deploy|publish)\b', r'\bfirebase@deploy\b',
+        r'\baz\b.*\b(deploy|up)\b', r'\bdocker@push\b', r'\b(npm|pnpm|yarn)@publish\b', r'\btwine@upload\b',
+        r'\bcargo@publish\b', r'\bgh@release@create\b'],
 }
+PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 MCP = {
     'irreversible': r'^delete_|_delete|rollback',
     'spend': r'buy|purchase|subscription|billing',
     'deploy': r'deploy|promote|publish',
 }
-READ_ONLY_TOOL = r'^(get|list|read|search|describe|query|count|aggregate|fetch)_'  # shortcut: a read never needs a yes
+# shortcut: a read never needs a yes, unless the name also holds an action word (get_and_delete_x)
+READ_WORDS = {'get', 'list', 'read', 'search', 'describe', 'query', 'count', 'aggregate', 'fetch'}
+ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subscribe', 'publish', 'promote', 'rollback',
+                'deploy', 'create', 'update', 'set', 'send'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
+LOG = 'user-words.log'
+LOG_KEEP, LOG_CHECK = 10, 5
 
 
 def flat(text):
     """Quotes and backslashes stripped, as settings-guard G3 does, so `ter"raform` still reads terraform."""
-    return re.sub(r'["\'`\\]', '', text)
+    return re.sub('["\'`]', '', text).replace(chr(92), '')
+
+
+def is_legion_run(raw):
+    """True for a plain `legion run ...` part: no substitution, redirect or subshell outside single quotes.
+    `.<backslash>legion run` and `legion.cmd run` count."""
+    if re.search(r'[$`()<>{}]', re.sub(r"'[^']*'", '', raw)):
+        return False
+    return bool(re.match(LEGION_RUN, re.sub(r'["\'`]', '', raw).replace(chr(92), '/'), re.I))
 
 
 def parts(command):
-    """The command's parts, `legion run ...` itself left out (it is never blocked)."""
-    return [p for p in re.split(r'[;&|\n]+', flat(command)) if not re.match(LEGION_RUN, p, re.I)]
+    """The command's parts (flat), `legion run ...` itself left out (it is never blocked)."""
+    return [flat(p) for p in re.split(r'[;&|\n]+', command) if not is_legion_run(p)]
 
 
 def kinds(tool_name, tool_input):
     """Every kind of approval the call needs, as a set."""
     found = set()
     if tool_name.startswith('mcp__'):
-        name = tool_name.lower().split('__')[-1]
-        if not re.match(READ_ONLY_TOOL, name):
-            found = {k for k, p in MCP.items() if re.search(p, name)}
+        name = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', tool_name.split('__')[-1]).lower()  # createDeployment
+        found = {k for k, p in MCP.items() if re.search(p, name)}
+        words = name.split('_')
+        if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
+            found = set()
     elif tool_name in ('Bash', 'PowerShell') and isinstance(tool_input.get('command'), str):
         for part in parts(tool_input['command']):
             found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
@@ -80,3 +102,36 @@ def allowed(state, kind, now):
         except (KeyError, TypeError, ValueError):
             continue
     return False
+
+
+def norm(text):
+    return ' '.join(text.split()).casefold()
+
+
+def log_path(project):
+    return Path(project) / '.legion' / LOG
+
+
+def record_words(project, text):
+    """Append the user's prompt to .legion/user-words.log (last 10 kept). Does nothing without a .legion folder."""
+    path = log_path(project)
+    if not path.parent.is_dir():
+        return
+    try:
+        lines = path.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        lines = []
+    lines = (lines + [json.dumps({'text': text})])[-LOG_KEEP:]
+    tmp = path.with_name(LOG + '.tmp')
+    tmp.write_text(chr(10).join(lines) + chr(10), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def said_by_user(project, said):
+    """True when `said` (whitespace collapsed, case folded) lies inside one of the last 5 prompts the user sent."""
+    try:
+        lines = log_path(project).read_text(encoding='utf-8').splitlines()[-LOG_CHECK:]
+        texts = [norm(json.loads(line)['text']) for line in lines if line.strip()]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return bool(norm(said)) and any(norm(said) in t for t in texts)

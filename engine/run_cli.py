@@ -249,6 +249,8 @@ def reopen(project, run, args) -> int:
         if later and s['status'] != 'skipped' or s['status'] == 'active':
             s['status'] = 'pending'
     stage['reason'] = args.reason
+    dropped = {s['slug'] for s in run['stages'][run['stages'].index(stage):]}  # a second pass asks again
+    run['approvals'] = [a for a in run['approvals'] if not isinstance(a, dict) or a.get('stage') not in dropped]
     run.update(current=None, status='running', waiting_for=None, paused=None)
     state.save(project, run)
     print(f'Sent the work back to {args.slug}. Next: legion run next')
@@ -263,6 +265,9 @@ def approve(project, run, args) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
+    if not approvals.said_by_user(project, said):
+        print('I can only record an approval in words the user actually typed. Ask them, and use their exact words.')
+        return 1
     run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
                   'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,
                   'progress_mark': '', 'paused': None, 'started_at': state.now()}
