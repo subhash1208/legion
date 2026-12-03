@@ -5,7 +5,7 @@ from pathlib import Path
 from . import machine, profile, routing_apply
 from .paths import claude_home
 from .runner import Runner
-from .security import detect_kind
+from . import security
 from .paths import legion_home
 
 NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
@@ -33,6 +33,9 @@ def parse(argv):
     prof.add_argument('pairs', nargs='*', metavar='name=value')
     mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
     mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
+    sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
+    sec.add_argument('mode', nargs='?', choices=list(security.RANK))
+    sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     return p.parse_args(argv)
 
@@ -70,7 +73,7 @@ def set_fields(home, pairs) -> int:
 
 
 def machine_check(home, env, save: bool) -> int:
-    m = machine.check(Runner(), [Path.home(), Path.cwd()], detect_kind(env))
+    m = machine.check(Runner(), [Path.home(), Path.cwd()], security.detect_kind(env))
     lite, why = machine.suggest_lite(m)
     disk = {'hdd': 'a spinning hard disk', 'ssd': 'a solid-state disk', 'unknown': 'a disk I could not identify'}[m['disk']]
     memory = f"{m['ram_gb']:g} GB of memory" if m['ram_gb'] else 'memory I could not measure'
@@ -104,6 +107,14 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     home = legion_home(env)
     if args.cmd == 'profile':
         return set_fields(home, args.pairs) if args.action == 'set' else show(home)
+    if args.cmd == 'security':
+        if not args.mode:
+            print(security.describe(home))
+            return 0
+        code, message = security.change(home, claude_home(env), args.mode, from_claude=from_claude(env, stdin),
+                                        kind=security.detect_kind(env), project=args.project and args.project.resolve())
+        print(message)
+        return code
     if args.cmd == 'apply':
         return apply(home, env)
     if args.cmd == 'machine':

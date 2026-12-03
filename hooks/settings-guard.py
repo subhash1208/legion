@@ -5,6 +5,7 @@ Settings hold the permission rules, so any write could loosen them, however harm
 The plugin files hold this guard, so writing them could switch it off.
 """
 import fnmatch
+import json
 import ntpath
 import os
 import re
@@ -168,6 +169,26 @@ def shell_reason(command, cwd):
     return None if reason is None or read_only(command) else reason
 
 
+# G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).
+LEGION_SECURITY = r"(?:\blegion(?:\.cmd)?|\blegion_cli)\s+security\s+(automatic|sandboxed|manual)\b"
+RANK = {"automatic": 0, "sandboxed": 1, "manual": 2}
+SECURITY_MESSAGE = "Loosening security is done only by you, in your own terminal: legion security <mode>."
+
+
+def security_reason(command):
+    home = os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))
+    try:
+        with open(os.path.join(home, "security.json"), encoding="utf-8-sig") as f:
+            current = json.load(f).get("mode")
+    except (OSError, ValueError, AttributeError):
+        current = None
+    floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
+    for target in re.findall(LEGION_SECURITY, re.sub(r"[\"'`]", "", command), re.I):
+        if RANK[target.lower()] < floor:
+            return SECURITY_MESSAGE
+    return None
+
+
 def check(tool, args, data):
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     if tool in FILE_TOOLS:
@@ -175,7 +196,8 @@ def check(tool, args, data):
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
-    return shell_reason(shell_command(tool, args), cwd)
+    command = shell_command(tool, args)
+    return security_reason(command) or shell_reason(command, cwd)
 
 
 run_guard("settings-guard", check)

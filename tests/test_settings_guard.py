@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, unittest
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
@@ -229,3 +229,39 @@ class SettingsGuard(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LegionSecurityCommand(unittest.TestCase):
+    """G3: Claude may run `legion security` only to tighten (the CLI refuses too; this is the second layer)."""
+
+    def home(self, mode=None):
+        home = tempfile.mkdtemp()
+        if mode:
+            with open(os.path.join(home, 'security.json'), 'w', encoding='utf-8') as f:
+                json.dump({'mode': mode}, f)
+        return home
+
+    def test_loosening_blocked(self):
+        home = self.home('manual')
+        for command in ('legion security automatic', 'legion security sandboxed', 'env -u CLAUDECODE legion security automatic',
+                        'script -qc "legion security automatic" /dev/null', 'legion.cmd  security  automatic',
+                        'python -m installer.legion_cli security automatic', 'l"e"gion security automatic',
+                        'legion security automatic --project .'):
+            with self.subTest(command=command):
+                r = run('Bash', _legion_home=home, command=command)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(b'terminal', r.stderr)
+        r = run('PowerShell', _legion_home=home, command='legion security automatic')
+        self.assertEqual(r.returncode, 2)
+
+    def test_tightening_and_reading_allowed(self):
+        home = self.home('automatic')
+        for command in ('legion security manual', 'legion security sandboxed', 'legion security', 'legion profile',
+                        'legion apply', 'legion security automatic'):  # same mode: no change
+            with self.subTest(command=command):
+                self.assertEqual(run('Bash', _legion_home=home, command=command).returncode, 0)
+
+    def test_unrecorded_counts_as_strictest(self):
+        home = self.home()
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security automatic').returncode, 2)
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security manual').returncode, 0)
