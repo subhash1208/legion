@@ -65,7 +65,7 @@ Under `.legion/operation/incident-response/` write:
 - `incident-plan.md`: how an incident is declared, run, communicated and reviewed afterwards.
 - `escalation-matrix.md`: who is called, in what order, for which severity.
 
-Runbooks may name destructive or paid steps (a restore over live data, a failover). Mark each one as needing the user's yes first.
+Runbooks may name destructive or paid steps (a restore over live data, a failover). Any restore, failover or rollback needs the user's yes first, with the exact command named in the question; on a yes, run `legion run approve irreversible --said "<their exact words>"` (or `legion run approve deploy --said "<their exact words>"` for a redeploy). Mark each such step in the runbook accordingly.
 
 ### Last Step: Finish
 

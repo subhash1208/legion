@@ -61,7 +61,7 @@ If you use `[Answer]:` tags, fill every one with the decided answer or a stated 
 
 ### Step 3: Design and Run the Tests
 
-Design the load test plan and write it to `load-test-plan.md`. Run the tests against a production-like environment, never against production, and judge the results with your host's monitoring and tracing evidence. A load test that costs money, or that runs against a shared or live system, needs the user's yes first with the cost stated (`legion run approve spend --said "<their exact words>"`). If the answer is no, say which targets could not be validated.
+Design the load test plan and write it to `load-test-plan.md`. Run the tests against a production-like environment, never against production, and judge the results with your host's monitoring and tracing evidence. A load test that costs money, or that runs against a shared or live system, needs the user's yes first with the cost stated (`legion run approve spend --said "<their exact words>"`). If the user declines, say which targets could not be validated.
 
 ### Step 4: Write the Artifacts
 

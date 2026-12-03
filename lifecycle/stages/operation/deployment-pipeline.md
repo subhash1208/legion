@@ -69,7 +69,7 @@ If you use `[Answer]:` tags, fill every one with the decided answer or a stated 
 Under `.legion/operation/deployment-pipeline/` write:
 - `cd-config.md`: the pipeline configuration and the environment promotion matrix. Also create the real pipeline file in the repository when the plan calls for it.
 - `deployment-strategy.md`: the strategy, the gates and the production approval step. State that every production deploy needs the user's recorded yes.
-- `rollback-runbook.md`: the exact steps to undo a deployment, and how to tell when to do it.
+- `rollback-runbook.md`: the exact steps to undo a deployment, and how to tell when to do it. Rolling back changes production, so state that it needs the user's yes first (`legion run approve irreversible --said "<their exact words>"`) unless automatic rollback was approved with the deploy.
 
 ### Last Step: Finish
 

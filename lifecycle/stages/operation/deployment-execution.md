@@ -68,9 +68,11 @@ If the host is AWS, hand the identity and credential check to `legion-aws-platfo
 
 ### Step 3: Get the User's Approval, then Deploy
 
-Deploying is never automatic. Ask the user in plain words: what will be deployed, to which environment, at what cost if any, and whether a rollback is ready. Wait for an explicit yes through `legion run wait "<question>"`. When the user says yes, run `legion run approve deploy --said "<their exact words>"` (add `legion run approve spend --said "<their words>"` when the deployment costs money), and only then deploy. A guard blocks deploy, paid and destructive commands that have no recorded approval. If the answer is no or unclear, stop and do not deploy.
+Deploying is never automatic. Ask the user in plain words, in one question: what will be deployed, to which environment, at what cost if any, and that you will roll back automatically with the runbook if it fails ("deploy, and roll back automatically if it fails"). Wait for an explicit yes through `legion run wait "<question>"`. When the user says yes, record both with their exact words: `legion run approve deploy --said "<their exact words>"` and `legion run approve irreversible --said "<their exact words>"` (add `legion run approve spend --said "<their words>"` when the deployment costs money), and only then deploy. A guard blocks deploy, paid and destructive commands that have no recorded approval. If the user said yes to deploying but not to automatic rollback, a rollback needs its own plain-words question and `legion run approve irreversible --said "<their exact words>"` first. If the user declines, stop the step and run `legion run skip deployment-execution --reason "the user declined the deployment"`. If the answer is unclear, ask again with `legion run wait`.
 
-After the approval, push the artifacts through the pipeline, run the migrations if needed, run the smoke tests and validate the health checks. If a smoke test or health check fails, roll back with the runbook and report the failure; never press on.
+Every migration must have a stated way back. A migration that drops or rewrites data, or cannot be undone, needs its own yes first: say in plain words what data is at risk, wait through `legion run wait "<question>"`, and run `legion run approve irreversible --said "<their exact words>"` before running it.
+
+After the approval, push the artifacts through the pipeline, run the migrations if needed, run the smoke tests and validate the health checks. If a smoke test or health check fails, roll back with the runbook (covered by the approval above, or ask first as described) and report the failure; never press on.
 
 ### Step 4: Write the Artifacts
 
