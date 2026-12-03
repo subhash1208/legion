@@ -246,7 +246,8 @@ class LegionSecurityCommand(unittest.TestCase):
         for command in ('legion security automatic', 'legion security sandboxed', 'env -u CLAUDECODE legion security automatic',
                         'script -qc "legion security automatic" /dev/null', 'legion.cmd  security  automatic',
                         'python -m installer.legion_cli security automatic', 'l"e"gion security automatic',
-                        'legion security automatic --project .'):
+                        'legion security automatic --project .', r'legion security auto\matic',
+                        r'leg\ion secu\rity automatic'):
             with self.subTest(command=command):
                 r = run('Bash', _legion_home=home, command=command)
                 self.assertEqual(r.returncode, 2, r.stderr)

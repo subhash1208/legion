@@ -25,6 +25,20 @@ def from_claude(env, stdin) -> bool:
         return True
 
 
+def confirm(question: str) -> bool:
+    """Ask on the terminal device itself, not stdin, so piped input cannot answer. No terminal means no."""
+    try:
+        if os.name == 'nt':
+            with open('CONOUT$', 'w', encoding='utf-8') as out, open('CONIN$', encoding='utf-8') as inp:
+                out.write(question); out.flush()
+                return inp.readline().strip().lower() == 'yes'
+        with open('/dev/tty', 'r+', encoding='utf-8') as tty:
+            tty.write(question); tty.flush()
+            return tty.readline().strip().lower() == 'yes'
+    except OSError:
+        return False
+
+
 def parse(argv):
     p = argparse.ArgumentParser(prog='legion', description="Show or change Legion's settings.")
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -112,7 +126,8 @@ def main(argv=None, *, env=None, stdin=None) -> int:
             print(security.describe(home))
             return 0
         code, message = security.change(home, claude_home(env), args.mode, from_claude=from_claude(env, stdin),
-                                        kind=security.detect_kind(env), project=args.project and args.project.resolve())
+                                        kind=security.detect_kind(env), project=args.project and args.project.resolve(),
+                                        confirm=lambda q: confirm(q))
         print(message)
         return code
     if args.cmd == 'apply':

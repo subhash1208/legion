@@ -148,22 +148,44 @@ RANK = {'automatic': 0, 'sandboxed': 1, 'manual': 2}
 NAMES = {'automatic': 'Automatic', 'sandboxed': 'Sandboxed (locked box)', 'manual': 'Manual'}
 
 
+def settings_rank(settings: dict) -> int | None:
+    """How strict a settings file is by itself: auto mode, sandbox on, or manual; None when it says nothing."""
+    perms = settings.get('permissions') if isinstance(settings.get('permissions'), dict) else {}
+    sandbox = settings.get('sandbox') if isinstance(settings.get('sandbox'), dict) else {}
+    if perms.get('defaultMode') == 'auto': return RANK['automatic']
+    if sandbox.get('enabled'): return RANK['sandboxed']
+    if perms.get('defaultMode') in ('default', 'manual'): return RANK['manual']
+    return None
+
+
 def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: str,
-           project: Path | None = None) -> tuple[int, str]:
-    """(exit code, plain message). 0 done, 2 not possible here, 3 loosening refused because Claude asked."""
+           project: Path | None = None, confirm=None) -> tuple[int, str]:
+    """(exit code, plain message). 0 done, 2 not possible here, 3 loosening refused (Claude asked, or not confirmed)."""
     if mode not in available_modes(kind):
         return 2, NO_SANDBOX_WINDOWS if kind == 'windows' else NO_SANDBOX_WSL1 if kind == 'wsl1' else f'"{mode}" is not available here.'
-    rec = read_record(home)
-    current = rec['mode'] if rec else None
     if project and mode == 'automatic':
         return 2, 'Automatic mode only works for all projects; run `legion security automatic` in your terminal.'
-    if from_claude and RANK[mode] < RANK.get(current, RANK['manual']):
-        return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'
-                   + (f' --project {project}' if project else '') + '. This is so text Claude reads can never talk it '
-                   'into loosening your security. It also means it cannot be done from your phone.')
     path = (project / '.claude' / 'settings.local.json') if project else claude_dir / 'settings.json'
     try:
         settings = read_settings(path)
+        user = settings if not project else read_settings(claude_dir / 'settings.json')
+    except FloorError as e:
+        return 2, f'{path}: {e}'
+    # The current strictness comes from the record AND the files themselves, stricter wins: the record's folder can
+    # be pointed elsewhere by whoever runs the command, the settings file being changed cannot lie about itself.
+    rec = read_record(home)
+    known = [r for r in (RANK.get(rec['mode']) if rec else None, settings_rank(user)) if r is not None]
+    current = max(known) if known else RANK['manual']
+    if project and settings_rank(settings) is not None:
+        current = settings_rank(settings)
+    if RANK[mode] < current:
+        if from_claude:
+            return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'
+                       + (f' --project {project}' if project else '') + '. This is so text Claude reads can never talk '
+                       'it into loosening your security. It also means it cannot be done from your phone.')
+        if confirm and not confirm(f'This loosens security to {NAMES[mode]} mode. Type yes to go ahead: '):
+            return 3, 'Not changed.'
+    try:
         if not project and mode == 'automatic' and auto_disabled(settings):
             return 2, 'Automatic mode is turned off in your settings or by your organization.'
         merged, _ = apply_mode(settings, mode, overwrite=True)

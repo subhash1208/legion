@@ -183,7 +183,7 @@ def security_reason(command):
     except (OSError, ValueError, AttributeError):
         current = None
     floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
-    for target in re.findall(LEGION_SECURITY, re.sub(r"[\"'`]", "", command), re.I):
+    for target in re.findall(LEGION_SECURITY, re.sub(r"[\"'`\\]", "", command), re.I):  # quotes, escapes
         if RANK[target.lower()] < floor:
             return SECURITY_MESSAGE
     return None

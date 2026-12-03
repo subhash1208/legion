@@ -11,6 +11,7 @@ class Tty(io.StringIO):
         return True
 
 
+REAL_CONFIRM = legion_cli.confirm  # setUp replaces it for the other tests
 CLAUDE = {'CLAUDE_CODE_CHILD_SESSION': '1', 'CLAUDECODE': '1'}
 
 
@@ -22,6 +23,9 @@ class LegionSecurity(unittest.TestCase):
         self.kind = mock.patch.object(security, 'detect_kind', return_value='linux')
         self.kind.start()
         self.addCleanup(self.kind.stop)
+        self.yes = mock.patch.object(legion_cli, 'confirm', return_value=True)  # the person types yes
+        self.yes.start()
+        self.addCleanup(self.yes.stop)
 
     def cli(self, *argv, env=None, stdin=None):
         out = io.StringIO()
@@ -68,6 +72,37 @@ class LegionSecurity(unittest.TestCase):
         s = self.settings()
         self.assertEqual((s['permissions']['defaultMode'], s['sandbox']['enabled'], s['theme']), ('auto', False, 'dark'))
         self.assertEqual((self.record()['mode'], self.record()['by']), ('automatic', 'terminal'))
+
+    def test_fake_record_cannot_unlock_loosening(self):
+        # Claude points LEGION_HOME at a record that claims automatic; the real settings say manual
+        self.claude.mkdir()
+        (self.claude / 'settings.json').write_text('{"permissions": {"defaultMode": "default"}}', encoding='utf-8')
+        fake = Path(tempfile.mkdtemp())
+        security.write_record(fake, 'automatic')
+        code, _ = self.cli('security', 'automatic', env={**CLAUDE, 'LEGION_HOME': str(fake)})
+        self.assertEqual(code, 3)
+        self.assertEqual(self.settings()['permissions']['defaultMode'], 'default')
+
+    def test_project_compares_with_the_project_file(self):
+        security.write_record(self.home, 'automatic')
+        local = self.project / '.claude' / 'settings.local.json'
+        local.parent.mkdir()
+        local.write_text('{"permissions": {"defaultMode": "default"}}', encoding='utf-8')  # project is manual
+        self.assertEqual(self.cli('security', 'sandboxed', '--project', str(self.project), env=CLAUDE)[0], 3)
+
+    def test_terminal_loosening_needs_typed_yes(self):
+        security.write_record(self.home, 'manual')
+        with mock.patch.object(legion_cli, 'confirm', return_value=False):
+            code, out = self.cli('security', 'automatic')
+        self.assertEqual(code, 3)
+        self.assertEqual(self.record()['mode'], 'manual')
+        with mock.patch.object(legion_cli, 'confirm', return_value=False) as asked:
+            self.assertEqual(self.cli('security', 'manual')[0], 0)  # tightening needs no confirmation
+            asked.assert_not_called()
+
+    def test_confirm_without_a_terminal_is_no(self):
+        with mock.patch('builtins.open', side_effect=OSError('no tty')):
+            self.assertFalse(REAL_CONFIRM('loosen?'))
 
     def test_sandboxed_refused_on_windows(self):
         with mock.patch.object(security, 'detect_kind', return_value='windows'):
