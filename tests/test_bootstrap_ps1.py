@@ -15,7 +15,7 @@ def ps(args, env=None, **kw):
                           capture_output=True, text=True, env=e, stdin=subprocess.DEVNULL, timeout=120, **kw)
 
 
-@unittest.skipUnless(PS, 'no PowerShell')
+@unittest.skipUnless(PS and os.name == 'nt', 'install.ps1 is the Windows installer')
 class BootstrapPs1(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

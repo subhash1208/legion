@@ -16,6 +16,12 @@ class LauncherTest(unittest.TestCase):
             env['PATH'] = path
         return subprocess.run([SH, str(RUN), hook], input=PAYLOAD.encode(), capture_output=True, env=env, timeout=60)
 
+    def no_python_path(self, empty):
+        # only sh on PATH: on Linux and macOS its folder (/usr/bin) also holds python3, so link sh alone
+        if os.name == 'nt': return empty + os.pathsep + os.path.dirname(SH)  # Git's sh folder has no Python
+        os.symlink(SH, os.path.join(empty, 'sh'))
+        return empty
+
     def test_guard_runs_with_python(self):
         result = self.run_hook('safety-guard')
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -23,13 +29,13 @@ class LauncherTest(unittest.TestCase):
 
     def test_guard_blocks_without_python(self):
         with tempfile.TemporaryDirectory() as empty:
-            result = self.run_hook('safety-guard', path=empty + os.pathsep + os.path.dirname(SH))
+            result = self.run_hook('safety-guard', path=self.no_python_path(empty))
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn(b'Python', result.stderr)
 
     def test_context_hook_silent_without_python(self):
         with tempfile.TemporaryDirectory() as empty:
-            result = self.run_hook('session-rules', path=empty + os.pathsep + os.path.dirname(SH))
+            result = self.run_hook('session-rules', path=self.no_python_path(empty))
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unknown_hook_blocks(self):
