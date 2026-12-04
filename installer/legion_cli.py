@@ -51,6 +51,7 @@ def parse(argv):
     sec.add_argument('mode', nargs='?', choices=list(security.RANK))
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sub.add_parser('run', help='drive a lifecycle run: legion run --help')
+    sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     return p.parse_args(argv)
 
@@ -125,6 +126,9 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if argv[:1] == ['run']:  # the run commands take their own arguments
         from engine import run_cli
         return run_cli.main(argv[1:], env=env)
+    if argv[:1] == ['setup']:  # likewise: setup takes its own subcommands
+        from engine import setup_cli
+        return setup_cli.main(argv[1:], env=env)
     try:
         args = parse(argv)
     except SystemExit as exc:
