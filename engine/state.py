@@ -1,5 +1,6 @@
 """The run state: <project>/.legion/state.yaml. Only `legion run` writes it."""
 import datetime
+import os
 from pathlib import Path
 
 from engine import miniyaml
@@ -16,6 +17,19 @@ class StateError(Exception):
 
 def path(project) -> Path:
     return Path(project) / '.legion' / 'state.yaml'
+
+
+def find_project(env, cwd=None) -> Path:
+    """CLAUDE_PROJECT_DIR when set; else the nearest folder at or above cwd holding .legion/state.yaml, then .legion/; else cwd.
+    Claude's Bash keeps its cd between calls and gets no CLAUDE_PROJECT_DIR, so a subfolder must still find the run."""
+    if env.get('CLAUDE_PROJECT_DIR'):
+        return Path(env['CLAUDE_PROJECT_DIR'])
+    here = Path(cwd or os.getcwd())
+    for marker in ('state.yaml', ''):
+        for d in (here, *here.parents):
+            if (d / '.legion' / marker).exists():
+                return d
+    return here
 
 
 def now() -> str:

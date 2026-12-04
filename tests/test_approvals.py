@@ -44,6 +44,43 @@ class Classify(unittest.TestCase):
             'kubectl rollout undo d/x', 'vercel rollback', 'heroku rollback', 'heroku releases:rollback'],
             ['kubectl get pods', 'gcloud sql instances list', 'echo hello'])
 
+    def test_readers_and_non_executing_git_are_not_classified(self):
+        self.check('deploy', ['terraform apply', 'cd x && terraform apply', 'echo hi; terraform apply'],
+                   ['grep -rn "terraform apply" .', 'rg "npm publish" src', 'cat deploy.md; echo vercel deploy',
+                    'git commit -m "Add terraform apply step"', 'git log --grep="npm publish"', 'git show HEAD',
+                    'git diff main', 'git grep "terraform apply"', 'git status', 'sed -n 1,5p x | head', 'find . -name "terraform apply"',
+                    'ls', 'printf "kubectl apply"', 'echo "vercel deploy"', 'vercel logs x', 'vercel inspect x', 'vercel logs my-deploy.vercel.app', 'vercel inspect d --prod',
+                    'tail -f log | grep "docker push"', 'less notes'])
+        self.assertEqual(sh('sed -i s/a/b/ x; terraform apply'), 'deploy')
+        for c in ('echo $(terraform apply)', 'cat `terraform apply`', 'find . -exec terraform apply ;', 'sed -i x terraform apply'):
+            self.assertEqual(sh(c), 'deploy', c)
+        self.assertEqual(sh('grep x y && terraform destroy'), 'irreversible')
+
+    def test_more_patterns(self):
+        self.check('deploy', ['npm run deploy', 'pnpm run deploy:prod', 'yarn run deploy-all', 'bun run deploy', 'make deploy',
+                              'make deploy-prod', 'prisma migrate deploy', 'npx prisma migrate deploy', 'supabase db push'],
+                   ['npm run build', 'make build', 'prisma migrate dev', 'supabase db pull', 'npm run test'])
+        self.check('irreversible', ['dropdb mydb', 'git push --force origin x', 'git push -f', 'git push origin main --force',
+                                    'git push -f origin x'],
+                   ['git push --force-with-lease origin x', 'git push origin main', 'git push --follow-tags'])
+        c = lambda n: approvals.classify(n, {})
+        self.assertEqual(c('mcp__v__assign_alias'), 'deploy')
+        self.assertEqual(c('mcp__v__start_rolling_release'), 'deploy')
+        self.assertEqual(c('mcp__v__complete_rolling_release'), 'deploy')
+        self.assertEqual(c('mcp__v__create_or_transfer_domain'), 'spend')
+        self.assertIsNone(c('mcp__v__get_rolling_release'))
+        self.assertIsNone(c('mcp__v__list_aliases'))
+
+    def test_memory_tools_are_exempt(self):
+        c = lambda n: approvals.classify(n, {})
+        for n in ('mcp__memory__delete_observations', 'mcp__memory__delete_entities', 'mcp__memory__delete_relations'):
+            self.assertIsNone(c(n), n)
+        self.assertEqual(c('mcp__other__delete_entities'), 'irreversible')
+
+    def test_monitor_is_classified_like_bash(self):
+        self.assertEqual(approvals.classify('Monitor', {'command': 'terraform apply'}), 'deploy')
+        self.assertIsNone(approvals.classify('Monitor', {'command': 'tail -f x'}))
+
     def test_legion_run_is_not_classified_but_its_neighbours_are(self):
         self.assertIsNone(sh('legion run approve deploy --said "terraform apply"'))
         self.assertIsNone(sh('legion run status'))

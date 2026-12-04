@@ -36,6 +36,8 @@ def parser():
     w = sub.add_parser('wait', help='wait for an answer from the user')
     w.add_argument('question')
     sub.add_parser('continue', help='the user answered, carry on')
+    pa = sub.add_parser('pause', help='the user wants a break: stop the run until `legion run next`')
+    pa.add_argument('--reason', default='')
     r = sub.add_parser('reopen', help='send finished work back to a stage')
     r.add_argument('slug')
     r.add_argument('--reason', required=True)
@@ -48,7 +50,7 @@ def parser():
 
 
 def project_dir(env) -> Path:
-    return Path(env.get('CLAUDE_PROJECT_DIR') or os.getcwd())
+    return state.find_project(env)
 
 
 def _find(run, slug):
@@ -138,7 +140,7 @@ def next_stage(project, run, as_json, root) -> int:
         return 0
     if run['status'] in ('waiting', 'stuck'):
         why = f'waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue' \
-            if run['status'] == 'waiting' else 'stuck. Tell the user and see: legion run status'
+            if run['status'] == 'waiting' else 'stuck. Tell the user what stopped, and when they say so run: legion run continue'
         print(f'The run is {why}')
         return 1
     active = [s for s in run['stages'] if s['status'] == 'active']
@@ -226,6 +228,16 @@ def wait(project, run, question) -> int:
     return 0
 
 
+def pause(project, run, reason) -> int:
+    if run['status'] != 'running':
+        print(f'The run is {run["status"]}, so there is nothing to pause.')
+        return 1
+    run.update(status='paused', paused={'reason': 'user', 'at': state.now(), **({'note': reason} if reason else {})})
+    state.save(project, run)
+    print('Paused. When the user says to go on, run: legion run next')
+    return 0
+
+
 def resume(project, run) -> int:
     if run['status'] not in ('waiting', 'paused', 'stuck'):
         print(f'The run is {run["status"]}, so there is nothing to continue.')
@@ -258,7 +270,7 @@ def reopen(project, run, args) -> int:
     return 0
 
 
-def approve(project, run, args) -> int:
+def approve(project, run, args, env) -> int:
     said = args.said.strip()
     if args.kind not in approvals.KINDS:
         print(f'I do not know the approval kind "{args.kind}". It is one of: ' + ', '.join(approvals.KINDS) + '.')
@@ -266,7 +278,7 @@ def approve(project, run, args) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
-    if not approvals.said_by_user(project, said):
+    if not approvals.said_by_user(project, said, env):
         print('I can only record an approval in words the user actually typed. Ask them, and use their exact words.')
         return 1
     run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
@@ -296,6 +308,9 @@ def status(run, as_json) -> int:
 
 
 def main(argv, *, env=None, root=None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # a request with an emoji must not crash a cp1252 console
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
     env = os.environ if env is None else env
     root = Path(root) if root else PLUGIN_ROOT / 'lifecycle'
     try:
@@ -310,7 +325,7 @@ def main(argv, *, env=None, root=None) -> int:
             return work_types(root)
         run = state.load(project)
         if args.cmd == 'approve':
-            return approve(project, run, args)
+            return approve(project, run, args, env)
         if run is not None and not run['stages']:  # only approvals so far
             run = None
         if run is None:
@@ -331,6 +346,8 @@ def main(argv, *, env=None, root=None) -> int:
             return done(project, run, args, root, env)
         if args.cmd == 'wait':
             return wait(project, run, args.question)
+        if args.cmd == 'pause':
+            return pause(project, run, args.reason)
         if args.cmd == 'continue':
             return resume(project, run)
         if args.cmd == 'reopen':
