@@ -1,4 +1,4 @@
-import hashlib, io, tempfile, unittest
+import hashlib, io, os, shutil, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -139,6 +139,36 @@ class SkillInstall(unittest.TestCase):
     def test_refusal_with_no_drafts(self):
         with self.assertRaises(si.InstallError):
             si.install(self.project, 'yes')
+        self.assertFalse((self.project / '.claude').exists())
+        self.assertFalse((self.project / si.REPORT).exists())
+        self.assertFalse(setup.path(self.project).exists())
+
+    def test_draft_folder_with_dots_refused(self):
+        self.make_draft('legion-a..b')  # a folder literally named '..' cannot exist, so '..' inside a name is the case
+        with self.assertRaisesRegex(si.InstallError, 'legion-a..b'):
+            si.install(self.project, 'yes')
+        self.assertFalse((self.project / '.claude').exists())
+
+    def test_draft_name_must_match_folder(self):
+        self.make_draft('legion-python')
+        wrong = self.project / si.DRAFTS / 'legion-web' / 'SKILL.md'
+        wrong.parent.mkdir(parents=True)
+        wrong.write_bytes(draft_text('legion-python', '- a').encode('utf-8'))
+        with self.assertRaisesRegex(si.InstallError, 'legion-web'):
+            si.install(self.project, 'yes')
+        self.assertFalse((self.project / '.claude').exists())
+
+    def test_symlinked_skills_folder_refused(self):
+        outside = Path(tempfile.mkdtemp())
+        self.make_draft('legion-python')
+        (self.project / '.claude').mkdir()
+        try:
+            os.symlink(outside, self.project / '.claude' / 'skills', target_is_directory=True)
+        except OSError:
+            self.skipTest('symlinks need privilege on this platform')
+        with self.assertRaisesRegex(si.InstallError, 'points outside this project'):
+            si.install(self.project, 'yes')
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_cli_install_skills(self):
         self.make_draft('legion-python')
@@ -149,7 +179,6 @@ class SkillInstall(unittest.TestCase):
         self.assertIn('Review these files and commit them when you are ready.', out.getvalue())
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(setup_cli.main(['install-skills', '--answer', 'maybe'], env=self.env), 2)
-        import shutil
         shutil.rmtree(self.project / si.DRAFTS / 'legion-python')
         self.make_draft('Legion-X')
         err = io.StringIO()

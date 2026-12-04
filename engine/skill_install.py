@@ -66,9 +66,17 @@ def _recorded(data: dict) -> dict:
     return out
 
 
+def _inside(project: Path, path: Path) -> Path:
+    resolved = path.resolve()  # follows symlinks and junctions, so a cloned repo cannot point writes elsewhere
+    if not resolved.is_relative_to(project.resolve()):
+        raise InstallError(f'{path.relative_to(project).as_posix()} points outside this project, '
+                           'so I did not write anything.')
+    return resolved
+
+
 def _drafts(project: Path) -> list[tuple[str, str]]:
     root = project / DRAFTS
-    dirs = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+    dirs =sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
     if not dirs:
         raise InstallError('There are no drafted skills to install. Nothing was written.')
     if len(dirs) > MAX_SKILLS:
@@ -88,6 +96,9 @@ def _drafts(project: Path) -> list[tuple[str, str]]:
         problems = skill_problems(text)
         if problems:
             raise InstallError(f'The draft {d.name} is not ready: {"; ".join(problems)}. Nothing was written.')
+        if frontmatter(text)[0].get('name') != d.name:
+            raise InstallError(f'The draft folder {d.name} has a different name in its frontmatter; '
+                               'they must match. Nothing was written.')
         found.append((d.name, text))
     return found
 
@@ -102,6 +113,8 @@ def install(project, answer: str) -> list[dict]:
     if answer not in ('yes', 'no'):
         raise InstallError(f'The answer must be yes or no, not {answer!r}.')
     project = Path(project)
+    for path in (DRAFTS, REPORT, TARGET, setup.path(project).relative_to(project).as_posix()):
+        _inside(project, project / path)  # every fixed destination is checked before the first read or write
     data = setup.load(project)
     if answer == 'no':
         _write_report(project, 'no', [])
@@ -110,6 +123,9 @@ def install(project, answer: str) -> list[dict]:
 
     recorded = _recorded(data)
     drafts = _drafts(project)  # every check runs before the first write
+    for name, _ in drafts:
+        for leaf in ('SKILL.md', 'SKILL.proposed.md'):
+            _inside(project, project / TARGET / name / leaf)
     plan = []  # (result, text to write or None, proposal text or None, sha1 of the bytes to record or None)
     for name, text in drafts:
         rel = f'{TARGET}/{name}/SKILL.md'
