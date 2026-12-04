@@ -2,7 +2,7 @@ import io, json, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from engine import gate, graph, run_cli, state
+from engine import gate, graph, run_cli, skill_install, state
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,6 +110,78 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.check(optional=('extra',)), [])
         self.put('extra', 'TODO')
         self.assertEqual(len(self.check(optional=('extra',))), 1)
+
+
+class GeneratedSkills(unittest.TestCase):
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.project, self.lifecycle = base / 'proj', base / 'lifecycle'
+        self.project.mkdir()
+        (self.lifecycle / 'templates').mkdir(parents=True)
+        self.stage = graph.Stage(slug='skill-generation', phase='inception', path=Path('x'), lead=None, mode=None,
+                                 reviewer=None, produces=['generated-skills'], optional_produces=[], consumes=[],
+                                 requires_stage=[], scopes=[], execution=None, summary_confirmation=False)
+        self.report = self.project / '.legion' / 'inception' / 'skill-generation' / 'generated-skills.md'
+
+    def draft(self, name='legion-testing', body='- rule one'):
+        p = self.project / skill_install.DRAFTS / name / 'SKILL.md'
+        p.parent.mkdir(parents=True, exist_ok=True)
+        text = (f'---\nname: {name}\ndescription: Rules for {name}\n---\n{skill_install.MARKER} test -->\n'
+                f'# {name}\n\n{body}\n\n## Sources\n\n- https://example.org (read 2026-12-05)\n')
+        p.write_bytes(text.encode('utf-8'))
+
+    def check(self):
+        return gate.check(self.project, self.stage, self.lifecycle)
+
+    def write_report(self, body):
+        self.report.parent.mkdir(parents=True, exist_ok=True)
+        self.report.write_bytes(('\n'.join(body) + '\n').encode('utf-8'))
+
+    def skills_report(self, answer, *entries):
+        self.write_report([f'answer: {answer}', '', '# Generated Skills', '', '## Skills', '', *entries])
+
+    def test_report_from_install_passes(self):
+        self.draft()
+        skill_install.install(self.project, 'yes')
+        self.assertEqual(self.check(), [])
+
+    def test_no_answer_with_none_passes(self):
+        skill_install.install(self.project, 'no')
+        self.assertEqual(self.check(), [])
+
+    def test_written_file_deleted_is_a_problem(self):
+        self.draft()
+        skill_install.install(self.project, 'yes')
+        (self.project / '.claude/skills/legion-testing/SKILL.md').unlink()
+        out = self.check()
+        self.assertTrue(any('.claude/skills/legion-testing/SKILL.md' in p for p in out), out)
+
+    def test_written_file_without_marker_is_a_problem(self):
+        self.draft()
+        skill_install.install(self.project, 'yes')
+        f = self.project / '.claude/skills/legion-testing/SKILL.md'
+        f.write_text(f.read_text(encoding='utf-8').replace(skill_install.MARKER, '<!-- x'), encoding='utf-8')
+        out = self.check()
+        self.assertTrue(any('marker' in p for p in out), out)
+
+    def test_yes_with_only_none_is_a_problem(self):
+        self.skills_report('yes', '- none')
+        self.assertTrue(self.check(), 'answer yes with only "- none" must fail')
+
+    def test_missing_answer_line_is_a_problem(self):
+        self.write_report(['# Generated Skills', '', '## Skills', '', '- none'])
+        out = self.check()
+        self.assertTrue(any('answer' in p for p in out), out)
+
+    def test_path_outside_skills_folder_is_a_problem(self):
+        self.skills_report('yes', '- ../x/SKILL.md (written)')
+        out = self.check()
+        self.assertTrue(any('../x/SKILL.md' in p for p in out), out)
+
+    def test_kept_file_must_exist(self):
+        self.skills_report('yes', '- .claude/skills/legion-gone/SKILL.md (kept)')
+        out = self.check()
+        self.assertTrue(any('legion-gone' in p for p in out), out)
 
 
 class Done(unittest.TestCase):
