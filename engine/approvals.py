@@ -37,14 +37,14 @@ PATTERNS = {
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 MCP = {
-    'irreversible': r'^delete_|_delete|rollback',
+    'irreversible': r'(?:^|_)(?:delete|destroy|drop|remove|purge|terminate|wipe|reset)(?:_|$)|rollback',
     'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain',
     'deploy': r'deploy|promote|publish|assign_alias|rolling_release',
 }
 # shortcut: a read never needs a yes, unless the name also holds an action word (get_and_delete_x)
 READ_WORDS = {'get', 'list', 'read', 'search', 'describe', 'query', 'count', 'aggregate', 'fetch'}
 ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subscribe', 'publish', 'promote', 'rollback',
-                'deploy', 'create', 'update', 'set', 'send'}
+                'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
 
@@ -176,11 +176,32 @@ def record_words(project, text, env=None):
     write_atomic(path, chr(10).join((lines + [json.dumps({'text': text})])[-LOG_KEEP:]) + chr(10))
 
 
-def said_by_user(project, said, env=None):
-    """True when `said` (whitespace collapsed, case folded) lies inside one of the last 5 prompts the user sent."""
+NOT_FOUND = 'I can only record an approval in words the user actually typed. Ask them, and use their exact words.'
+WAIT = 'That sentence says to wait or not to; ask the user for a clear yes.'
+HOLD_WORDS = {'not', 'no', "don't", 'dont', 'never', 'wait', 'later', 'until', 'hold', 'stop'}
+
+
+def sentence(text):
+    """Whitespace collapsed, case folded, trailing punctuation dropped."""
+    return norm(text.replace('’', "'")).rstrip(' .!?,;:')
+
+
+def said_problem(project, said, env=None):
+    """None when `said` is the user's yes: equal to a whole recent prompt (any length), or to one whole sentence of
+    a prompt that has 2+ words, from the last 5 prompts. Otherwise the plain refusal, or WAIT when that sentence holds
+    a negation or delay word."""
     try:
         lines = log_path(project, env).read_text(encoding='utf-8').splitlines()[-LOG_CHECK:]
-        texts = [norm(json.loads(line)['text']) for line in lines if line.strip()]
+        prompts = [json.loads(line)['text'] for line in lines if line.strip()]
     except (OSError, ValueError, KeyError, TypeError):
-        return False
-    return bool(norm(said)) and any(norm(said) in t for t in texts)
+        return NOT_FOUND
+    want, matched = sentence(said), []
+    for text in prompts:
+        whole = sentence(text)
+        matched += [whole] if whole == want else []
+        matched += [t for t in map(sentence, re.split('[.!?' + chr(10) + ']+', text)) if t == want and len(t.split()) >= 2]
+    if not want or not matched:
+        return NOT_FOUND
+    if all(HOLD_WORDS & set(re.findall(r"[\w']+", m)) for m in matched):
+        return WAIT
+    return None

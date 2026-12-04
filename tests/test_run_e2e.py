@@ -87,7 +87,7 @@ class RunEndToEnd(unittest.TestCase):
                 code, text = self.cli('approve', 'deploy', '--said', 'never typed this')
                 self.assertEqual(code, 1)
                 self.assertEqual(self.guard('Bash', command=deploy).returncode, 2)
-                self.assertEqual(self.cli('approve', 'deploy', '--said', 'go ahead and deploy')[0], 0)
+                self.assertEqual(self.cli('approve', 'deploy', '--said', 'Yes, go ahead and deploy it.')[0], 0)
                 r = self.guard('Bash', command=deploy)
                 self.assertEqual((r.returncode, r.stdout), (0, b''), r.stderr)
                 approved = True

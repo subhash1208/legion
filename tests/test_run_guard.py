@@ -120,10 +120,37 @@ class RunGuard(unittest.TestCase):
         self.say('go ahead and deploy')
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'the user said yes'), 1)
         self.assertFalse((self.project / '.legion' / 'state.yaml').exists())
-        self.assertEqual(self.cli('approve', 'deploy', '--said', 'go AHEAD'), 0)
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'go AHEAD'), 1)  # a piece of a sentence is not the sentence
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'Go ahead and DEPLOY!'), 0)
         for i in range(5):  # only the last 5 prompts count
             self.say(f'something else {i}')
         self.assertEqual(self.cli('approve', 'spend', '--said', 'go ahead'), 1)
+
+    def test_said_must_be_a_whole_sentence_without_a_wait(self):
+        def approve(said):
+            return self.cli('approve', 'deploy', '--said', said)
+        self.say("yes, but don't deploy until tomorrow")
+        self.assertEqual(approve('yes'), 1)
+        self.assertEqual(approve("yes, but don't deploy until tomorrow"), 1)  # a negation
+        out = io.StringIO()
+        with redirect_stdout(out):
+            run_cli.main(['approve', 'deploy', '--said', "Yes, but don’t deploy until tomorrow."], env=self.env)
+        self.assertIn('wait or not to', out.getvalue())
+        self.say('yes, deploy it now. thanks')
+        self.assertEqual(approve('yes, deploy it now'), 0)
+        self.assertEqual(approve('thanks'), 1)  # one word inside a longer prompt
+        self.say('Yes. Deploy it.')
+        self.assertEqual(approve('yes'), 1)
+        self.assertEqual(approve('deploy it'), 0)
+        self.assertEqual(approve('Yes. Deploy it.'), 0)
+        self.say('yes')
+        self.assertEqual(approve('yes'), 0)  # a lone yes is the whole prompt
+        self.say('ok go ahead')
+        self.assertEqual(approve('OK  go ahead'), 0)
+        self.say('wait, yes do it')
+        self.assertEqual(approve('wait, yes do it'), 1)
+        self.say('Never mind. Yes, ship it')
+        self.assertEqual(approve('yes, ship it'), 0)
 
     def words_log(self):
         return approvals.log_path(self.project, self.env)
@@ -146,7 +173,7 @@ class RunGuard(unittest.TestCase):
     def test_approval_outside_a_run_in_a_folder_without_legion(self):
         self.assertFalse((self.project / '.legion').exists())
         self.hook('user-words.py', hook_event_name='UserPromptSubmit', prompt='Yes, deploy it', cwd=str(self.project))
-        self.assertEqual(self.cli('approve', 'deploy', '--said', 'deploy it'), 0)
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'Yes, deploy it'), 0)
         self.assertEqual(self.run_('Bash', command='npm publish').returncode, 0)
         self.assertEqual(len(list(self.project.rglob('*.log'))), 0)
 

@@ -278,8 +278,9 @@ def approve(project, run, args, env) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
-    if not approvals.said_by_user(project, said, env):
-        print('I can only record an approval in words the user actually typed. Ask them, and use their exact words.')
+    problem = approvals.said_problem(project, said, env)
+    if problem:
+        print(problem)
         return 1
     run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
                   'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,

@@ -47,9 +47,10 @@ notification tool when it is in your tool list. Then end the turn. When the user
 
 ## 4. Approvals
 The kinds are `deploy`, `spend` and `irreversible`. Before any such step, ask in plain words and state the cost. When the user says yes, run
-`legion run approve <kind> --said "<their exact words>"`. `--said` must be a phrase the user actually typed in one
-of their last few messages (a hook records them). Quote them exactly, never paraphrase. If they have not said yes,
-ask.
+`legion run approve <kind> --said "<one whole sentence the user typed, exactly>"`. `--said` must be one whole
+sentence from one of their last few messages (a hook records them), or a whole short message such as `yes`; a piece of a
+sentence is refused, and so is a sentence with not, no, never, wait, later, until, hold or stop in it. Quote them exactly,
+never paraphrase. If they have not clearly said yes, ask.
 
 Under `approvals=strict`, `legion run done` leaves the run `waiting`: show the stage summary line and end the turn.
 When the user replies, run `legion run continue`.
