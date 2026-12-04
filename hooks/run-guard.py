@@ -56,7 +56,8 @@ def check(tool, args, data):
         path = args.get("notebook_path" if tool == "NotebookEdit" else "file_path")
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
-        return STATE_MESSAGE if state_file(path) else None
+        if state_file(path):
+            return STATE_MESSAGE
     if tool in ("Bash", "PowerShell", "Monitor"):
         command = shell_command(tool, args)
         if writes_state(command, approvals):

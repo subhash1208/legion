@@ -62,6 +62,12 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 0)
         self.allowed(self.run_('Bash', command='claude plugin install p@m'))
 
+    def test_editing_mcp_json_needs_a_yes(self):
+        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')), 'install a plugin or MCP server')
+        self.say('yes, add the server')
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, add the server'), 0)
+        self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))
+
     def test_approval_in_a_run_ends_with_the_stage(self):
         self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
         self.cli('next')

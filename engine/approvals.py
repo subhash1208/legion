@@ -34,8 +34,9 @@ PATTERNS = {
         r'\baz\b.*\b(deploy|up)\b', r'\bdocker@push\b', r'\b(npm|pnpm|yarn)@publish\b', r'\btwine@upload\b',
         r'\bcargo@publish\b', r'\bgh@release@create\b', r'\b(npm|pnpm|yarn|bun)@run@deploy\S*', r'\bmake@deploy\S*',
         r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
-    'install': [r'\bclaude@mcp@add(?:-json|-from-claude-desktop)?\b', r'\bclaude@plugin@install\b',
-                r'\bclaude@plugin@marketplace@add\b'],
+    'install': [r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@mcp@add(?:-json|-from-claude-desktop)?\b',
+                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugin@install\b',
+                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugin@marketplace@add\b'],
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 MCP = {
@@ -131,6 +132,10 @@ def kinds(tool_name, tool_input):
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
         for part in parts(tool_input['command']):
             found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+    elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
+        path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
+        if isinstance(path, str) and re.split(r'[\\/]', path)[-1].casefold() in ('.mcp.json', '.claude.json'):
+            found = {'install'}  # adding an MCP server by hand needs the same yes as `claude mcp add`
     return found
 
 

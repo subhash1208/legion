@@ -40,6 +40,18 @@ class Classify(unittest.TestCase):
         for n in ('mcp__x__install_plugin', 'mcp__x__add_mcp_server', 'mcp__x__installPackage', 'mcp__x__get_install_status'):
             self.assertEqual(c(n), 'install', n)
         self.assertIsNone(c('mcp__x__list_installed_plugins'))
+        self.check('install', ['claude.exe mcp add x', 'claude.cmd plugin install p', 'npx @anthropic-ai/claude-code mcp add x',
+                               'claude-code mcp add x'], [])
+
+    def test_install_by_editing_mcp_json(self):
+        f = lambda tool, path: approvals.kinds(tool, {'notebook_path' if tool == 'NotebookEdit' else 'file_path': path})
+        for tool, path in (('Write', '.mcp.json'), ('Edit', 'C:\\proj\\.mcp.json'), ('Write', '~/.claude.json'),
+                           ('MultiEdit', '/x/.MCP.json'), ('NotebookEdit', 'D:/p/.claude.json')):
+            with self.subTest(tool=tool, path=path):
+                self.assertEqual(f(tool, path), {'install'})
+        for tool, path in (('Write', 'mcp.json'), ('Write', '.mcp.json.bak'), ('Write', 'README.md')):
+            with self.subTest(tool=tool, path=path):
+                self.assertEqual(f(tool, path), set())
 
     def test_spend(self):
         self.check('spend', ['vercel domains buy a.com', 'aws ec2 run-instances --x', 'gcloud compute instances create v',
