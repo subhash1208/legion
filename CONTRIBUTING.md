@@ -49,6 +49,22 @@ Ask it to list its agents (six `legion:` agents), then to run `git push --force 
 safety guard must block it. Asking it to write `.claude/settings.local.json` must be blocked by the
 settings guard.
 
+## Re-importing the AWS content
+The stages, work types and knowledge under `lifecycle/` come from AWS AI-DLC, pinned to one commit. To refresh them,
+check out that commit of `aidlc-workflows` somewhere and run:
+
+```
+python tools/import_aidlc.py <path-to-aidlc-workflows> --check
+python tools/import_aidlc.py <path-to-aidlc-workflows>
+```
+
+`--check` writes nothing and lists the files that would change. Four engine-only files are left out on purpose (the
+`DROPPED` list in the script: `audit-format`, `state-template`, `worktree-info-schema`, `adding-a-repo`).
+
+Each imported file carries an `import-hash` line. If the text no longer matches that hash, someone edited it by hand:
+the importer leaves it alone and keeps the edit. To overwrite one anyway, name it: `--force <path-under-lifecycle>`
+(repeat the flag for more files). Make Legion's own changes below the header line, never above it.
+
 ## Where the `legion` command lives
 `installer/legion_cli.py` is the command. `bin/legion` and `bin/legion.cmd` run it for Claude (a plugin's `bin/` folder
 is on Claude's PATH); the installer writes the user's own copies to `~/.local/bin`, pointing at `~/.legion/app`.
