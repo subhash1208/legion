@@ -48,6 +48,11 @@ class LifecycleContent(unittest.TestCase):
             self.assertIn(t.stem, produced)
             self.assertIn('## ', t.read_text(encoding='utf-8'), t.name)
 
+    def test_workspace_detection_writes_its_result(self):
+        stage = graph.load_stages(LIFE)['workspace-detection']
+        self.assertEqual(stage.produces, ['workspace-detection'])
+        self.assertIn('workspace-detection.md', stage.path.read_text(encoding='utf-8'))
+
     def test_dropped_files_are_not_imported(self):
         import sys
         sys.path.insert(0, str(ROOT / 'tools'))

@@ -6,7 +6,8 @@ condition: Scans and classifies workspace — auto-proceeds (no approval gate)
 lead_agent: conductor
 support_agents: []
 mode: inline
-produces: []
+produces:
+  - workspace-detection
 consumes: []
 requires_stage:
   - workspace-scaffold
@@ -79,6 +80,10 @@ Write down the languages (main and secondary), frameworks, build tools and packa
 
 If `.gitmodules` lists submodules whose folders are empty, tell the user in one plain line to run `git submodule update --init --recursive` before reverse engineering, because that stage needs the code on disk. Do not run it for them and do not stop for it.
 
-### Step 6: Continue
+### Step 6: Write the Result
+
+Write `workspace-detection.md` (its path is in the stage's `Writes` line) with one section, `## Classification`: greenfield or brownfield, why, who decided (the workspace scan or the user), and the technology you noted.
+
+### Step 7: Continue
 
 State the result in one line, for example "Existing code found: TypeScript, Next.js, Jest." Then continue with `legion run done workspace-detection`. This stage has no approval.

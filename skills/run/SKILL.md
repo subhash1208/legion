@@ -33,8 +33,10 @@ Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`,
 - Show the user one plain line for the stage, then run `legion run next --json` again.
 - Construction runs once for the whole project; units of work are handled inside the stage.
 
-The Stop hook sends you back to work while the run is `running`. End a turn only for `legion run wait` or strict
+The Stop hook sends you back to work while the run is `running`. End a turn only for `legion run wait`, `legion run pause` or strict
 approvals (below).
+
+If the user says stop or pause, run `legion run pause` and end the turn. When they say to go on, run `legion run next`.
 
 ## 3. Questions
 Decide everything you can, and write the assumption into the artifact. Only these go to the user: spending money,
@@ -63,7 +65,7 @@ If a defect in earlier work shows up later (for example a code bug found in buil
 
 ## 7. Recovery
 After a pause, a usage-limit auto-continue, or a new session, run `legion run status`.
-- Paused: `legion run next --json` resumes the same stage. Keep finished files, finish partial ones.
+- Paused (usage limit, a new session, or the user's own pause): `legion run next --json` resumes the same stage. Keep finished files, finish partial ones.
 - Waiting: show the open question again and wait for the answer.
 - Stuck: tell the user plainly what stopped, and run `legion run continue` when they say so.
 

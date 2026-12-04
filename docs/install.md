@@ -104,8 +104,9 @@ are under `.legion/` in your project. You do not need to answer anything unless 
 - It stops for a question, or before it spends money, deploys or does something that cannot be undone. Answer in your
   own words; Legion records your yes with `legion run approve`, and only your typed words count.
 - Usage limit: the run pauses by itself. Open Claude Code later and say continue.
+- To stop: tell Claude to stop or pause; it runs `legion run pause` and ends the turn. A new Claude Code session also starts a running run paused. Say continue to go on (`legion run next`).
 - Want a pause after every stage? `legion profile set approvals=strict`.
-- Stuck, or want to start over: `legion run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
+- Stuck: say continue, and Legion runs `legion run continue` to try again. To start over instead: `legion run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
 
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.
