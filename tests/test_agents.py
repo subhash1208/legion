@@ -88,6 +88,12 @@ class AgentsTest(unittest.TestCase):
             if ref.split(':')[-1] in ours:
                 self.assertTrue(ref.startswith('legion:'), ref)
 
+    def test_write_agents_follow_project_skills(self):
+        sentence = ("Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match "
+                    "the files you touch, and follow them: house style for style, safety rules for safety.")
+        for role in ('implementer', 'tester', 'reviewer', 'architect'):
+            self.assertIn(sentence, frontmatter(role)[1], role)
+
     def test_no_company_or_attribution_text(self):
         files = [ROOT / 'agent-templates' / f'{r}.md' for r in ROLES] + list((ROOT / 'skills').glob('*/SKILL.md'))
         for path in files:

@@ -34,7 +34,7 @@ settings files or anything in Legion's folder yourself.
 7. **What Legion is best for.** In two or three sentences: long tasks, building something from a single prompt, and
    steering from the phone while it works.
 8. **First project.** Ask for a project folder or repo to start with. Save it:
-   `legion profile set project=<folder or repo>`. Say the basic setup is done.
+   `legion profile set project=<folder or repo>`. Say the basic setup is done. Then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."
 
 Then run `legion apply` and tell the user the one line it prints, if any. Finally, ask the `legion-memory-updater`
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the

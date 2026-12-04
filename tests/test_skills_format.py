@@ -19,7 +19,7 @@ class SkillsFormat(unittest.TestCase):
         return text
 
     def test_commands_exist(self):
-        for name in ('start', 'settings'):
+        for name in ('start', 'settings', 'setup-project'):
             text = self.read(name)
             subs = set(re.findall(r'`legion (\w+)', text))
             self.assertTrue(subs, name)
@@ -29,6 +29,40 @@ class SkillsFormat(unittest.TestCase):
             for field in re.findall(r'`legion profile set ([a-z_]+)=', text) + re.findall(r' ([a-z_]+)=\S', text):
                 with self.subTest(skill=name, field=field):
                     self.assertIn(field, profile.FIELDS)
+
+    def test_setup_subcommands_exist(self):
+        for name in ('run', 'start', 'settings', 'setup-project', 'explain'):
+            for sub in set(re.findall(r'`legion setup (\w[\w-]*)', self.read(name))):
+                with self.subTest(skill=name, sub=sub), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    self.assertEqual(legion_cli.main(['setup', sub, '--help'], env={}), 0)
+
+    def test_setup_project_and_explain(self):
+        text = self.read('setup-project')
+        for s in ('`legion run status`', 'stop if a run is active', '`legion run start --work-type setup --request "Set up this project"`',
+                  'follow `/legion:run`', '`/legion:explain`'):
+            self.assertIn(s, text)
+        text = self.read('explain')
+        for s in ('short sentences', 'What this means for you:', 'what something means'):
+            self.assertIn(s, text)
+
+    def test_run_offers_setup(self):
+        text = self.read('run')
+        for s in ('`legion setup status --json`', '`set_up` is false', '`has_code` is true', '`legion setup decline`',
+                  'except `setup`', 'This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes.',
+                  '`/legion:setup-project`'):
+            self.assertIn(s, text)
+
+    def test_start_offers_setup(self):
+        text = self.read('start')
+        self.assertIn('/legion:setup-project', text[text.find('project folder'):])
+
+    def test_core_names_project_skills(self):
+        core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+        for s in ("Before writing or changing code, follow the project's `legion-*` skills in `.claude/skills/` that match the files: "
+                  "house style wins for style, safety rules win for safety. Change only code the task needs.",
+                  "When the user corrects how code is written and it conflicts with a `legion-*` skill, change the code and update "
+                  "that skill's rule in the same change, and say so in one line."):
+            self.assertIn(s, core)
 
     def test_start_follows_the_spec_order(self):
         text = self.read('start')

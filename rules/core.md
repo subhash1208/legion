@@ -20,6 +20,8 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 6. Reuse an agent only for follow-ups on its own work. After two failed corrections, rethink the approach instead of retrying.
 7. Do no hands-on work while an agent runs, and never report pending work as done.
 8. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement.
+9. Before writing or changing code, follow the project's `legion-*` skills in `.claude/skills/` that match the files: house style wins for style, safety rules win for safety. Change only code the task needs.
+10. When the user corrects how code is written and it conflicts with a `legion-*` skill, change the code and update that skill's rule in the same change, and say so in one line.
 
 ## Working agreement
 - Answer first. Be direct and honest; no filler or flattery.

@@ -11,7 +11,9 @@ jargon. Never edit `.legion/state.yaml`, and never mark a stage done any way exc
 ## 1. Pick the work type
 Run `legion run status`. If a run is unfinished, offer to continue it (see Recovery). Otherwise run
 `legion run work-types` and dispatch `legion-composer` with the user's request and that list. It returns one work
-type and a one-line reason. Run `legion run start --work-type <w> --request "<the user's words>"`, then tell the user
+type and a one-line reason. Before `legion run start` for any work type except `setup`, run `legion setup status --json`.
+If `set_up` is false, `offered` is not `declined` and `has_code` is true, offer once: "This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes." Yes → `/legion:setup-project`; no → `legion setup decline`, then continue.
+Run `legion run start --work-type <w> --request "<the user's words>"`, then tell the user
 the work type and why, in one sentence. Do not stop to confirm.
 
 ## 2. The loop
