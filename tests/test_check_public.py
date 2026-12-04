@@ -53,6 +53,11 @@ class CheckPublicTest(unittest.TestCase):
         self.assertNotIn('company term', PATTERNS)
         self.assertNotIn('owner detail', PATTERNS)
 
+    def test_sk_token_needs_a_word_start(self):
+        for text in ('sk-' + 'a' * 24, 'key=sk-' + 'proj-' + 'b' * 24, '"sk-' + 'ant-' + 'c' * 24 + '"'):
+            self.assertTrue(self.found(text), text)
+        self.assertEqual(self.found('the risk-' + 'and-sequencing-rationale-document stage'), [])
+
     def test_ordinary_text_passes(self):
         self.assertEqual(self.found('Adapt the index. Use docs/ and the stages.'), [])
 
