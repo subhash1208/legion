@@ -39,6 +39,16 @@ class RoutingApply(unittest.TestCase):
         self.apply('pro')
         self.assertIn('model: claude-haiku-5-5\n', self.agent('legion-implementer'))
 
+    def test_role_groups(self):
+        roles = Path(__file__).resolve().parents[1] / 'routing' / 'roles.json'
+        (self.plugin / 'routing').mkdir()
+        (self.plugin / 'routing' / 'roles.json').write_text(roles.read_text(encoding='utf-8'), encoding='utf-8')
+        for n in ('product', 'product-lead'):
+            (self.plugin / 'agent-templates' / f'{n}.md').write_text(AGENT.format(n=n), encoding='utf-8')
+        self.apply('max')
+        self.assertIn('model: claude-sonnet-5-5\neffort: high\n', self.agent('legion-product'))
+        self.assertIn('model: claude-opus-5-5\neffort: high\n', self.agent('legion-product-lead'))
+
     def test_leaves_users_own_agent(self):
         (self.claude / 'agents').mkdir(parents=True)
         (self.claude / 'agents' / 'legion-reviewer.md').write_text('mine', encoding='utf-8')

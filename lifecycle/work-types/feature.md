@@ -1,0 +1,38 @@
+---
+name: feature
+depth: Standard
+keywords: []
+description: Full lifecycle for new features, practical depth
+skeleton: on
+runner: true
+guard_policy: off
+learnings: on
+summary_confirmation: on
+plan_approval: on
+collaborators: off
+---
+
+<!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
+<!-- import-hash: 91262e8028b06131b43c34da961c4c6559599b91 -->
+# feature work type
+
+The full-lifecycle work type for new feature work at practical depth. Like
+`enterprise`, it runs every stage in the graph, but the stage bodies apply
+Standard rather than Comprehensive depth: lighter ceremony, the same
+end-to-end coverage from ideation through operation.
+
+By default, changes to earlier inputs are recorded and announced and the run
+continues, without extra approval stops. The user stays in the loop.
+
+## Why every stage
+
+A new feature still needs the full arc: understand the problem
+(ideation), design it (inception), build and test it (construction), and
+operate it (operation). `feature` keeps all of those so nothing silently
+drops. The difference from `enterprise` is depth, expressed in the stage
+bodies, not in which stages run.
+
+## Membership
+
+`feature` marks all 33 stages EXECUTE. It is the default work type when
+nothing else fits. There are no keyword triggers of its own.

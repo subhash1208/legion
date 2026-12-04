@@ -23,4 +23,32 @@ Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-t
 
 It is safe to run twice. See `docs/install.md` for what each step does.
 
+## How a run works
+Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,
+then walks it stage by stage: requirements, design, code, tests, and a deploy plan. Each stage must write real files
+under `.legion/` before it counts as done, and a stage with a leftover `TODO` is sent back.
+
+| Work type | For |
+|---|---|
+| `express` | Lightest run, requirements to deploy |
+| `poc` | Prove an idea fast |
+| `mvp` | Ship the core, skip operations |
+| `feature` | A new feature, practical depth |
+| `bugfix` | Fix one specific bug |
+| `refactor` | Clean up existing code |
+| `security-patch` | Respond to a CVE |
+| `infra` | Infrastructure changes |
+| `enterprise` | Regulated work, full audit trail |
+| `classic` | Full ceremony through design and code |
+| `workshop` | A facilitated group session |
+
+It stops only when it needs you: a question only you can answer, spending money, deploying, or anything that cannot be
+undone. For those, Claude must ask you first, and it records your yes with `legion run approve`, which accepts only
+words you really typed. A yes covers the stage it was given in (or 60 minutes outside a run). If you hit a usage limit
+the run pauses; say continue later and it picks up where it was. If Claude stops while stages remain, it is sent back
+to work, and after 3 tries with no progress the run is marked stuck and you are told.
+
+Check on it any time with `legion run status`. Other commands: `legion run work-types`, `next`, `done`, `skip`,
+`wait`, `continue`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
+
 Not released yet.

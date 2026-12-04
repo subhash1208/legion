@@ -33,6 +33,8 @@ def render(text: str, role: str, routed: tuple[str, str] | None, plan: str, vers
 
 
 def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
+    try: roles = json.loads((plugin_root / 'routing' / 'roles.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError): roles = {}
     lines, version, sources = [], _version(plugin_root), sorted((plugin_root / 'agent-templates').glob('*.md'))
     for src in sources:
         target = agents_dir / (PREFIX + src.stem + '.md')
@@ -40,7 +42,7 @@ def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
         if current is not None and MARKER not in current:
             lines.append(f'You have your own {target.stem} agent, so I left it as it is.')
             continue
-        want = render(src.read_text(encoding='utf-8'), src.stem, routes.get(src.stem), plan, version)
+        want = render(src.read_text(encoding='utf-8'), src.stem, routes.get(roles.get(src.stem, src.stem)), plan, version)
         if current != want:
             write_atomic(target, want)
     names = {PREFIX + s.stem for s in sources}

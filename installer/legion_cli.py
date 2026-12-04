@@ -50,6 +50,7 @@ def parse(argv):
     sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
     sec.add_argument('mode', nargs='?', choices=list(security.RANK))
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
+    sub.add_parser('run', help='drive a lifecycle run: legion run --help')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     return p.parse_args(argv)
 
@@ -120,8 +121,12 @@ def apply(home, env) -> int:
 def main(argv=None, *, env=None, stdin=None) -> int:
     env = os.environ if env is None else env
     stdin = sys.stdin if stdin is None else stdin
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['run']:  # the run commands take their own arguments
+        from engine import run_cli
+        return run_cli.main(argv[1:], env=env)
     try:
-        args = parse(sys.argv[1:] if argv is None else argv)
+        args = parse(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
     home = legion_home(env)

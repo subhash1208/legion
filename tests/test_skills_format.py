@@ -41,6 +41,28 @@ class SkillsFormat(unittest.TestCase):
         for field in ('agent_name', 'user_name', 'address', 'plan', 'lite', 'security', 'approvals', 'project'):
             self.assertIn(field, text.split('legion-memory-updater')[1])  # every answer goes to memory too
 
+    def test_run_conductor_skill(self):
+        text = self.read('run')
+        subs = set(re.findall(r'`legion run (\w[\w-]*)', text))
+        for sub in ('start', 'work-types', 'next', 'done', 'skip', 'wait', 'continue', 'reopen', 'approve', 'status'):
+            self.assertIn(sub, subs)
+        for sub in subs:
+            with self.subTest(sub=sub), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(legion_cli.main(['run', sub, '--help'], env={}), 0)
+        for s in ('legion-composer', '`legion run wait', '`legion run approve', 'plugin_root'):
+            self.assertIn(s, text)
+        for s in ('`legion run reopen', 'Quote them exactly', 'never dispatches other agents', 'reviewer_max_iterations',
+                  '`deploy`, `spend` and `irreversible`', 'run `legion run status`', 'without the `legion-` prefix'):
+            self.assertIn(s, text)
+        for proto in re.findall(r'lifecycle/protocols/([\w-]+\.md)', text):
+            self.assertTrue((ROOT / 'lifecycle' / 'protocols' / proto).exists(), proto)
+        self.assertIn('/legion:run', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
+
+    def test_core_offers_a_run_and_waits_for_yes(self):
+        core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+        for s in ('offer once', 'Start the run only after the user says yes', 'do not ask again'):
+            self.assertIn(s, core)
+
 
 if __name__ == '__main__':
     unittest.main()

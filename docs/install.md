@@ -95,6 +95,19 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
 the main model if you have not picked one yourself.
 
+## Your first run
+In a project folder, open Claude Code and say `/legion:run fix the typo in the README`. Legion picks a work type (here
+`bugfix`), tells you in one sentence, and starts. Each stage prints one plain line as it finishes; the files it writes
+are under `.legion/` in your project. You do not need to answer anything unless it asks.
+
+- Where it is: `legion run status`.
+- It stops for a question, or before it spends money, deploys or does something that cannot be undone. Answer in your
+  own words; Legion records your yes with `legion run approve`, and only your typed words count.
+- Usage limit: the run pauses by itself. Open Claude Code later and say continue.
+- To stop: tell Claude to stop or pause; it runs `legion run pause` and ends the turn. A new Claude Code session also starts a running run paused. Say continue to go on (`legion run next`).
+- Want a pause after every stage? `legion profile set approvals=strict`.
+- Stuck: say continue, and Legion runs `legion run continue` to try again. To start over instead: `legion run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
+
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.
 - It never pipes a download straight into a shell: downloads are saved to a file first, then run.

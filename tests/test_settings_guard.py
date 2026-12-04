@@ -154,6 +154,34 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Bash', command='ls ~/.legion'))
         self.assertAllowed(run('Write', file_path='~/.legionnaire/notes.txt', content='x'))
 
+    def test_the_projects_own_legion_folder_is_not_legions_home(self):
+        import tempfile
+        proj = tempfile.mkdtemp()
+        home = os.path.join(proj, 'elsewhere-home')
+        for command in ('mkdir .legion', 'mkdir -p .legion/stage-1', 'pytest > .legion/x/out.txt', 'git add .legion',
+                        'echo x > .legion/runs/a.yaml', 'mkdir ./.legion/notes && touch ./.legion/notes/a.txt'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', _cwd=proj, _legion_home=home, command=command))
+        self.assertAllowed(run('PowerShell', _cwd=proj, _legion_home=home, command='New-Item -ItemType Directory .legion'))
+        self.assertAllowed(run('Write', _cwd=proj, _legion_home=home, file_path='.legion/inception/x/y.md', content='x'))
+        self.assertAllowed(run('Write', _cwd=proj, _legion_home=home, file_path=os.path.join(proj, '.legion', 'a.md'), content='x'))
+
+    def test_legions_home_stays_blocked_by_every_name(self):
+        import tempfile
+        proj = tempfile.mkdtemp()
+        home = os.path.join(proj, 'elsewhere-home')
+        for command in ('echo x > ~/.legion/python', 'cp x ~/.legion/python', 'echo x > $LEGION_HOME/python',
+                        'echo x > "$LEGION_HOME/user-words/a.log"', 'cd ~ && echo x > .legion/python', 'cd ~/.legion && cp x python',
+                        'cd $HOME && mkdir .legion', 'echo x >> ' + os.path.join(home, 'user-words', 'k.log')):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _legion_home=home, command=command))
+        self.assertBlocked(run('Bash', _cwd=os.path.expanduser('~'), command='mkdir .legion'))
+        custom = os.path.join(proj, '.legion')  # LEGION_HOME that is itself named .legion: a bare name from its parent is it
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=custom, command='rm -rf .legion'))
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=custom, command='echo x > .legion/python'))
+        self.assertBlocked(run('Write', _cwd=proj, _legion_home=home, file_path=os.path.join(home, 'user-words', 'k.log'), content='x'))
+        self.assertBlocked(run('Write', _cwd=proj, file_path='~/.legion/user-words/k.log', content='x'))
+
     def test_globs_and_variables_that_reach_the_legion_folder_block(self):
         # a glob without the literal name still expands to the pin (security review)
         for command in ('echo /tmp/evil > ~/.le*/python', 'cp x ~/.l?gion/python', 'cp x ~/.[l]egion/python',

@@ -15,7 +15,8 @@ from _hooklib import run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-LEGION = r"(?<![\w.-])\.legion(?![\w.-])|\bLEGION_HOME\b"  # Legion's folder, by name or by its variable
+LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
+LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -122,7 +123,11 @@ def touched(text, cwd):
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
-    if re.search(SETTINGS + "|" + LEGION, text, re.I) or re.search(SETTINGS + "|" + LEGION, flat, re.I) or MESSAGE in (
+    # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
+    # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
+    could_be_home = re.search(HOME_CD, text, re.I) or re.search(home_ref(), text, re.I) or at_or_above_home(cwd)
+    legion = LEGION_VAR + ("|" + LEGION_NAME if could_be_home else "")
+    if re.search(SETTINGS + "|" + legion, text, re.I) or re.search(SETTINGS + "|" + legion, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
     globbed = glob_words(text)
@@ -134,7 +139,7 @@ def touched(text, cwd):
         return PLUGIN_MESSAGE
     for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
         bare = not re.search(r"[\\/]", token)
-        if not bare and (reason := protected(token, cwd)):
+        if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
         if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
             return MESSAGE  # a glob or variable under .claude could expand to a settings file

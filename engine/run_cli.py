@@ -1,0 +1,366 @@
+"""`legion run`: the run state and the commands the lifecycle stage files call. Exit codes: 0 done, 1 refused,
+2 bad input, 3 broken state. next, skip, wait, continue and reopen never mark a stage done."""
+import argparse, datetime, json, os, re, shutil, sys
+from pathlib import Path
+
+from engine import approvals, gate, graph, miniyaml, state
+from installer import paths, profile
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+BUSY = ('running', 'waiting', 'paused')
+NO_RUN = 'There is no run in progress. Start one with: legion run start --work-type NAME --request "TEXT"'
+
+
+class Quiet(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f'{self.prog}: {message}', file=sys.stderr)
+        raise SystemExit(2)
+
+
+def parser():
+    p = Quiet(prog='legion run', description='Drive the lifecycle run for this project.')
+    sub = p.add_subparsers(dest='cmd', required=True, parser_class=Quiet)
+    s = sub.add_parser('start', help='begin a run')
+    s.add_argument('--work-type', required=True)
+    s.add_argument('--request', required=True)
+    s.add_argument('--replace', action='store_true', help='move the current run aside and start again')
+    sub.add_parser('work-types', help='list the work types')
+    n = sub.add_parser('next', help='make the next stage active and show it')
+    n.add_argument('--json', action='store_true')
+    k = sub.add_parser('skip', help='skip a conditional stage')
+    k.add_argument('slug')
+    k.add_argument('--reason', required=True)
+    d = sub.add_parser('done', help='mark the active stage done, after the gate checks its outputs')
+    d.add_argument('slug')
+    w = sub.add_parser('wait', help='wait for an answer from the user')
+    w.add_argument('question')
+    sub.add_parser('continue', help='the user answered, carry on')
+    pa = sub.add_parser('pause', help='the user wants a break: stop the run until `legion run next`')
+    pa.add_argument('--reason', default='')
+    r = sub.add_parser('reopen', help='send finished work back to a stage')
+    r.add_argument('slug')
+    r.add_argument('--reason', required=True)
+    a = sub.add_parser('approve', help='record the user yes to a deploy, spending or an irreversible step')
+    a.add_argument('kind')
+    a.add_argument('--said', required=True)
+    t = sub.add_parser('status', help='where the run is')
+    t.add_argument('--json', action='store_true')
+    return p
+
+
+def project_dir(env) -> Path:
+    return state.find_project(env)
+
+
+def _find(run, slug):
+    return next((s for s in run['stages'] if s['slug'] == slug), None)
+
+
+def _counts(run):
+    done = sum(s['status'] in ('done', 'skipped') for s in run['stages'])
+    return done, len(run['stages'])
+
+
+def start(project, args, root) -> int:
+    types = graph.load_work_types(root)
+    if args.work_type not in types:
+        print(f'I do not know the work type "{args.work_type}". Run `legion run work-types` to see them.')
+        return 2
+    stages = graph.load_stages(root)
+    order = graph.plan_for(args.work_type, stages)
+    if not order:
+        print(f'The work type "{args.work_type}" has no stages.')
+        return 2
+    runs = project / '.legion' / 'runs'
+    old, raw = None, state.path(project)
+    try:
+        old = state.load(project)
+    except state.StateError as exc:
+        if not args.replace:
+            print(f'{exc} Start over with: legion run start --replace ...')
+            return 3
+    if old and old['status'] in BUSY and not args.replace:
+        print(f'A run is already {old["status"]} ({old.get("run_id")}). See it with: legion run status. '
+              'To drop it and start again, add --replace.')
+        return 1
+    today = datetime.date.today().isoformat()
+    placeholder = old is not None and not old['stages']  # made by `approve`: keep its approvals, archive nothing
+    if raw.exists() and not placeholder:
+        name = old['run_id'] if old and re.fullmatch(r'\d{4}-\d\d-\d\d-\d+', old['run_id']) \
+            else 'broken-' + datetime.datetime.now().strftime('%Y%m%d%H%M%S')
+        runs.mkdir(parents=True, exist_ok=True)
+        dest, i = runs / f'{name}.yaml', 1
+        while dest.exists():  # never overwrite an earlier archive
+            i += 1
+            dest = runs / f'{name}-{i}.yaml'
+        shutil.move(str(raw), str(dest))
+    n = 1 + len(list(runs.glob(today + '-*.yaml'))) if runs.exists() else 1
+    state.save(project, {
+        'schema': state.SCHEMA, 'run_id': f'{today}-{n}', 'request': args.request, 'work_type': args.work_type,
+        'status': 'running', 'waiting_for': None,
+        'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
+        'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': state.now()})
+    print(f'Started a {args.work_type} run with {len(order)} stages. Next: legion run next')
+    return 0
+
+
+def work_types(root) -> int:
+    for name, wt in graph.load_work_types(root).items():
+        print(f'{name} ({wt.get("depth", "")}): {wt["description"]}')
+    return 0
+
+
+def _artifact_path(project, stages, artifact):
+    """The project-relative path an artifact lives at, from the stage that produces it (None if no stage does)."""
+    for s in stages.values():
+        if artifact in s.produces or artifact in s.optional_produces:
+            return f'.legion/{s.phase}/{s.slug}/{graph.artifact_file(artifact)}'
+
+
+def describe(project, run, slug, stages, root) -> dict:
+    s = stages[slug]
+    produces = [{'artifact': a, 'path': f'.legion/{s.phase}/{s.slug}/{graph.artifact_file(a)}'} for a in s.produces]
+    consumes = []
+    for c in s.consumes:
+        name = c.get('artifact') if isinstance(c, dict) else c
+        rel = _artifact_path(project, stages, name)
+        if rel and (project / rel).exists():
+            consumes.append({'artifact': name, 'path': rel})
+    lead = s.lead or 'conductor'
+    return {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
+            'lead': lead if lead == 'conductor' else f'legion-{lead}', 'mode': s.mode, 'reviewer': s.reviewer,
+            'reviewer_max_iterations': s.reviewer_max_iterations,
+            'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
+
+
+def next_stage(project, run, as_json, root) -> int:
+    if run['status'] == 'done':
+        print('The run is finished. Every stage is done.')
+        return 0
+    if run['status'] in ('waiting', 'stuck'):
+        why = f'waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue' \
+            if run['status'] == 'waiting' else 'stuck. Tell the user what stopped, and when they say so run: legion run continue'
+        print(f'The run is {why}')
+        return 1
+    active = [s for s in run['stages'] if s['status'] == 'active']
+    stage = next((s for s in active if s['slug'] == run['current']), None) or (active[0] if active else None) \
+        or next((s for s in run['stages'] if s['status'] == 'pending'), None)
+    for s in active:  # exactly one stage is ever active
+        if s is not stage:
+            s['status'] = 'pending'
+    run['status'], run['paused'] = 'running', None
+    if stage is None:
+        run['status'], run['current'] = 'done', None
+        state.save(project, run)
+        print('No stages are left. The run is finished.')
+        return 0
+    stage['status'], run['current'] = 'active', stage['slug']
+    state.save(project, run)
+    info = describe(project, run, stage['slug'], graph.load_stages(root), root)
+    if as_json:
+        print(json.dumps(info, indent=2))
+    else:
+        print(f'Stage: {info["stage"]} ({info["phase"]}). Read "{info["file"]}" and follow it. Lead: {info["lead"]}, '
+              f'mode: {info["mode"]}' + (f', reviewer: {info["reviewer"]}' if info['reviewer'] else '') + '.')
+        for label, items in (('Writes', info['produces']), ('Reads', info['consumes'])):
+            if items:
+                print(f'{label}: ' + ', '.join(i['path'] for i in items))
+    return 0
+
+
+def skip(project, run, args, root) -> int:
+    stage = _find(run, args.slug)
+    if stage is None:
+        print(f'There is no stage "{args.slug}" in this run.')
+        return 2
+    if stage['status'] not in ('pending', 'active'):
+        print(f'The stage {args.slug} is already {stage["status"]}.')
+        return 1
+    found = graph.load_stages(root).get(args.slug)
+    if not found or found.execution != 'CONDITIONAL':
+        print(f'The stage {args.slug} always runs and cannot be skipped.')
+        return 1
+    stage['status'], stage['reason'] = 'skipped', args.reason
+    if run['current'] == args.slug:
+        run['current'] = None
+    state.save(project, run)
+    print(f'Skipped {args.slug}: {args.reason}')
+    return 0
+
+
+def done(project, run, args, root, env) -> int:
+    stage = _find(run, args.slug)
+    if stage is None:
+        print(f'There is no stage "{args.slug}" in this run.')
+        return 2
+    if stage['status'] != 'active':
+        print(f'The stage {args.slug} is {stage["status"]}, and only the active stage can be marked done. '
+              'Run: legion run next')
+        return 1
+    problems = gate.check(project, graph.load_stages(root)[args.slug], root)
+    if problems:
+        print(f'The stage {args.slug} is not done yet:')
+        for p in problems:
+            print(f'- {p}')
+        return 1
+    stage['status'] = 'done'
+    run.update(current=None, nudges=0)
+    strict = (profile.read(paths.legion_home(env)) or {}).get('approvals') == 'strict'
+    if strict:
+        run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
+    state.save(project, run)
+    if strict:
+        print(f'The stage {args.slug} is done. The run is now waiting for the user: '
+              'ask them to say continue or what to change, then run: legion run continue')
+    else:
+        print(f'The stage {args.slug} is done. Next: legion run next')
+    return 0
+
+
+def wait(project, run, question) -> int:
+    if run['status'] == 'done':
+        print('The run is finished, so there is nothing to wait for.')
+        return 1
+    run['status'], run['waiting_for'] = 'waiting', question
+    state.save(project, run)
+    print('Waiting for the user. Ask them, then run: legion run continue')
+    return 0
+
+
+def pause(project, run, reason) -> int:
+    if run['status'] != 'running':
+        print(f'The run is {run["status"]}, so there is nothing to pause.')
+        return 1
+    run.update(status='paused', paused={'reason': 'user', 'at': state.now(), **({'note': reason} if reason else {})})
+    state.save(project, run)
+    print('Paused. When the user says to go on, run: legion run next')
+    return 0
+
+
+def resume(project, run) -> int:
+    if run['status'] not in ('waiting', 'paused', 'stuck'):
+        print(f'The run is {run["status"]}, so there is nothing to continue.')
+        return 1
+    run.update(status='running', waiting_for=None, nudges=0, paused=None)
+    state.save(project, run)
+    print('Carrying on. Next: legion run next')
+    return 0
+
+
+def reopen(project, run, args) -> int:
+    stage = _find(run, args.slug)
+    if stage is None:
+        print(f'There is no stage "{args.slug}" in this run.')
+        return 2
+    if stage['status'] != 'done':
+        print(f'The stage {args.slug} is {stage["status"]}, and only a finished stage can be reopened.')
+        return 1
+    later = False
+    for s in run['stages']:
+        later = later or s is stage
+        if later and s['status'] != 'skipped' or s['status'] == 'active':
+            s['status'] = 'pending'
+    stage['reason'] = args.reason
+    dropped = {s['slug'] for s in run['stages'][run['stages'].index(stage):]}  # a second pass asks again
+    run['approvals'] = [a for a in run['approvals'] if not isinstance(a, dict) or a.get('stage') not in dropped]
+    run.update(current=None, status='running', waiting_for=None, paused=None)
+    state.save(project, run)
+    print(f'Sent the work back to {args.slug}. Next: legion run next')
+    return 0
+
+
+def approve(project, run, args, env) -> int:
+    said = args.said.strip()
+    if args.kind not in approvals.KINDS:
+        print(f'I do not know the approval kind "{args.kind}". It is one of: ' + ', '.join(approvals.KINDS) + '.')
+        return 2
+    if not said:
+        print('An approval must carry the words the user said. Add them with --said "TEXT".')
+        return 2
+    problem = approvals.said_problem(project, said, env)
+    if problem:
+        print(problem)
+        return 1
+    run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
+                  'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,
+                  'progress_mark': '', 'paused': None, 'started_at': state.now()}
+    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now()})
+    state.save(project, run)
+    print(f'Recorded the approval to {args.kind}.')
+    return 0
+
+
+def status(run, as_json) -> int:
+    done, total = _counts(run)
+    if as_json:
+        print(json.dumps({'work_type': run['work_type'], 'request': run['request'], 'status': run['status'],
+                          'done': done, 'total': total, 'current': run['current'], 'waiting_for': run['waiting_for'],
+                          'stages': run['stages']}, indent=2))
+        return 0
+    text = f'This is a {run["work_type"]} run: {done} of {total} stages are done. '
+    text += f'The current stage is {run["current"]}. ' if run['current'] else 'No stage is active right now. '
+    text += f'The run is {run["status"]}.'
+    if run['waiting_for']:
+        text += f' It is waiting for the user: {run["waiting_for"]}'
+    print(text)
+    print(f'The request: {run["request"]}')
+    return 0
+
+
+def main(argv, *, env=None, root=None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # a request with an emoji must not crash a cp1252 console
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
+    env = os.environ if env is None else env
+    root = Path(root) if root else PLUGIN_ROOT / 'lifecycle'
+    try:
+        args = parser().parse_args(argv)
+    except SystemExit as exc:
+        return 2 if exc.code else 0
+    project = project_dir(env)
+    try:
+        if args.cmd == 'start':
+            return start(project, args, root)
+        if args.cmd == 'work-types':
+            return work_types(root)
+        run = state.load(project)
+        if args.cmd == 'approve':
+            return approve(project, run, args, env)
+        if run is not None and not run['stages']:  # only approvals so far
+            run = None
+        if run is None:
+            print(NO_RUN)
+            return 0 if args.cmd == 'status' else 1
+        known = graph.load_stages(root)
+        for s in run['stages']:
+            if s['slug'] not in known:
+                raise state.StateError(f'The run state ({state.path(project)}) could not be read '
+                                       f'(stage "{s["slug"]}" is not in the lifecycle).')
+        if args.cmd == 'status':
+            return status(run, args.json)
+        if args.cmd == 'next':
+            return next_stage(project, run, args.json, root)
+        if args.cmd == 'skip':
+            return skip(project, run, args, root)
+        if args.cmd == 'done':
+            return done(project, run, args, root, env)
+        if args.cmd == 'wait':
+            return wait(project, run, args.question)
+        if args.cmd == 'pause':
+            return pause(project, run, args.reason)
+        if args.cmd == 'continue':
+            return resume(project, run)
+        if args.cmd == 'reopen':
+            return reopen(project, run, args)
+    except state.StateError as exc:
+        print(f'{exc} Start over with: legion run start --replace ...')
+        return 3
+    except (miniyaml.YamlError, OSError) as exc:
+        print(f'The lifecycle files could not be read ({exc}). Reinstall Legion.')
+        return 3
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
