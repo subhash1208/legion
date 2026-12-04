@@ -1,7 +1,7 @@
 """`legion setup`: shows and records how this project was set up for Legion. Exit codes: 0 ok, 2 bad input."""
 import argparse, json, os, sys
 
-from engine import setup, state
+from engine import setup, skill_install, state
 
 
 class Quiet(argparse.ArgumentParser):
@@ -17,6 +17,8 @@ def parser():
     st = sub.add_parser('status', help='show whether this project is set up')
     st.add_argument('--json', action='store_true')
     sub.add_parser('decline', help='record that the user does not want the setup offered again')
+    ins = sub.add_parser('install-skills', help='install the skills Legion drafted for this project')
+    ins.add_argument('--answer', required=True, choices=['yes', 'no'])
     return p
 
 
@@ -39,6 +41,31 @@ def decline(project) -> int:
     return 0
 
 
+def install_skills(project, answer) -> int:
+    try:
+        results = skill_install.install(project, answer)
+    except skill_install.InstallError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    for r in results:
+        path, outcome = r['path'], r['outcome']
+        if outcome == 'written':
+            print(f'Wrote {path}.')
+        elif outcome == 'updated':
+            print(f'Updated {path}.')
+        elif outcome == 'kept':
+            print(f'Your team changed {path}, so I left it and wrote SKILL.proposed.md beside it. What changed:')
+            for change in r['changes']:
+                print(f'  {change}')
+        elif outcome == 'not recreated':
+            print(f'{path} was deleted, so I did not write it again.')
+        else:
+            print(f'{path} is no longer generated. Delete it if you do not use it.')
+    if any(r['outcome'] in ('written', 'updated', 'kept') for r in results):
+        print('Review these files and commit them when you are ready.')
+    return 0
+
+
 def main(argv, *, env=None) -> int:
     for stream in (sys.stdout, sys.stderr):  # a project name with an emoji must not crash a cp1252 console
         if hasattr(stream, 'reconfigure'):
@@ -51,6 +78,8 @@ def main(argv, *, env=None) -> int:
     project = state.find_project(env)
     if args.cmd == 'status':
         return status(project, args.json)
+    if args.cmd == 'install-skills':
+        return install_skills(project, args.answer)
     return decline(project)
 
 
