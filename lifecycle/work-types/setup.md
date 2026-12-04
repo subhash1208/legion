@@ -2,9 +2,8 @@
 name: setup
 depth: Minimal
 keywords:
-  - setup
   - onboard
-  - tune
+  - setup-project
 description: Study this project and write its skills
 skeleton: off
 existing_code: true

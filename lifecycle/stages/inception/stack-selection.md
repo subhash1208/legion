@@ -26,11 +26,11 @@ Lead: `architect`, supported by `researcher`. Pick one technology stack for a ne
 
 ### Step 1: Check Conditions
 
-Read the classification in `workspace-detection.md`. This stage runs only for greenfield projects. For brownfield, run `legion run skip stack-selection --reason "<plain reason>"`, because the stack already exists.
+Read the first line of `.legion/initialization/workspace-detection/workspace-detection.md`: `kind: greenfield` or `kind: brownfield`. This stage runs only for greenfield projects. For brownfield, run `legion run skip stack-selection --reason "<plain reason>"`, because the stack already exists.
 
 ### Step 2: Ask for the Problem
 
-Ask one question, in the user's own words: what problem should this project solve, and who uses it? Use `legion run wait "<question>"`, then `legion run continue` when they answer. Keep their words exactly as they wrote them. They go into the decision record.
+Ask one question, in the user's own words: what problem should this project solve, and who uses it? Use `legion run wait "<question>"`. When the user answers, run `legion run continue`. Keep their words exactly as they wrote them. They go into the decision record.
 
 ### Step 3: Recommend One Stack
 
@@ -43,7 +43,7 @@ Send only stack and library names to these sources. Never send the user's words,
 
 ### Step 4: Ask for Approval
 
-Ask with `legion run wait "<the recommendation in plain words: build with this stack, or what should change?>"`. When they ask for a change, revise the recommendation and ask again. Record their answer in their words.
+Ask with `legion run wait "<the recommendation in plain words: build with this stack, or what should change?>"`. When the user answers, run `legion run continue`. When they ask for a change, revise the recommendation and ask again. Record their answer in their words.
 
 ### Step 5: Write the Decision
 

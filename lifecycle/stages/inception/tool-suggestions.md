@@ -31,11 +31,11 @@ Read `lifecycle/knowledge/tools.md`. If no tool in it fits the project's stack, 
 
 ### Step 2: Choose the Tools
 
-List only the tools that fit this stack. For each one, write one plain line on what it does for this project. Find the install command in the tool's official docs and show it before running anything.
+List only the tools that fit this stack. For each one, write one plain line on what it does for this project, and say where it comes from (its catalogue row and the tool's official docs). Find the install command in the tool's official docs and show it before running anything.
 
 ### Step 3: Ask Yes or No
 
-Ask about each tool, one at a time, with `legion run wait "<the tool, what it does for this project, and the install command: install it, yes or no?>"`. Keep their answer in their words.
+Ask about each tool, one at a time, with `legion run wait "<the tool, where it comes from, what it does for this project, and the install command: install it, yes or no?>"`. When the user answers, run `legion run continue`. Keep their answer in their words.
 
 ### Step 4: Install the Approved Tools
 
