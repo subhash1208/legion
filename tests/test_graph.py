@@ -5,12 +5,14 @@ from pathlib import Path
 from engine import graph
 
 
-def stage(root, phase, slug, lead='lead', mode='inline', requires=(), scopes=('feature',), reviewer=None, fname=None):
+def stage(root, phase, slug, lead='lead', mode='inline', requires=(), scopes=('feature',), reviewer=None, fname=None, iters=None):
     d = Path(root) / 'stages' / phase
     d.mkdir(parents=True, exist_ok=True)
     lines = ['---', f'slug: {slug}', f'lead_agent: {lead}', f'mode: {mode}']
     if reviewer:
         lines.append(f'reviewer: {reviewer}')
+    if iters is not None:
+        lines.append(f'reviewer_max_iterations: {iters}')
     lines += ['requires_stage:'] + [f'  - {r}' for r in requires] if requires else ['requires_stage: []']
     lines += ['scopes:'] + [f'  - {s}' for s in scopes] + ['---', 'body']
     (d / f'{fname or slug}.md').write_text('\n'.join(lines), encoding='utf-8')
@@ -60,6 +62,24 @@ class Graph(unittest.TestCase):
                        "bad-mode: mode must be", "work type 'mystery'", 'cycle among: c1, c2', 'duplicate slug: dup']:
             self.assertIn(needle, found)
         self.assertNotIn('bad-lead: mode', found)
+
+    def test_reviewer_max_iterations(self):
+        r = self.root
+        stage(r, 'inception', 'none', reviewer='lead')
+        stage(r, 'inception', 'two', reviewer='lead', iters=2)
+        stage(r, 'inception', 'word', reviewer='lead', iters='two')
+        stage(r, 'inception', 'frac', reviewer='lead', iters='2.5')
+        stage(r, 'inception', 'zero', reviewer='lead', iters=0)
+        stage(r, 'inception', 'yes', reviewer='lead', iters='true')
+        stage(r, 'inception', 'norev')
+        stages = graph.load_stages(r)
+        self.assertEqual({k: s.reviewer_max_iterations for k, s in stages.items()},
+                         {'none': 1, 'two': 2, 'word': 1, 'frac': 1, 'zero': 1, 'yes': 1, 'norev': None})
+        found = '\n'.join(graph.problems(stages, {'feature': {}}, {'lead'}))
+        for bad in ('word', 'frac', 'zero', 'yes'):
+            self.assertIn(f'{bad}: reviewer_max_iterations must be a positive whole number', found)
+        for ok in ('none', 'two', 'norev'):
+            self.assertNotIn(f'{ok}: reviewer_max_iterations', found)
 
     def test_clean_graph_has_no_problems(self):
         stage(self.root, 'inception', 'a', reviewer='lead')

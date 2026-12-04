@@ -31,6 +31,7 @@ class Stage:
     execution: str | None
     summary_confirmation: bool
     reviewer_max_iterations: int | None = None
+    iterations_ok: bool = True
 
 
 def load_stages(root):
@@ -39,13 +40,16 @@ def load_stages(root):
         for path in sorted((Path(root) / 'stages' / phase).glob('*.md')):
             fm, _ = miniyaml.frontmatter(path.read_text(encoding='utf-8'))
             slug = fm.get('slug', path.stem)
+            raw = fm.get('reviewer_max_iterations')
+            iters_ok = raw is None or (isinstance(raw, int) and not isinstance(raw, bool) and raw > 0)
+            iters = raw if iters_ok and raw is not None else 1
             stage = Stage(
                 slug=slug, phase=phase, path=path, lead=fm.get('lead_agent'), mode=fm.get('mode'),
                 reviewer=fm.get('reviewer'), produces=fm.get('produces') or [],
                 optional_produces=fm.get('optional_produces') or [], consumes=fm.get('consumes') or [],
                 requires_stage=fm.get('requires_stage') or [], scopes=fm.get('scopes') or [],
                 execution=fm.get('execution'), summary_confirmation=fm.get('summary_confirmation') in ('required', True),
-                reviewer_max_iterations=int(fm.get('reviewer_max_iterations') or 1) if fm.get('reviewer') else None)
+                reviewer_max_iterations=iters if fm.get('reviewer') else None, iterations_ok=iters_ok)
             # a repeated slug keeps its own entry so problems() can report it
             key = slug
             while key in stages:
@@ -85,6 +89,8 @@ def problems(stages, work_types, roles):
             out.append(f'{s.slug}: unknown lead role {s.lead!r}')
         if s.reviewer is not None and s.reviewer not in roles:
             out.append(f'{s.slug}: unknown reviewer role {s.reviewer!r}')
+        if not s.iterations_ok:
+            out.append(f'{s.slug}: reviewer_max_iterations must be a positive whole number')
         if s.mode not in ('inline', 'subagent'):
             out.append(f'{s.slug}: mode must be inline or subagent, got {s.mode!r}')
         for w in s.scopes:
