@@ -28,7 +28,7 @@ requires_stage:
 scopes:
   - setup
 inputs: The team practices and discovered rules, the stack from reverse-engineering (brownfield) or stack-selection (greenfield), and the code structure when it exists
-outputs: "One SKILL.md draft per stack part under .legion/inception/skill-generation/drafts/, then the installed skills under .claude/skills/ and generated-skills.md under .legion/inception/skill-generation/"
+outputs: "One SKILL.md draft per stack part (Step 3), then the installed skills under .claude/skills/ and generated-skills.md under .legion/inception/skill-generation/"
 ---
 
 # Skill Generation
@@ -55,6 +55,8 @@ For each stack part except `legion-project-rules`, find current safety best prac
 Keep the source URL and the date you read it for every rule. A rule with no source does not go in.
 
 ### Step 3: Write the Drafts
+
+Before writing any draft, run `legion setup clear-drafts`. It removes drafts left by an earlier run or shipped in the repo, so none of them is installed by mistake.
 
 Write each draft to `.legion/inception/skill-generation/drafts/legion-<part>/SKILL.md`. Each draft has:
 
@@ -88,8 +90,9 @@ Greenfield has no question. Run `legion setup install-skills --answer yes` and s
 
 The command writes `generated-skills.md` under `.legion/inception/skill-generation/`. Tell the user, in plain words:
 
-- The skills are written, but not committed. Ask them to review the files under `.claude/skills/` and commit them when they are ready.
-- For each skill whose outcome is `kept`, the team had changed that file, so Legion left it alone. List the changed rules that `legion setup install-skills` printed for it, and say that the new draft is beside the file as `SKILL.proposed.md`.
+- If the answer was yes: the skills are written, but not committed. Ask them to review the files under `.claude/skills/` and commit them when they are ready.
+  - For each skill whose outcome is `kept`, the team had changed that file, so Legion left it alone. List the changed rules that `legion setup install-skills` printed for it, and say that the new draft is beside the file as `SKILL.proposed.md`.
+- If the answer was no: say that nothing was written.
 
 ### Last Step: Finish
 

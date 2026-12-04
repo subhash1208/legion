@@ -9,6 +9,15 @@ BANNED = ('bun ', '{{HARNESS_DIR}}', '{{INVOKE}}', 'aidlc-utility', 'aidlc-orche
           'codekb', 'aidlc-docs', 'aidlc/spaces', '--scope ', '/aidlc', 'AIDLC_')
 
 
+def skill_cli_names():
+    from installer import legion_cli
+    import io
+    from contextlib import redirect_stdout, redirect_stderr
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        assert legion_cli.main(['setup', 'clear-drafts', '--help'], env={}) == 0
+    return 'clear-drafts'
+
+
 class LifecycleContent(unittest.TestCase):
     def test_graph_is_valid(self):
         roles = {p.stem for p in (ROOT / 'agent-templates').glob('*.md')} | {'conductor'}
@@ -55,6 +64,28 @@ class LifecycleContent(unittest.TestCase):
         self.assertIn('legion setup install-skills', skills)
         self.assertIn('legion run approve install', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
         self.assertIn('kind: brownfield', (LIFE / 'stages' / 'initialization' / 'workspace-detection.md').read_text(encoding='utf-8'))
+
+    def test_skill_generation_clears_drafts_before_writing(self):
+        text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')
+        self.assertIn('legion setup clear-drafts', text)
+        self.assertLess(text.index('legion setup clear-drafts'), text.index('skill-generation/drafts/legion-'))
+        self.assertIn('clear-drafts', skill_cli_names())
+
+    def test_skill_generation_says_written_only_on_yes(self):
+        text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')
+        step6 = text[text.index('### Step 6'):text.index('### Last Step')]
+        self.assertIn('If the answer was yes', step6)
+        self.assertIn('If the answer was no', step6)
+        self.assertIn('nothing was written', step6[step6.index('If the answer was no'):])
+        self.assertLess(step6.index('If the answer was yes'), step6.index('not committed'))
+        self.assertLess(step6.index('not committed'), step6.index('If the answer was no'))
+
+    def test_practices_discovery_reads_stack_decision(self):
+        stage = graph.load_stages(LIFE)['practices-discovery']
+        consumed = {c['artifact']: c for c in stage.consumes if isinstance(c, dict)}
+        self.assertIn('stack-decision', consumed)
+        self.assertIs(consumed['stack-decision']['required'], False)
+        self.assertIn('on greenfield, base the defaults on stack-decision.md', stage.path.read_text(encoding='utf-8').lower())
 
     def test_no_engine_left(self):
         hits = []

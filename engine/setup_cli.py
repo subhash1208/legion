@@ -19,6 +19,7 @@ def parser():
     sub.add_parser('decline', help='record that the user does not want the setup offered again')
     ins = sub.add_parser('install-skills', help='install the skills Legion drafted for this project')
     ins.add_argument('--answer', required=True, choices=['yes', 'no'])
+    sub.add_parser('clear-drafts', help='remove the skill drafts left by an earlier run')
     return p
 
 
@@ -66,6 +67,16 @@ def install_skills(project, answer) -> int:
     return 0
 
 
+def clear_drafts(project) -> int:
+    try:
+        removed = skill_install.clear_drafts(project)
+    except skill_install.InstallError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print('Cleared the old skill drafts.' if removed else 'There were no old skill drafts.')
+    return 0
+
+
 def main(argv, *, env=None) -> int:
     for stream in (sys.stdout, sys.stderr):  # a project name with an emoji must not crash a cp1252 console
         if hasattr(stream, 'reconfigure'):
@@ -80,6 +91,8 @@ def main(argv, *, env=None) -> int:
         return status(project, args.json)
     if args.cmd == 'install-skills':
         return install_skills(project, args.answer)
+    if args.cmd == 'clear-drafts':
+        return clear_drafts(project)
     return decline(project)
 
 

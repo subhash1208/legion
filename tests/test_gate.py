@@ -187,6 +187,7 @@ class GeneratedSkills(unittest.TestCase):
         self.draft()
         skill_install.install(self.project, 'yes')
         (self.project / '.claude/skills/legion-testing/SKILL.md').unlink()
+        self.draft()  # install clears the drafts, so the next run drafts again
         skill_install.install(self.project, 'yes')
         self.assertIn('(not recreated)', self.report.read_text(encoding='utf-8'))
         self.assertEqual(self.check(), [])

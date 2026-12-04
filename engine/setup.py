@@ -8,10 +8,11 @@ from installer.floor import write_atomic
 SCHEMA = 1
 FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills'}
 CODE_SUFFIXES = {'.js', '.ts', '.jsx', '.tsx', '.py', '.java', '.go', '.rs', '.rb', '.cs', '.cpp', '.c', '.kt',
-                 '.swift', '.php', '.sh', '.ps1', '.tf', '.hcl', '.bicep'}
+                 '.swift', '.php', '.sh', '.ps1', '.tf', '.hcl', '.bicep', '.h', '.hpp', '.cc', '.scala', '.dart',
+                 '.ex', '.exs', '.vue', '.svelte', '.mjs', '.cjs', '.sql'}
 SKIP_DIRS = {'.git', '.legion', '.claude', 'node_modules', 'dist', 'build', '.next', 'target', 'vendor',
              '__pycache__', '.venv', 'venv', 'docs'}
-MAX_DEPTH = 4
+MAX_DEPTH = 8
 DETECTION = Path('.legion/initialization/workspace-detection/workspace-detection.md')
 
 

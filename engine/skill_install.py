@@ -1,5 +1,5 @@
 """Installs the skills Legion drafted for this project. A file the team changed is never overwritten: the new draft goes beside it as SKILL.proposed.md."""
-import hashlib, re
+import hashlib, re, shutil
 from pathlib import Path
 
 from engine import miniyaml, setup
@@ -75,6 +75,24 @@ def _inside(project: Path, path: Path) -> Path:
     return resolved
 
 
+def _lf(data: bytes) -> bytes:
+    return data.replace(b'\r\n', b'\n')  # a CRLF checkout of the same text is the same skill
+
+
+def clear_drafts(project) -> bool:
+    """Removes the drafts folder so a stale or planted draft cannot be installed. True if something was removed."""
+    project = Path(project)
+    path = project / DRAFTS
+    if not (path.is_symlink() or path.exists()):
+        return False
+    _inside(project, path)  # refuses a link that resolves outside the project
+    if path.is_symlink():
+        path.unlink()  # removes the link itself, never what it points to
+    else:
+        shutil.rmtree(path)
+    return True
+
+
 def _drafts(project: Path) -> list[tuple[str, str]]:
     root = project / DRAFTS
     dirs =sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
@@ -91,7 +109,7 @@ def _drafts(project: Path) -> list[tuple[str, str]]:
         if not f.is_file():
             raise InstallError(f'The draft {d.name} has no SKILL.md. Nothing was written.')
         try:
-            text = f.read_bytes().decode('utf-8')
+            text = _lf(f.read_bytes()).decode('utf-8')
         except UnicodeDecodeError:
             raise InstallError(f'The draft {d.name} is not UTF-8 text. Nothing was written.') from None
         problems = skill_problems(text)
@@ -111,6 +129,12 @@ def _write_report(project: Path, answer: str, items: list[dict]) -> None:
 
 
 def install(project, answer: str) -> list[dict]:
+    results = _install(project, answer)
+    clear_drafts(project)  # the drafts are used up; the next run starts clean
+    return results
+
+
+def _install(project, answer: str) -> list[dict]:
     if answer not in ('yes', 'no'):
         raise InstallError(f'The answer must be yes or no, not {answer!r}.')
     project = Path(project)
@@ -141,7 +165,7 @@ def install(project, answer: str) -> list[dict]:
             else:
                 plan.append(({'name': name, 'path': rel, 'outcome': outcome, 'changes': []}, None, None, None))
             continue
-        current = target.read_bytes()
+        current = _lf(target.read_bytes())
         if rec is None:
             team_changed = current != new
         else:

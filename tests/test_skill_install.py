@@ -101,10 +101,9 @@ class SkillInstall(unittest.TestCase):
     def test_deleted_skill_not_recreated_and_dropped_skill_reported(self):
         self.make_draft('legion-python')
         self.make_draft('legion-web')
-        si.install(self.project, 'yes')
+        si.install(self.project, 'yes')  # clears the drafts, so the second run drafts only legion-python
         self.installed('legion-python').unlink()
-        (self.project / si.DRAFTS / 'legion-web' / 'SKILL.md').unlink()
-        (self.project / si.DRAFTS / 'legion-web').rmdir()
+        self.make_draft('legion-python')
         web_before = self.installed('legion-web').read_bytes()
         results = {r['name']: r['outcome'] for r in si.install(self.project, 'yes')}
         self.assertEqual(results, {'legion-python': 'not recreated', 'legion-web': 'no longer generated'})
@@ -186,12 +185,73 @@ class SkillInstall(unittest.TestCase):
         self.assertIn('Review these files and commit them when you are ready.', out.getvalue())
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(setup_cli.main(['install-skills', '--answer', 'maybe'], env=self.env), 2)
-        shutil.rmtree(self.project / si.DRAFTS / 'legion-python')
         self.make_draft('Legion-X')
         err = io.StringIO()
         with redirect_stdout(io.StringIO()), redirect_stderr(err):
             self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes'], env=self.env), 1)
         self.assertIn('Legion-X', err.getvalue())
+
+
+    def test_clear_drafts_removes_planted_draft(self):
+        self.make_draft('legion-stale')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['clear-drafts'], env=self.env), 0)
+        self.assertIn('Cleared the old skill drafts.', out.getvalue())
+        self.assertFalse((self.project / si.DRAFTS).exists())
+
+    def test_clear_drafts_with_none_says_so(self):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['clear-drafts'], env=self.env), 0)
+        self.assertIn('There were no old skill drafts.', out.getvalue())
+
+    def test_clear_drafts_refuses_symlink_outside(self):
+        outside = Path(tempfile.mkdtemp())
+        (outside / 'keep.md').write_text('mine\n', encoding='utf-8')
+        (self.project / si.DRAFTS).parent.mkdir(parents=True)
+        try:
+            os.symlink(outside, self.project / si.DRAFTS, target_is_directory=True)
+        except OSError:
+            self.skipTest('symlinks need privilege on this platform')
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(setup_cli.main(['clear-drafts'], env=self.env), 1)
+        self.assertIn('points outside this project', err.getvalue())
+        self.assertEqual((outside / 'keep.md').read_text(encoding='utf-8'), 'mine\n')
+
+    def test_install_clears_drafts_after_success(self):
+        self.make_draft('legion-python')
+        si.install(self.project, 'yes')
+        self.assertFalse((self.project / si.DRAFTS).exists())
+        self.make_draft('legion-web')
+        si.install(self.project, 'no')
+        self.assertFalse((self.project / si.DRAFTS).exists())
+
+    def test_rerun_drops_skill_no_longer_drafted(self):
+        self.make_draft('legion-python')
+        self.make_draft('legion-flask')
+        si.install(self.project, 'yes')
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            setup_cli.main(['clear-drafts'], env=self.env)
+        self.make_draft('legion-python', '- rule two')
+        self.make_draft('legion-fastapi')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes'], env=self.env), 0)
+        self.assertIn('.claude/skills/legion-flask/SKILL.md is no longer generated.', out.getvalue())
+        self.assertIn('Wrote .claude/skills/legion-fastapi/SKILL.md.', out.getvalue())
+        self.assertIn('Updated .claude/skills/legion-python/SKILL.md.', out.getvalue())
+
+    def test_crlf_checkout_of_unchanged_skill_is_updated(self):
+        self.make_draft('legion-python')
+        si.install(self.project, 'yes')
+        text = self.installed('legion-python').read_bytes().decode('utf-8')
+        self.installed('legion-python').write_bytes(text.replace('\n', '\r\n').encode('utf-8'))
+        self.make_draft('legion-python')
+        results = si.install(self.project, 'yes')
+        self.assertEqual(results[0]['outcome'], 'updated')
+        self.assertFalse((self.installed('legion-python').parent / 'SKILL.proposed.md').exists())
 
 
 if __name__ == '__main__':

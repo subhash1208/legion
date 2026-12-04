@@ -53,6 +53,28 @@ class Setup(unittest.TestCase):
         self.project = other
         self.assertTrue(setup.has_code(self.project))
 
+    def test_has_code_new_suffixes_and_depth(self):
+        self.touch('src/main/java/com/acme/App.java')
+        self.touch('pom.xml')
+        self.assertTrue(setup.has_code(self.project))
+        for rel in ('include/a.hpp', 'lib/b.dart', 'web/c.vue', 'db/d.sql', 'x/e.exs'):
+            other = Path(tempfile.mkdtemp())
+            (other / rel).parent.mkdir(parents=True)
+            (other / rel).write_text('', encoding='utf-8')
+            self.assertTrue(setup.has_code(other), rel)
+        deep = Path(tempfile.mkdtemp())
+        (deep / 'a/b/c/d/e/f/g/h').mkdir(parents=True)
+        (deep / 'a/b/c/d/e/f/g/h/x.py').write_text('', encoding='utf-8')
+        self.assertTrue(setup.has_code(deep))
+        too_deep = Path(tempfile.mkdtemp())
+        (too_deep / 'a/b/c/d/e/f/g/h/i').mkdir(parents=True)
+        (too_deep / 'a/b/c/d/e/f/g/h/i/y.py').write_text('', encoding='utf-8')
+        self.assertFalse(setup.has_code(too_deep))
+        docs = Path(tempfile.mkdtemp())
+        (docs / 'docs/a/b/c/d/e/f/g').mkdir(parents=True)
+        (docs / 'docs/a/b/c/d/e/f/g/x.py').write_text('', encoding='utf-8')
+        self.assertFalse(setup.has_code(docs))
+
     def test_kind_from_detection(self):
         self.assertIsNone(setup.kind_from_detection(self.project))
         f = '.legion/initialization/workspace-detection/workspace-detection.md'
