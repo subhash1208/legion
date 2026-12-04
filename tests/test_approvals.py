@@ -75,7 +75,8 @@ class Classify(unittest.TestCase):
         c = lambda n: approvals.classify(n, {})
         for n in ('destroy_database', 'drop_table', 'remove_member', 'purge_cache', 'terminate_instance', 'wipe_data',
                   'reset_password', 'dropTable', 'removeMember', 'wipeData', 'resetPassword', 'terminateSession',
-                  'bulk_remove', 'get_and_reset_x', 'get_reset_status', 'getResetStatus'):
+                  'bulk_remove', 'get_and_reset_x', 'get_reset_status', 'getResetStatus',
+                  'bulk_deletes', 'deleteFiles', 'schedule_deletion', 'removes_member', 'dropping_table', 'resets_all'):
             self.assertEqual(c('mcp__x__' + n), 'irreversible', n)  # a read prefix does not hide an action word
         for n in ('create_dropdown', 'list_dropdown_items', 'get_resettable_fields', 'list_removed_items', 'get_dropped_count',
                   'read_terminated_log', 'search_wiped', 'update_profile'):

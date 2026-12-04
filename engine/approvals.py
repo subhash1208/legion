@@ -37,7 +37,8 @@ PATTERNS = {
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 MCP = {
-    'irreversible': r'(?:^|_)(?:delete|destroy|drop|remove|purge|terminate|wipe|reset)(?:_|$)|rollback',
+    # present tense and nouns count (bulk_deletes, schedule_deletion); past tense (list_removed_items) usually names a read
+    'irreversible': r'(?:^|_)(?:delet|destroy|drop|remov|purg|terminat|wip|reset)(?:e|es|s|ing|ion|ping|ting)?(?:_|$)|rollback',
     'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain',
     'deploy': r'deploy|promote|publish|assign_alias|rolling_release',
 }
