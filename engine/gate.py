@@ -98,12 +98,15 @@ def generated_skills_problems(project: Path, text: str) -> list[str]:
         return [] if '- none' in lines else ['The report answers no but has no "- none" line.']
     entries = [m.groups() for m in map(LINE.match, lines) if m]
     problems = []
-    if not any(outcome in ('written', 'updated', 'kept') for _, outcome in entries):
-        problems.append('The report answers yes but lists no written, updated or kept skill.')
+    # every drafted skill is written, updated, kept or not recreated; a yes with none of those was not produced by install
+    if not any(outcome in ('written', 'updated', 'kept', 'not recreated') for _, outcome in entries):
+        problems.append('The report answers yes but lists no written, updated, kept or not recreated skill.')
     for path, outcome in entries:
         if not path.startswith('.claude/skills/') or '..' in path.split('/'):
             problems.append(f'{path} is not a path under .claude/skills/.')
             continue
+        if outcome not in ('written', 'updated', 'kept'):
+            continue  # a skill that was deleted or dropped has no file to check
         f = project / path
         if not f.is_file():
             problems.append(f'{path} is listed as {outcome} but the file is missing.')

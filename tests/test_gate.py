@@ -183,6 +183,21 @@ class GeneratedSkills(unittest.TestCase):
         out = self.check()
         self.assertTrue(any('legion-gone' in p for p in out), out)
 
+    def test_skill_deleted_then_not_recreated_passes(self):
+        self.draft()
+        skill_install.install(self.project, 'yes')
+        (self.project / '.claude/skills/legion-testing/SKILL.md').unlink()
+        skill_install.install(self.project, 'yes')
+        self.assertIn('(not recreated)', self.report.read_text(encoding='utf-8'))
+        self.assertEqual(self.check(), [])
+
+    def test_no_longer_generated_with_file_gone_passes(self):
+        self.draft()
+        skill_install.install(self.project, 'yes')
+        self.skills_report('yes', '- .claude/skills/legion-old/SKILL.md (no longer generated)',
+                           '- .claude/skills/legion-testing/SKILL.md (written)')
+        self.assertEqual(self.check(), [])
+
 
 class Done(unittest.TestCase):
     def setUp(self):
