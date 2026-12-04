@@ -31,6 +31,7 @@ scopes:
   - classic
   - workshop
   - express
+  - setup
 inputs: The existing codebase
 outputs: "business-overview.md, architecture.md, code-structure.md, api-documentation.md, component-inventory.md, technology-stack.md, dependencies.md, code-quality-assessment.md, reverse-engineering-timestamp.md under .legion/inception/reverse-engineering/"
 ---

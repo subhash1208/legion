@@ -48,7 +48,7 @@ class RunCli(unittest.TestCase):
     def test_work_types(self):
         code, out, _ = self.run_('work-types')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.strip().splitlines()), 11)
+        self.assertEqual(len(out.strip().splitlines()), 12)
         self.assertIn('bugfix', out)
 
     def test_start_refuses_a_second_run(self):

@@ -1,8 +1,8 @@
-import io, json, tempfile, unittest
+import io, json, re, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from engine import setup, setup_cli
+from engine import run_cli, setup, setup_cli, skill_install
 from installer import legion_cli
 
 
@@ -76,6 +76,48 @@ class Setup(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(legion_cli.main(['setup', 'status'], env=self.env), 0)
             self.assertEqual(legion_cli.main(['setup', '--help'], env={}), 0)
+
+    def test_finished_setup_run_marks_set_up(self):
+        life = Path(__file__).resolve().parent.parent / 'lifecycle'
+
+        def cli(*argv):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                return run_cli.main(list(argv), env=self.env)
+
+        self.assertEqual(cli('start', '--work-type', 'setup', '--request', 'study this project'), 0)
+        while True:
+            # `next` prints plain text, not JSON, once no stages are left
+            out = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                run_cli.main(['next', '--json'], env=self.env)
+            if not out.getvalue().lstrip().startswith('{'):
+                break
+            info = json.loads(out.getvalue())
+            slug = info['stage']
+            if slug in ('stack-selection', 'tool-suggestions'):
+                self.assertEqual(cli('skip', slug, '--reason', 'test'), 0)
+                continue
+            if slug == 'skill-generation':
+                self.touch(f'{skill_install.DRAFTS}/legion-python/SKILL.md',
+                           f'---\nname: legion-python\ndescription: Rules for legion-python\n---\n'
+                           f'{skill_install.MARKER} legion-python -->\n# legion-python\n\n- rule one\n\n'
+                           '## Sources\n\n- https://example.org (read 2026-12-05)\n')
+                skill_install.install(self.project, 'yes')  # writes generated-skills.md itself
+            for item in info['produces']:
+                if item['artifact'] == 'generated-skills':
+                    continue
+                if slug == 'workspace-detection':
+                    body = 'kind: brownfield\n\n## Classification\n\nWritten for the test.\n'
+                else:
+                    template = life / 'templates' / f'{item["artifact"]}.md'
+                    heads = re.findall(r'^## (.*)$', template.read_text(encoding='utf-8'), re.M) if template.exists() else []
+                    body = '# Notes\n\n' + ''.join(f'## {h}\n\nWritten for the test.\n\n' for h in heads) + 'Done.\n'
+                self.touch(item['path'], body)
+            self.assertEqual(cli('done', slug), 0, slug)
+
+        data = setup.load(self.project)
+        self.assertEqual(data['kind'], 'brownfield')
+        self.assertTrue(data['set_up_at'])
 
     def test_record_done(self):
         setup.record_done(self.project, 'brownfield')

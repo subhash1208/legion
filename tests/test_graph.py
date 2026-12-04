@@ -85,6 +85,25 @@ class Graph(unittest.TestCase):
         stage(self.root, 'inception', 'a', reviewer='lead')
         self.assertEqual(graph.problems(graph.load_stages(self.root), {'feature': {}}, {'lead'}), [])
 
+    def test_real_lifecycle_plans(self):
+        root = Path(__file__).resolve().parent.parent
+        life = root / 'lifecycle'
+        stages = graph.load_stages(life)
+        roles = {p.stem for p in (root / 'agent-templates').glob('*.md')} | {'conductor'}
+        self.assertEqual(graph.problems(stages, graph.load_work_types(life), roles), [])
+        self.assertEqual(graph.plan_for('setup', stages),
+                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'reverse-engineering',
+                          'stack-selection', 'practices-discovery', 'skill-generation', 'tool-suggestions'])
+        self.assertEqual(graph.plan_for('feature', stages),
+                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'intent-capture', 'market-research',
+                          'feasibility', 'scope-definition', 'team-formation', 'rough-mockups', 'approval-handoff',
+                          'reverse-engineering', 'practices-discovery', 'requirements-analysis', 'user-stories',
+                          'refined-mockups', 'domain-design', 'units-generation', 'contract-design', 'delivery-planning',
+                          'functional-design', 'nfr-requirements', 'nfr-design', 'infrastructure-design', 'code-generation',
+                          'build-and-test', 'ci-pipeline', 'deployment-pipeline', 'environment-provisioning',
+                          'deployment-execution', 'observability-setup', 'incident-response', 'performance-validation',
+                          'feedback-optimization'])
+
 
 if __name__ == '__main__':
     unittest.main()

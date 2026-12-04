@@ -23,6 +23,7 @@ scopes:
   - classic
   - workshop
   - express
+  - setup
 inputs: workspace classification from workspace-detection, work type chosen by composer
 outputs: none (the run was recorded by `legion run start` before this stage)
 ---

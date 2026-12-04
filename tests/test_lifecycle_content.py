@@ -18,7 +18,7 @@ class LifecycleContent(unittest.TestCase):
     def test_every_work_type_has_a_plan(self):
         stages = graph.load_stages(LIFE)
         work_types = graph.load_work_types(LIFE)
-        self.assertEqual(len(work_types), 11)
+        self.assertEqual(len(work_types), 12)
         for w in work_types:
             plan = graph.plan_for(w, stages)
             self.assertTrue(plan, w)
@@ -27,10 +27,21 @@ class LifecycleContent(unittest.TestCase):
                     if req in plan:
                         self.assertLess(plan.index(req), plan.index(slug), f'{w}: {req} before {slug}')
 
-    def test_33_stages_11_work_types_8_protocols(self):
-        self.assertEqual(len(graph.load_stages(LIFE)), 33)
-        self.assertEqual(len(graph.load_work_types(LIFE)), 11)
+    def test_36_stages_12_work_types_8_protocols(self):
+        self.assertEqual(len(graph.load_stages(LIFE)), 36)
+        self.assertEqual(len(graph.load_work_types(LIFE)), 12)
         self.assertEqual(len(list((LIFE / 'protocols').glob('*.md'))), 8)
+
+    def test_setup_stages_say_how_they_finish(self):
+        stages = graph.load_stages(LIFE)
+        for slug in ('stack-selection', 'skill-generation', 'tool-suggestions'):
+            text = stages[slug].path.read_text(encoding='utf-8')
+            self.assertIn(f'legion run done {slug}', text, slug)
+        skills = stages['skill-generation'].path.read_text(encoding='utf-8')
+        self.assertIn('<!-- legion-skill:', skills)
+        self.assertIn('legion setup install-skills', skills)
+        self.assertIn('legion run approve install', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
+        self.assertIn('kind: brownfield', (LIFE / 'stages' / 'initialization' / 'workspace-detection.md').read_text(encoding='utf-8'))
 
     def test_no_engine_left(self):
         hits = []

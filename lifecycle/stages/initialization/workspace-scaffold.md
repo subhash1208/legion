@@ -21,6 +21,7 @@ scopes:
   - classic
   - workshop
   - express
+  - setup
 inputs: none (first stage after session start)
 outputs: the `.legion/` folder and a short project instructions file
 ---

@@ -37,6 +37,7 @@ consumes:
 requires_stage:
   - state-init
   - reverse-engineering
+  - stack-selection
 scopes:
   - enterprise
   - feature
@@ -44,6 +45,7 @@ scopes:
   - infra
   - classic
   - workshop
+  - setup
 inputs: Existing project memory (.legion/memory/project.md) and, for brownfield, the reverse-engineering evidence
 outputs: "team-practices.md, discovered-rules.md, evidence.md, practices-discovery-timestamp.md, plus one contribution file per support agent, under .legion/inception/practices-discovery/. The practices are also written into .legion/memory/project.md."
 ---
