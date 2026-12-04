@@ -11,7 +11,7 @@ The main chat plans and orchestrates; it does not write code, tests or documents
 Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role is missing, stop and report it.
 
 ## Flow
-0. A big ask (a whole app, a feature with design and tests, a full plan) goes to `/legion:run`, the conductor. The rest of this flow covers small changes. Inside `/legion:run`, inline stages are the exception to the rule above: the main chat writes the stage's artifacts itself.
+0. A big ask (a whole app, a feature with design and tests, a full plan) belongs in `/legion:run`, the conductor. When no run is active and the user asks for one in plain chat, offer once, in one line, for example: "This looks like a full feature. Want me to run it as a Legion run, with stages, tests and approvals?" Start the run only after the user says yes. If they say no, do it with the flow below and do not ask again for that request. The rest of this flow covers small changes. Inside `/legion:run`, inline stages are the exception to the rule above: the main chat writes the stage's artifacts itself.
 1. Read before you write. Plan before you implement; a planning-only request ends with the plan.
 2. research → implementer → tester (`EDGE CASES: ALL COVERED`) → review → memory-updater (only for durable facts, batched into one final stage).
 3. A larger code change goes to the reviewer: over 50 code lines or 3+ files; security, auth, permissions, secrets, money, data deletion, migrations or a public API; or the user asks. The main chat reviews everything else itself: it reads the full diff, checks it against the request, and runs the relevant tests.
