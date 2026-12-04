@@ -7,13 +7,13 @@ import re
 import sys
 from pathlib import Path
 
-from _hooklib import run_guard
+from _hooklib import run_guard, shell_command
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-STATE_MESSAGE = ("The run state (.legion/state.yaml) and the user's recorded words (.legion/user-words.log) are written "
-                 "only by `legion run` and Legion's hooks, never by editing them. Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
+STATE_MESSAGE = ("The run state (.legion/state.yaml) is written only by `legion run`, never by editing it. "
+                 "Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
 WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone"}
-PROTECTED = r"state\.yaml|user-words\.log"
+PROTECTED = r"state\.yaml"
 # Redirects that write no file, and the commands that can neither write nor run another program.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo", "cd", "pwd",
@@ -21,9 +21,9 @@ READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir
 
 
 def state_file(path):
-    """True when the path's last two parts are .legion/state.yaml or .legion/user-words.log, as Windows would open it (case, streams, trailing dots)."""
+    """True when the path's last two parts are .legion/state.yaml, as Windows would open it (case, streams, trailing dots)."""
     names = [re.sub(r"^(.*?):.*$", r"\1", p).rstrip(". ").casefold() for p in re.split(r"[\\/]+", path)]
-    return names[-2:] in ([".legion", "state.yaml"], [".legion", "user-words.log"])
+    return names[-2:] == [".legion", "state.yaml"]
 
 
 def writes_state(command, approvals):
@@ -35,7 +35,9 @@ def writes_state(command, approvals):
     for raw in approvals.split_command(command):
         part = re.sub(SAFE_REDIRECT, " ", re.sub(r"[\"'`]", "", raw).replace("\\", "/"), flags=re.I)
         if approvals.is_legion_run(raw):
-            if re.search(r">\s*\S*(?:" + PROTECTED + r")|\btee\b", part, re.I):  # `legion run start > .legion/state.yaml`
+            # `legion run start > .legion/state.yaml`; a tee inside quotes is only text (--request "a tee shirt shop")
+            if re.search(r">\s*\S*(?:" + PROTECTED + r")", part, re.I) or re.search(
+                    r"\btee\b", re.sub(r"'[^']*'|\"[^\"]*\"", "", raw), re.I):
                 return True
             continue
         words = part.split()
@@ -54,10 +56,8 @@ def check(tool, args, data):
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
         return STATE_MESSAGE if state_file(path) else None
-    if tool in ("Bash", "PowerShell"):
-        command = args.get("command")
-        if not isinstance(command, str):
-            raise ValueError("shell call without a command string")
+    if tool in ("Bash", "PowerShell", "Monitor"):
+        command = shell_command(tool, args)
         if writes_state(command, approvals):
             return STATE_MESSAGE
     needed = approvals.kinds(tool, args)

@@ -9,25 +9,27 @@ HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'run-guard.py'
 
 class RunGuard(unittest.TestCase):
     def setUp(self):
-        self.project = Path(tempfile.mkdtemp()) / 'my project'
+        base = Path(tempfile.mkdtemp())
+        self.project = base / 'my project'
         self.project.mkdir()
+        self.home = base / 'home'
+        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(self.home)}
 
     def cli(self, *argv):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            return run_cli.main(list(argv), env={'CLAUDE_PROJECT_DIR': str(self.project)})
+            return run_cli.main(list(argv), env=self.env)
 
     def say(self, text):
-        (self.project / '.legion').mkdir(exist_ok=True)
-        approvals.record_words(self.project, text)
+        approvals.record_words(self.project, text, self.env)
 
     def hook(self, script, **payload):
-        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
         return subprocess.run([sys.executable, '-B', str(HOOK.with_name(script))], input=json.dumps(payload).encode(),
                               capture_output=True, timeout=60, env=env)
 
     def run_(self, tool, **tool_input):
         payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
-        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
         return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                               capture_output=True, timeout=60, env=env)
 
@@ -123,27 +125,49 @@ class RunGuard(unittest.TestCase):
             self.say(f'something else {i}')
         self.assertEqual(self.cli('approve', 'spend', '--said', 'go ahead'), 1)
 
+    def words_log(self):
+        return approvals.log_path(self.project, self.env)
+
     def test_user_words_hook(self):
         payload = {'hook_event_name': 'UserPromptSubmit', 'prompt': 'yes do it', 'cwd': str(self.project)}
         r = self.hook('user-words.py', **payload)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b'', b''))
-        self.assertFalse((self.project / '.legion').exists())  # never creates the folder
-        (self.project / '.legion').mkdir()
+        self.assertTrue(self.words_log().exists())  # written for every project, no .legion needed
         for i in range(12):
-            self.hook('user-words.py', **{**payload, 'prompt': f'line {i}\nsecond'})
-        lines = (self.project / '.legion' / 'user-words.log').read_text(encoding='utf-8').splitlines()
+            self.hook('user-words.py', **{**payload, 'prompt': f'line {i}' + chr(10) + 'second'})
+        lines = self.words_log().read_text(encoding='utf-8').splitlines()
         self.assertEqual(len(lines), 10)
         self.assertIn('line 11', lines[-1])
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'line 11 second'), 0)  # whitespace collapsed
         self.assertEqual(self.hook('user-words.py', **{'prompt': 5}).returncode, 0)
+        self.assertEqual(list(self.project.iterdir()), [self.project / '.legion'])  # only the run state, no words in the repo
+        self.assertFalse((self.project / '.legion' / 'user-words.log').exists())
 
-    def test_user_words_log_is_protected_like_the_state(self):
-        for tool, key in (('Write', 'file_path'), ('Edit', 'file_path')):
-            self.blocked(self.run_(tool, **{key: '.legion/user-words.log'}), 'legion run')
-        self.blocked(self.run_('Bash', command='echo "yes" >> .legion/user-words.log'), 'legion run')
-        self.blocked(self.run_('PowerShell', command='Set-Content .legion\\user-words.log yes'), 'legion run')
-        self.allowed(self.run_('Bash', command='cat .legion/user-words.log'))
-        self.allowed(self.run_('Read', file_path='.legion/user-words.log'))
+    def test_approval_outside_a_run_in_a_folder_without_legion(self):
+        self.assertFalse((self.project / '.legion').exists())
+        self.hook('user-words.py', hook_event_name='UserPromptSubmit', prompt='Yes, deploy it', cwd=str(self.project))
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'deploy it'), 0)
+        self.assertEqual(self.run_('Bash', command='npm publish').returncode, 0)
+        self.assertEqual(len(list(self.project.rglob('*.log'))), 0)
+
+    def test_two_projects_have_two_logs(self):
+        other = self.project.parent / 'other'
+        other.mkdir()
+        self.assertNotEqual(approvals.log_path(self.project, self.env), approvals.log_path(other, self.env))
+
+    def test_user_words_log_is_in_legion_home_and_guarded_by_settings_guard(self):
+        guard = HOOK.with_name('settings-guard.py')
+        log = str(self.words_log())
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
+
+        def sg(tool, **tool_input):
+            payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
+            return subprocess.run([sys.executable, '-B', str(guard)], input=json.dumps(payload).encode(),
+                                  capture_output=True, timeout=60, env=env)
+        for tool, args in (('Write', {'file_path': log, 'content': 'x'}), ('Edit', {'file_path': log, 'old_string': 'a', 'new_string': 'b'}),
+                           ('Bash', {'command': f'echo "yes" >> "{log}"'}), ('PowerShell', {'command': f'Set-Content "{log}" yes'})):
+            with self.subTest(tool=tool):
+                self.assertEqual(sg(tool, **args).returncode, 2)
 
     def test_reopen_drops_approvals_of_that_stage_and_later(self):
         self.cli('start', '--work-type', 'bugfix', '--request', 'x')
@@ -187,6 +211,22 @@ class RunGuard(unittest.TestCase):
                 self.blocked(self.run_('Bash', command=c), 'This would')
         self.blocked(self.run_('Bash', command='echo "x; y" > .legion/state.yaml'), 'legion run')
         self.allowed(self.run_('Bash', command='cat .legion/state.yaml 2>&1'))
+
+    def test_a_tee_inside_quotes_is_only_text(self):
+        self.allowed(self.run_('Bash', command='legion run start --work-type bugfix --request "a tee shirt shop for .legion/state.yaml"'))
+        self.blocked(self.run_('Bash', command='legion run status | tee .legion/state.yaml'), 'legion run')
+        self.blocked(self.run_('Bash', command='legion run status && echo "a tee" | tee .legion/state.yaml'), 'legion run')
+
+    def test_monitor_is_checked_like_bash(self):
+        self.blocked(self.run_('Monitor', command='terraform apply'), 'This would deploy')
+        self.blocked(self.run_('Monitor', command='echo x > .legion/state.yaml'), 'legion run')
+        self.allowed(self.run_('Monitor', command='tail -f app.log'))
+        self.allowed(self.run_('Monitor'))
+        self.assertIn('Monitor', json.loads((HOOK.parent / 'hooks.json').read_text(encoding='utf-8'))['hooks']['PreToolUse'][3]['matcher'])
+
+    def test_memory_housekeeping_is_not_blocked(self):
+        self.allowed(self.run_('mcp__memory__delete_observations', entityName='x', observations=['old']))
+        self.blocked(self.run_('mcp__other__delete_entities'), "can't be undone")
 
     def test_other_tools_untouched(self):
         self.allowed(self.run_('Bash', command='git status'))

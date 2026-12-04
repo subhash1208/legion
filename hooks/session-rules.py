@@ -2,7 +2,7 @@
 """SessionStart hook: injects the Legion core rules (a plugin cannot ship CLAUDE.md), the user's onboarding answers
 (name, how to address them, lite mode) and a nudge to run /legion:start when there are none, and keeps Legion's
 routed agents in step with the plugin and the plan. Always exits 0."""
-import os, sys
+import json, os, sys
 from pathlib import Path
 
 from _hooklib import add_context
@@ -41,7 +41,7 @@ def profile_context() -> list[str]:
     return out
 
 
-def run_context() -> list[str]:
+def run_context(source) -> list[str]:
     from engine import state
     project = os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd()
     try:
@@ -50,6 +50,9 @@ def run_context() -> list[str]:
         return ["Legion's run file could not be read; run legion run status."]
     if not run or run['status'] not in ('running', 'waiting', 'paused', 'stuck'):
         return []
+    if run['status'] == 'running' and source in ('startup', 'clear'):  # a new chat: the user decides when work goes on
+        run.update(status='paused', paused={'reason': 'new_session', 'at': state.now()})
+        state.save(project, run)
     done = sum(s['status'] in ('done', 'skipped') for s in run['stages'])
     words = {'running': 'running', 'waiting': 'waiting for the user', 'paused': 'paused (usage limit or a break)',
              'stuck': 'stuck (no progress after 3 tries)'}[run['status']]
@@ -57,9 +60,15 @@ def run_context() -> list[str]:
     line = f"A Legion run is in progress here: {run['work_type']}, {stage} ({done}/{len(run['stages'])}), {words}."
     if run['status'] == 'waiting' and run['waiting_for']:
         line += f" The question: {run['waiting_for']}"
-    return [line + ' When the user says continue, run `legion run next` and carry on with the /legion:run skill.']
+    step = 'continue' if run['status'] in ('waiting', 'stuck') else 'next'
+    return [line + f' When the user says continue, run `legion run {step}` and carry on with the /legion:run skill.']
 
 
+try:
+    payload = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+except Exception:
+    payload = None
+source = payload.get('source') if isinstance(payload, dict) and payload.get('source') else 'startup'
 text = ''
 try:
     text = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
@@ -68,7 +77,7 @@ except Exception as exc:  # a broken install must not stop the session from star
     sys.stderr.write(f"[session-rules] {exc}\n")
 try:
     if text:
-        text += ''.join('\n' + part + '\n' for part in run_context())
+        text += ''.join('\n' + part + '\n' for part in run_context(source))
 except Exception as exc:  # the run line is a bonus; the rules above must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
 if text:

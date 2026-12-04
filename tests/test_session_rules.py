@@ -75,14 +75,42 @@ class SessionRulesTest(unittest.TestCase):
     def test_no_run_no_run_line(self):
         self.assertNotIn('A Legion run is in progress', self.context())
 
+    def src(self, source):
+        return json.dumps({'hook_event_name': 'SessionStart', 'source': source})
+
+    def context_for(self, stdin):
+        proc = self.run_hook(stdin)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)['hookSpecificOutput']['additionalContext']
+
     def test_run_line_for_each_busy_status(self):
-        for status, word in (('running', 'running'), ('paused', 'paused'), ('stuck', 'stuck')):
+        for status, word, step in (('running', 'running', 'next'), ('paused', 'paused', 'next'), ('stuck', 'stuck', 'continue'),
+                                   ('waiting', 'waiting for the user', 'continue')):
             self.save_run(status=status)
-            text = self.context()
+            text = self.context_for(self.src('resume'))
             self.assertIn(f'A Legion run is in progress here: feature, stage s1 (1/3), {word}', text, status)
-            self.assertIn('run `legion run next`', text)
+            self.assertIn(f'run `legion run {step}`', text, status)
         self.save_run(status='done')
         self.assertNotIn('A Legion run is in progress', self.context())
+
+    def test_new_session_pauses_a_running_run(self):
+        from engine import state
+        for stdin in (self.src('startup'), self.src('clear'), '{}', 'not json', self.src('')):
+            self.save_run(status='running')
+            text = self.context_for(stdin)
+            run = state.load(self.legion / 'project')
+            self.assertEqual(run['status'], 'paused', stdin)
+            self.assertEqual(run['paused']['reason'], 'new_session')
+            self.assertIn('paused', text)
+            self.assertIn('run `legion run next`', text)
+        for source in ('resume', 'compact'):
+            self.save_run(status='running')
+            self.context_for(self.src(source))
+            self.assertEqual(state.load(self.legion / 'project')['status'], 'running', source)
+        for status in ('waiting', 'stuck', 'paused', 'done'):  # only running is touched
+            self.save_run(status=status)
+            self.context_for(self.src('startup'))
+            self.assertEqual(state.load(self.legion / 'project')['status'], status)
 
     def test_run_line_for_waiting_gives_question(self):
         self.save_run(status='waiting', waiting_for='Which database?')

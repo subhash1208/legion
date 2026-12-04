@@ -103,6 +103,8 @@ class RunEndToEnd(unittest.TestCase):
             self.assertEqual(code, 0, text)
 
         self.assertTrue(refused)
+        self.assertEqual(list(self.project.rglob('*.log')), [])  # the user's words live in LEGION_HOME, not the repo
+        self.assertTrue(list((Path(self.env['LEGION_HOME']) / 'user-words').glob('*.log')))
         self.assertEqual(seen, graph.plan_for('bugfix', graph.load_stages(LIFECYCLE)))
         run = state.load(self.project)
         self.assertEqual((run['status'], run['current']), ('done', None))
