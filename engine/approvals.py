@@ -9,7 +9,7 @@ from pathlib import Path
 from installer import paths
 from installer.floor import write_atomic
 
-KINDS = ('deploy', 'spend', 'irreversible')
+KINDS = ('deploy', 'spend', 'irreversible', 'install')
 VALID_MINUTES = 60
 
 # Patterns run on one command part with quotes and backslashes stripped, case-insensitive.
@@ -34,6 +34,8 @@ PATTERNS = {
         r'\baz\b.*\b(deploy|up)\b', r'\bdocker@push\b', r'\b(npm|pnpm|yarn)@publish\b', r'\btwine@upload\b',
         r'\bcargo@publish\b', r'\bgh@release@create\b', r'\b(npm|pnpm|yarn|bun)@run@deploy\S*', r'\bmake@deploy\S*',
         r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
+    'install': [r'\bclaude@mcp@add(?:-json|-from-claude-desktop)?\b', r'\bclaude@plugin@install\b',
+                r'\bclaude@plugin@marketplace@add\b'],
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 MCP = {
@@ -41,11 +43,12 @@ MCP = {
     'irreversible': r'(?:^|_)(?:delet|destroy|drop|remov|purg|terminat|wip|reset)(?:e|es|s|ing|ion|ping|ting)?(?:_|$)|rollback',
     'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain',
     'deploy': r'deploy|promote|publish|assign_alias|rolling_release',
+    'install': r'(?:^|_)install(?:s|ing|ation)?(?:_|$)|(?:^|_)add_(?:mcp|server|plugin)(?:_|$)',
 }
 # shortcut: a read never needs a yes, unless the name also holds an action word (get_and_delete_x)
 READ_WORDS = {'get', 'list', 'read', 'search', 'describe', 'query', 'count', 'aggregate', 'fetch'}
 ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subscribe', 'publish', 'promote', 'rollback',
-                'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset'}
+                'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
 
@@ -134,7 +137,7 @@ def kinds(tool_name, tool_input):
 def classify(tool_name, tool_input):
     """The kind of approval the call needs (the first of KINDS if it needs several), or None."""
     found = kinds(tool_name, tool_input)
-    return next((k for k in ('irreversible', 'spend', 'deploy') if k in found), None)
+    return next((k for k in ('irreversible', 'spend', 'deploy', 'install') if k in found), None)
 
 
 def allowed(state, kind, now):

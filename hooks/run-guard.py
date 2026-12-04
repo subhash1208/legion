@@ -12,7 +12,8 @@ from _hooklib import run_guard, shell_command
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 STATE_MESSAGE = ("The run state (.legion/state.yaml) is written only by `legion run`, never by editing it. "
                  "Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
-WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone"}
+WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone",
+        "install": "install a plugin or MCP server"}
 PROTECTED = r"state\.yaml"
 # Redirects that write no file, and the commands that can neither write nor run another program.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"

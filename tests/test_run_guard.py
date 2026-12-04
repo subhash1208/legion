@@ -56,6 +56,12 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='terraform apply && terraform destroy'))  # both parts are checked
         self.allowed(self.run_('Bash', command='terraform plan'))
 
+    def test_install_needs_a_yes(self):
+        self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
+        self.say('yes, install it')
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 0)
+        self.allowed(self.run_('Bash', command='claude plugin install p@m'))
+
     def test_approval_in_a_run_ends_with_the_stage(self):
         self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
         self.cli('next')
