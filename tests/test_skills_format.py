@@ -52,6 +52,18 @@ class SkillsFormat(unittest.TestCase):
                   '`/legion:setup-project`'):
             self.assertIn(s, text)
 
+    def test_setup_project_leaves_install_to_its_stage(self):
+        self.assertNotIn('install-skills', self.read('setup-project'))
+
+    def test_run_and_start_point_unsure_users_to_explain(self):
+        for name in ('run', 'start'):
+            text = self.read(name)
+            self.assertIn('/legion:explain', text, name)
+            self.assertRegex(text, r'unsure.*/legion:explain|/legion:explain.*unsure', name)
+
+    def test_run_offer_resumes_the_original_request(self):
+        self.assertIn('once setup finishes', self.read('run'))
+
     def test_start_offers_setup(self):
         text = self.read('start')
         self.assertIn('/legion:setup-project', text[text.find('project folder'):])

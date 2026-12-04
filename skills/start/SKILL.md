@@ -5,7 +5,7 @@ description: "First-time Legion setup, one friendly question at a time: the agen
 
 # Legion first-time setup
 
-Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). Ask **one
+Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). When the user seems unsure or asks what something means, use `/legion:explain`. Ask **one
 question at a time** and wait for the answer. If the user seems unsure, explain what the choice means for them and
 suggest one. Save each answer as soon as you have it, with the `legion` command (it is on your PATH). Never edit
 settings files or anything in Legion's folder yourself.
