@@ -1,4 +1,5 @@
 """What needs the user's yes (deploying, spending, undoing nothing) and whether a recorded yes still holds."""
+import base64
 import datetime
 import fnmatch
 import hashlib
@@ -170,10 +171,16 @@ HOSTS = {
     'vercel': ('deploy --prod', _HELP), 'netlify': ('deploy', _HELP), 'fly': ('deploy --deploy', _HELP),
     'flyctl': ('deploy --deploy', _HELP), 'railway': ('up redeploy', _HELP), 'wrangler': ('deploy publish', _HELP),
     'firebase': ('deploy', _HELP), 'heroku': ('deploy container:release container:push', _HELP),
-    'surge': (None, _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'}),
-    'gh-pages': (None, _HELP | {'--version', '-V'}),
 }
-STRICT = {'surge', 'gh-pages'}
+# surge and gh-pages fail closed: any whole word naming them in a part deploys, unless the tool's own quiet word is the only
+# thing after it, or it is only an argument (cd surge, npm i surge, --title surge)
+STRICT = {'surge': _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'},
+          'gh-pages': _HELP | {'--version', '-V'}}
+PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat'}
+GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone'}
+PKG_PLAIN = {'install', 'i', 'add', 'remove', 'uninstall', 'rm'}
+TEXT_OPTIONS = {'--title', '-t', '-m', '--message'}
+SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'busybox', 'cmd', 'powershell', 'pwsh', 'script'}
 DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
 
 
@@ -188,7 +195,6 @@ def _tool(word):
 
 
 PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
-SHELLS = {'bash', 'sh', 'zsh', 'dash', 'cmd', 'powershell', 'pwsh'}
 
 
 def _command_index(words):
@@ -216,15 +222,43 @@ def part_deploys(raw, depth=0):
     """host_deploys or push_deploys for one command part, after ( { and a shell runner's -c script are looked through
     (bash -c "surge ." is read as the parts of its script; scripts nest up to 5 deep, a deeper one counts as a deploy)."""
     words = raw.strip().lstrip('({ ').rstrip(')}; ').split()
+    j = next((n for n, w in enumerate(words) if any(_tool(x) in SHELLISH for x in words[:n]) and re.fullmatch(
+        r'-[a-z]*c|/[a-z]*[ck]|-co\w*|-e|-ec|-enc\w*', w, re.I)), None)
+    if j is not None:  # a shell runner's script (bash -lc, cmd /k, powershell -Co, -enc <base64>): read its parts
+        if depth >= 5:
+            return True
+        script = ' '.join(words[j + 1:])
+        if re.fullmatch(r'-e(?:c|nc\w*)?', words[j], re.I):
+            try:
+                script = base64.b64decode(words[j + 1], validate=True).decode('utf-16-le')
+            except (IndexError, ValueError):
+                return True  # cannot be read: fail closed
+        return any(part_deploys(p, depth + 1) for p in split_command(script))
+    text = ' '.join(words)
+    return strict_deploys(words) or host_deploys(text) or push_deploys(text)
+
+
+def strict_deploys(words):
+    """surge or gh-pages named anywhere in the part deploys, except as a plain argument or with only a quiet word after it."""
     i = _command_index(words)
-    if i + 1 < len(words) and _tool(words[i]) in SHELLS and words[i + 1].casefold() in ('-c', '/c', '-command'):
-        return depth >= 5 or any(part_deploys(p, depth + 1) for p in split_command(' '.join(words[i + 2:])))
-    return host_deploys(' '.join(words)) or push_deploys(' '.join(words))
+    cmd = _tool(words[i]) if i < len(words) else ''
+    second = words[i + 1].casefold() if i + 1 < len(words) else ''
+    plain = i > 0 and _tool(words[i - 1]) in ('yarn', 'pnpm', 'bun') and cmd in PKG_PLAIN or cmd in PLAIN_ARG_OF or cmd == 'git' and second in GIT_PLAIN or cmd in ('npm', 'pnpm', 'yarn', 'bun') and second in PKG_PLAIN \
+        or cmd in ('pip', 'pip3') and second == 'install'
+    for k, w in enumerate(words):
+        quiet = STRICT.get(_tool(w))
+        if quiet is None:
+            continue
+        in_text = next((x for x in reversed(words[:k]) if x.startswith('-')), None) in TEXT_OPTIONS
+        only_quiet = len(words) == k + 2 and words[k + 1] in quiet
+        if not (k > i and plain or in_text or only_quiet):
+            return True
+    return False
 
 
 def host_deploys(raw):
-    """True when one command part (slashed) runs a host CLI so that it deploys: a deploy word after it, or for surge and
-    gh-pages any run except --help, --version and surge's login and read words. --help or -h anywhere means no deploy."""
+    """True when one command part (slashed) runs a host CLI so that it deploys: a deploy word after it. A help or version
+    flag as the last word, or a read word, means no deploy."""
     words = raw.split()
     at = next((i for i, w in enumerate(words) if _tool(w) in HOSTS), None)
     if at is None:
@@ -232,13 +266,11 @@ def host_deploys(raw):
     tool = _tool(words[at])
     deploy, quiet = HOSTS[tool]
     args = words[at + 1:]
-    # a help or version flag quiets the run only as the last word after plain subcommand words (fails closed: `deploy --image -h`)
-    quiet_flag = bool(args) and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])
-    if tool in STRICT and at != _command_index(words) or quiet_flag or {a for a in quiet if a[0] != '-'} & set(args) \
+    # a help flag quiets the run only as the last word after plain subcommand words (fails closed: `deploy --image -h`)
+    if (args and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])) \
             or tool == 'vercel' and {'logs', 'inspect'} & set(args):
         return False
-    return deploy is None or any(a in deploy.split() or a.endswith(':deploy') or tool == 'vercel' and a.startswith('--prod=')
-                                 for a in args)
+    return any(a in deploy.split() or a.endswith(':deploy') or tool == 'vercel' and a.startswith('--prod=') for a in args)
 
 
 def push_deploys(raw):

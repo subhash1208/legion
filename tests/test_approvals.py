@@ -92,6 +92,22 @@ class Classify(unittest.TestCase):
             'bash -c "sudo surge ."', "sh -c \"bash -c 'surge .'\"", "bash -c 'env X=1 sh -c \"npx surge\"'"], [
             'git push -o x origin main', 'npx netlify-cli status', 'npm exec -- surge login', 'npm i netlify-cli'])
 
+    def test_round4_surge_and_gh_pages_fail_closed(self):
+        import base64
+        enc = lambda t: base64.b64encode(t.encode('utf-16-le')).decode()
+        self.check('deploy', [
+            'bash -lc "surge ."', 'bash -l -c "surge ."', 'cmd /s /c "surge ."', 'cmd /k surge .',
+            'pwsh -NoProfile -Command "surge ."', 'powershell -Co "surge ."', 'timeout 60 surge .', 'doas surge .',
+            'stdbuf -o0 surge .', 'setsid surge .', 'eval surge .', 'ionice -c3 surge .', 'taskset 1 surge .',
+            'busybox sh -c "surge ."', 'ksh -c "surge ."', 'fish -c "surge ."', 'script -c "surge ." /dev/null',
+            'sudo -E -H surge .', 'env -u X surge .', 'xargs -I{} surge {}', 'npx -p surge surge .',
+            'bash -c "cd x; gh-pages -d b"', 'surge login --prod', 'echo hi | surge', 'ls && surge dist',
+            'powershell -EncodedCommand ' + enc('surge .'), 'pwsh -enc ' + enc('gh-pages'), 'powershell -e notbase64!!',
+            'bash -lc "git push heroku main"', 'timeout 9 git push heroku main', 'bash -c "vercel --prod"'], [
+            'gh pr create --title "add surge support"', 'git switch surge', 'git clone surge', 'bun add surge', 'yarn remove surge',
+            'rmdir surge', 'ls surge', 'cat surge', 'pip3 install surge', 'surge logout', 'surge list', 'gh-pages -h',
+            'pwsh -enc ' + enc('cd surge'), 'bash -lc "cd surge"'])
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 
