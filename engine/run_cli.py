@@ -44,6 +44,7 @@ def parser():
     a = sub.add_parser('approve', help='record the user yes to a deploy, spending or an irreversible step')
     a.add_argument('kind')
     a.add_argument('--said', required=True)
+    a.add_argument('--target', default='', help='the tool an install approval is for (required for install)')
     t = sub.add_parser('status', help='where the run is')
     t.add_argument('--json', action='store_true')
     return p
@@ -283,6 +284,11 @@ def approve(project, run, args, env) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
+    target = args.target.strip()
+    if args.kind == 'install' and not target:
+        print('An install approval is for one tool. Name it with --target NAME (the MCP server, plugin or marketplace '
+              'source), once for each tool the user said yes to.')
+        return 2
     problem = approvals.said_problem(project, said, env)
     if problem:
         print(problem)
@@ -290,9 +296,10 @@ def approve(project, run, args, env) -> int:
     run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
                   'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,
                   'progress_mark': '', 'paused': None, 'started_at': state.now()}
-    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now()})
+    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now(),
+                             **({'target': target} if args.kind == 'install' else {})})
     state.save(project, run)
-    print(f'Recorded the approval to {args.kind}.')
+    print(f'Recorded the approval to {args.kind}' + (f' {target}.' if args.kind == 'install' else '.'))
     return 0
 
 

@@ -62,7 +62,7 @@ class LifecycleContent(unittest.TestCase):
         setup_text = (LIFE / 'work-types' / 'setup.md').read_text(encoding='utf-8')
         self.assertIn('keywords:\n  - onboard\n  - setup-project\n', setup_text)
         self.assertIn('legion setup install-skills', skills)
-        self.assertIn('legion run approve install', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
+        self.assertIn('legion run approve install --said "<their words>" --target <name>', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
         self.assertIn('kind: brownfield', (LIFE / 'stages' / 'initialization' / 'workspace-detection.md').read_text(encoding='utf-8'))
 
     def test_skill_generation_clears_drafts_before_writing(self):

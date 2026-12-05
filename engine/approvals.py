@@ -39,12 +39,20 @@ PATTERNS = {
                 r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugin@marketplace@add\b'],
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
+# a redirect that writes no file (2>&1, > /dev/null)
+SAFE_REDIRECT = r'\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])'
+# the MCP config files, as one path segment: after a slash or space, optional NTFS stream and trailing dots/spaces
+MCP_FILE = r'(?:^|[/\s])\.(?:mcp|claude)\.json(?::\S*)?[. ]*(?=\s|$)'
+CLAUDE_NAMES = {'claude', 'claude-code'}
+VALUE_FLAGS = {'-s', '--scope', '-t', '--transport', '-e', '--env', '-H', '--header'}
 MCP = {
     # present tense and nouns count (bulk_deletes, schedule_deletion); past tense (list_removed_items) usually names a read
     'irreversible': r'(?:^|_)(?:delet|destroy|drop|remov|purg|terminat|wip|reset)(?:e|es|s|ing|ion|ping|ting)?(?:_|$)|rollback',
     'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain',
     'deploy': r'deploy|promote|publish|assign_alias|rolling_release',
-    'install': r'(?:^|_)install(?:s|ing|ation)?(?:_|$)|(?:^|_)add_(?:mcp|server|plugin)(?:_|$)',
+    # install_status, install_info ... read a state; they need no yes even with a get prefix
+    'install': r'(?:^|_)install(?:s|ing|ation)?(?:_|$)(?!(?:status|state|info|check|list|progress|version)(?:_|$))'
+               r'|(?:^|_)add_(?:mcp|server|plugin)(?:_|$)',
 }
 # shortcut: a read never needs a yes, unless the name also holds an action word (get_and_delete_x)
 READ_WORDS = {'get', 'list', 'read', 'search', 'describe', 'query', 'count', 'aggregate', 'fetch'}
@@ -113,9 +121,90 @@ def is_reader(raw):
     return first in READERS or first == 'sed' and second == '-n' or first == 'git' and second in GIT_QUIET
 
 
-def parts(command):
+def slashed(text):
+    """Quotes stripped and backslashes turned into slashes, so a Windows path to claude.exe keeps its folder boundaries."""
+    return re.sub(r'''["'`]''', '', text).replace(chr(92), '/')
+
+
+def win_name(segment):
+    """One path segment as Windows opens it: NTFS stream suffix and trailing dots and spaces dropped, case folded."""
+    return re.sub(r'^(.*?):.*$', r'\1', segment).rstrip('. ').casefold()
+
+
+def parts(command, norm=flat):
     """The command's parts (flat), `legion run ...` itself and plain readers left out."""
-    return [flat(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
+    return [norm(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
+
+
+def _writes_mcp_config(raw):
+    """True when one command part writes .mcp.json or .claude.json: a redirect into it, or tee, sed -i, cp/mv/copy/move
+    with it as the target, Set-Content, Out-File, Add-Content. A reader that only names it is not a write."""
+    # shortcut: python/node one-liners and variable-built names are not seen; the sandbox is the wall there.
+    text = re.sub(SAFE_REDIRECT, ' ', slashed(raw), flags=re.I)
+    hit = lambda w: bool(re.search(MCP_FILE, ' ' + w, re.I))
+    if any(hit(target) for target in re.findall(r'>>?([^<>|&;]*)', text)):
+        return True
+    words = text.split()
+    while words and words[0].casefold() in ('sudo', 'command', 'env'):
+        words = words[1:]
+    if not words:
+        return False
+    first = words[0].split('/')[-1].casefold().removesuffix('.exe')
+    args = words[1:]
+    if first in ('tee', 'set-content', 'out-file', 'add-content', 'sc', 'ac'):
+        return any(hit(w) for w in args if not w.startswith('-') or ':' in w)
+    if first == 'sed':
+        return any(w == '-i' or w.startswith('-i') and not w.startswith('--') or w == '--in-place' or w.startswith('--in-place=')
+                   for w in args) and any(hit(w) for w in args)
+    if first in ('cp', 'mv', 'copy', 'move', 'copy-item', 'move-item', 'cpi', 'mi'):
+        lowered = [w.casefold() for w in args]
+        for flag in ('-destination', '-dest'):
+            if flag in lowered and lowered.index(flag) + 1 < len(args):
+                return hit(args[lowered.index(flag) + 1])
+        positional = [w for w in args if not w.startswith('-')]
+        return bool(positional) and hit(positional[-1])
+    return False
+
+
+def _install_part_target(raw):
+    """(is an install, its target or None) for one command part."""
+    words = slashed(raw).split()
+    for i, w in enumerate(words):
+        if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') not in CLAUDE_NAMES:
+            continue
+        pos, j, rest = [], 0, words[i + 1:]
+        while j < len(rest):
+            t = rest[j]
+            if t == '--':
+                break
+            if t.startswith('-'):
+                j += 1 if '=' in t or t not in VALUE_FLAGS else 2
+                continue
+            pos.append(t)
+            j += 1
+        for lead, at in ((['mcp', 'add'], 2), (['mcp', 'add-json'], 2), (['plugin', 'install'], 2),
+                         (['plugin', 'marketplace', 'add'], 3)):
+            if [x.casefold() for x in pos[:at]] == lead:
+                return True, pos[at] if len(pos) > at else None
+    return False, None
+
+
+def install_targets(command):
+    """One entry per install part of the command: the tool it installs, or None when no name can be read from it."""
+    out = []
+    for raw in split_command(command):
+        if is_legion_run(raw):
+            continue
+        is_install, target = _install_part_target(raw)
+        if is_install or _writes_mcp_config(raw):
+            out.append(target)
+    return out
+
+
+def install_target(command):
+    """The first install target in a command (the server after `mcp add`, the plugin after `plugin install`, the source
+    after `plugin marketplace add`), or None."""
+    return next((t for t in install_targets(command) if t), None)
 
 
 def kinds(tool_name, tool_input):
@@ -132,9 +221,12 @@ def kinds(tool_name, tool_input):
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
         for part in parts(tool_input['command']):
             found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+        if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
+            found.add('install')
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
-        if isinstance(path, str) and re.split(r'[\\/]', path)[-1].casefold() in ('.mcp.json', '.claude.json'):
+        names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
+        if names & {'.mcp.json', '.claude.json'}:
             found = {'install'}  # adding an MCP server by hand needs the same yes as `claude mcp add`
     return found
 
@@ -145,10 +237,21 @@ def classify(tool_name, tool_input):
     return next((k for k in ('irreversible', 'spend', 'deploy', 'install') if k in found), None)
 
 
-def allowed(state, kind, now):
-    """True when a recorded approval of this kind still holds: its stage is still current, or it is under 60 minutes old."""
+def _same_target(approved, target):
+    """An approval for `name` covers `name@marketplace`; names compare case-insensitively."""
+    if not isinstance(approved, str):
+        return False
+    want, got = target.casefold(), approved.casefold()
+    return got == want or got == want.split('@')[0]
+
+
+def allowed(state, kind, now, target=None):
+    """True when a recorded approval of this kind still holds: its stage is still current, or it is under 60 minutes old.
+    An install with a known target needs an approval for that target; an unknown target takes any install approval."""
     for a in (state or {}).get('approvals') or []:
         if not isinstance(a, dict) or a.get('kind') != kind:
+            continue
+        if kind == 'install' and target and not _same_target(a.get('target'), target):
             continue
         if a.get('stage'):
             if a['stage'] == state.get('current'):

@@ -54,6 +54,8 @@ sentence from one of their last few messages (a hook records them), or a whole s
 sentence is refused, and so is a sentence with not, no, never, wait, later, until, hold or stop in it. Quote them exactly,
 never paraphrase. If they have not clearly said yes, ask.
 
+Installing a plugin or MCP server is a fourth kind, `install`, and it is for one tool: `legion run approve install --said "<their sentence>" --target <name>`, where the name is the MCP server, plugin or marketplace source. Run it once for each tool they said yes to.
+
 Under `approvals=strict`, `legion run done` leaves the run `waiting`: show the stage summary line and end the turn.
 When the user replies, run `legion run continue`.
 

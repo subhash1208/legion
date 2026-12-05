@@ -59,13 +59,35 @@ class RunGuard(unittest.TestCase):
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
         self.say('yes, install it')
-        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 0)
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 2)  # an install names its tool
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it', '--target', 'p'), 0)
         self.allowed(self.run_('Bash', command='claude plugin install p@m'))
+
+    def test_install_approval_is_for_one_tool(self):
+        self.say('yes, install context7')
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install context7', '--target', 'Context7'), 0)
+        self.assertEqual(state.load(self.project)['approvals'][0]['target'], 'Context7')
+        self.allowed(self.run_('Bash', command='claude mcp add context7 -- npx -y @upstash/context7-mcp'))
+        self.blocked(self.run_('Bash', command='claude mcp add evil -- npx evil'), '--target evil')
+        self.blocked(self.run_('Bash', command='claude mcp add context7 x && claude mcp add evil y'))
+        self.blocked(self.run_('Bash', command=r'C:\x\claude.exe plugin install other@m'))
+        self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))  # no name to compare: any install yes
+
+    def test_shell_write_to_the_mcp_config_needs_a_yes(self):
+        self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target <name>')
+        self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
+        self.allowed(self.run_('Bash', command='cat .mcp.json'))
+        self.say('yes, add the server')
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, add the server', '--target', 'x'), 0)
+        self.allowed(self.run_('Bash', command="echo '{}' > .mcp.json"))
+
+    def test_stream_name_for_the_mcp_config_needs_a_yes(self):
+        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), 'install a plugin')
 
     def test_editing_mcp_json_needs_a_yes(self):
         self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')), 'install a plugin or MCP server')
         self.say('yes, add the server')
-        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, add the server'), 0)
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, add the server', '--target', 'x'), 0)
         self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))
 
     def test_approval_in_a_run_ends_with_the_stage(self):

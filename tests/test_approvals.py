@@ -37,9 +37,11 @@ class Classify(unittest.TestCase):
                                'claude plugin install p@m', 'claude plugin marketplace add o/r'],
                    ['pip install x', 'npm install', 'npx x', 'claude mcp list', 'claude plugin list', 'uv pip install x'])
         c = lambda n: approvals.classify(n, {})
-        for n in ('mcp__x__install_plugin', 'mcp__x__add_mcp_server', 'mcp__x__installPackage', 'mcp__x__get_install_status'):
+        for n in ('mcp__x__install_plugin', 'mcp__x__add_mcp_server', 'mcp__x__installPackage', 'mcp__x__get_and_install_x'):
             self.assertEqual(c(n), 'install', n)
-        self.assertIsNone(c('mcp__x__list_installed_plugins'))
+        for n in ('mcp__x__list_installed_plugins', 'mcp__x__get_install_status', 'mcp__x__getInstallStatus',
+                  'mcp__x__install_info', 'mcp__x__list_install_status'):
+            self.assertIsNone(c(n), n)
         self.check('install', ['claude.exe mcp add x', 'claude.cmd plugin install p', 'npx @anthropic-ai/claude-code mcp add x',
                                'claude-code mcp add x'], [])
 
@@ -49,9 +51,64 @@ class Classify(unittest.TestCase):
                            ('MultiEdit', '/x/.MCP.json'), ('NotebookEdit', 'D:/p/.claude.json')):
             with self.subTest(tool=tool, path=path):
                 self.assertEqual(f(tool, path), {'install'})
+        for tool, path in (('Write', '.mcp.json::$DATA'), ('Edit', r'C:\p\.mcp.json:x'), ('Write', '.mcp.json.'),
+                           ('Write', '.mcp.json . .'), ('Write', '/p/.claude.json::$DATA'), ('MultiEdit', '.CLAUDE.JSON...')):
+            with self.subTest(tool=tool, path=path):
+                self.assertEqual(f(tool, path), {'install'})
         for tool, path in (('Write', 'mcp.json'), ('Write', '.mcp.json.bak'), ('Write', 'README.md')):
             with self.subTest(tool=tool, path=path):
                 self.assertEqual(f(tool, path), set())
+
+    def test_a_symlink_to_the_mcp_config_counts(self):
+        import os, tempfile
+        d = tempfile.mkdtemp()
+        link = os.path.join(d, 'harmless.txt')
+        try:
+            os.symlink(os.path.join(d, '.mcp.json'), link)
+        except OSError:
+            self.skipTest('symlinks need privilege on this platform')
+        self.assertEqual(approvals.kinds('Write', {'file_path': link}), {'install'})
+
+    def test_install_with_full_path_to_claude(self):
+        self.check('install', [
+            r'C:\Users\x\AppData\Roaming\npm\claude.exe mcp add ctx -- npx x',
+            '"C:/Program Files/Claude/claude.cmd" plugin install x', '/usr/local/bin/claude mcp add x',
+            r'"C:\Program Files\Claude\claude-code.exe" plugin marketplace add o/r', './node_modules/.bin/claude mcp add x',
+            r'.\claude.exe plugin install p'], [r'C:\tools\notclaude.exe mcp add x'])
+
+    def test_install_flags_between_words_and_status_commands(self):
+        self.check('install', ['claude mcp add-from-claude-desktop', 'claude plugin marketplace add --scope user owner/repo',
+                               'claude --debug mcp add x', 'claude mcp add-from-claude-desktop -s user'],
+                   ['claude mcp list', 'claude mcp get x', 'claude plugin list', 'claude mcp remove x', 'claude plugin marketplace list',
+                    'claude mcp --help', 'claude --version'])
+
+    def test_install_by_writing_the_mcp_config_from_the_shell(self):
+        self.check('install', [
+            "echo '{}' > .mcp.json", 'echo {} >> .mcp.json', 'cat a.json > ./.mcp.json', 'echo x |tee .mcp.json',
+            'tee -a ~/.claude.json', "sed -i 's/a/b/' .mcp.json", 'sed --in-place s/a/b/ .claude.json', 'cp new.json .mcp.json',
+            'mv -f x.json /p/.claude.json', 'copy x.json .mcp.json', r'move x.json C:\p\.mcp.json', 'Copy-Item x .mcp.json',
+            'Move-Item -Path x -Destination .mcp.json', 'Set-Content .mcp.json "{}"', 'Set-Content -Path .mcp.json -Value x',
+            'echo {} | Out-File .mcp.json', 'Add-Content .claude.json x', 'echo {} > "my proj/.mcp.json"', 'echo {}>.mcp.json',
+            'echo {} > .mcp.json::$DATA', 'echo {} > .mcp.json.', 'echo x > .MCP.JSON'],
+            ['cat .mcp.json', 'cat .mcp.json > out.txt', 'cp .mcp.json backup.json', 'sed -n 1,5p .mcp.json', 'grep x .claude.json',
+             'echo hi > mcp.json', 'echo hi > .mcp.json.bak', 'cp x .mcp.json.bak', 'ls .claude.json', 'echo x 2>&1 .mcp.json',
+             'mv .claude.json old.json'])
+
+    def test_install_target(self):
+        t = approvals.install_target
+        for command, want in (
+                ('claude mcp add ctx -- npx x', 'ctx'), ('claude mcp add --scope user ctx', 'ctx'),
+                ('claude mcp add -s user -t http name https://x', 'name'), ('claude mcp add --transport=http name https://x', 'name'),
+                ('claude mcp add -e KEY=1 -H A:b name -- cmd', 'name'), ("claude mcp add-json n '{}'", 'n'),
+                ('claude plugin install p@m', 'p@m'), ('claude plugin install --scope user p', 'p'),
+                ('claude plugin marketplace add o/r', 'o/r'), ('claude plugin marketplace add --scope user owner/repo', 'owner/repo'),
+                (r'C:\x\claude.exe mcp add ctx', 'ctx'), ('cd x && claude mcp add ctx', 'ctx'),
+                ('claude mcp add-from-claude-desktop', None), ('claude mcp list', None), ('npm install x', None),
+                ('echo {} > .mcp.json', None)):
+            with self.subTest(command=command):
+                self.assertEqual(t(command), want)
+        self.assertEqual(approvals.install_targets('claude mcp add a x && claude mcp add b y'), ['a', 'b'])
+        self.assertEqual(approvals.install_targets('claude mcp add a x; echo {} > .mcp.json'), ['a', None])
 
     def test_spend(self):
         self.check('spend', ['vercel domains buy a.com', 'aws ec2 run-instances --x', 'gcloud compute instances create v',
@@ -156,6 +213,28 @@ class Allowed(unittest.TestCase):
         self.assertFalse(approvals.allowed(self.state(None), 'spend', T0))
         self.assertFalse(approvals.allowed(None, 'deploy', T0))
         self.assertFalse(approvals.allowed({'approvals': [{'kind': 'deploy', 'stage': None, 'at': 'junk'}, 5]}, 'deploy', T0))
+
+    def installs(self, *targets):
+        return {'current': 'design', 'approvals': [{'kind': 'install', 'said': 'yes', 'stage': 'design', 'at': T0.isoformat(),
+                                                    **({'target': t} if t else {})} for t in targets]}
+
+    def test_install_is_per_target(self):
+        st = self.installs('Context7')
+        self.assertTrue(approvals.allowed(st, 'install', T0, 'context7'))
+        self.assertFalse(approvals.allowed(st, 'install', T0, 'evil'))
+        self.assertTrue(approvals.allowed(st, 'install', T0))  # target unknown (a file edit): any install approval
+        self.assertFalse(approvals.allowed(self.installs(), 'install', T0))
+        self.assertFalse(approvals.allowed(self.installs(None), 'install', T0, 'x'))  # no target recorded: holds for no named tool
+        self.assertTrue(approvals.allowed(self.installs(None), 'install', T0))
+
+    def test_plugin_with_marketplace_matches_approval_for_the_plugin(self):
+        st = self.installs('p')
+        self.assertTrue(approvals.allowed(st, 'install', T0, 'p@market'))
+        self.assertFalse(approvals.allowed(st, 'install', T0, 'q@market'))
+        self.assertFalse(approvals.allowed(self.installs('p@market'), 'install', T0, 'p'))
+
+    def test_target_only_matters_for_install(self):
+        self.assertTrue(approvals.allowed(self.state('design'), 'deploy', T0, 'anything'))
 
 
 if __name__ == '__main__':
