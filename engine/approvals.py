@@ -143,8 +143,9 @@ SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
 QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
+SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{', '(', 'builtin'}
 HIDDEN_WORD = re.compile(r'''["']*\$\{?\w''')  # a command word that is still a $NAME or ${NAME} expansion
-UNKNOWN_VALUE = re.compile(r'printf\s+-v\s+(\w+)|(?:read|mapfile|readarray)\b(.*)|(?:declare|typeset|local)\s+-\w*n\w*\s+(\w+)')
+UNKNOWN_VALUE = re.compile(r'\bprintf\s+-v\s+(\w+)|\b(?:read|mapfile|readarray)\b(.*)|\b(?:declare|typeset|local)\s+-\w*n\w*\s+(\w+)')
 ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
 QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 
@@ -317,7 +318,9 @@ def _command_index(words):
     i = 0
     while i < len(words):
         tool = _tool(words[i])
-        if re.match(r'\w+=', words[i]):
+        if words[i] in SHELL_KEYWORDS:  # `if X`, `then $X`, `do X`, `! X`, `{ X; }`: the command comes after
+            i += 1
+        elif re.match(r'\w+=', words[i]):
             i += 1
         elif tool in PREFIXES:
             i += 1
@@ -655,9 +658,12 @@ def unfold(command):
             return value(m, printed)
         part = re.sub(r'\$\{(\w+)\}|\$(\w+)', fill, part)
         out.append(part)
-        unknown = UNKNOWN_VALUE.match(part.strip())  # only as the command word: `already X` is not `read X`
-        if unknown:  # these set a variable to something unknown: its name stays unresolved
-            for name in [unknown.group(1) or unknown.group(3)] if unknown.lastindex != 2 else re.findall(r'(?<![\w-])\w+', unknown.group(2)):
+        # read, mapfile, printf -v and declare -n anywhere in the part (`if read X`, `while read X`, `! read X`) set a
+        # variable to something unknown: its name stays unresolved, and an unresolved command word is blocked.
+        # Whole words only (`already X` is not `read X`); a stray match only makes a name unknown, which fails closed.
+        unknown = list(UNKNOWN_VALUE.finditer(part))
+        for m in unknown:
+            for name in [m.group(1) or m.group(3)] if m.lastindex != 2 else re.findall(r'(?<![\w-])\w+', m.group(2)):
                 env.pop(name, None)  # a name already marked too long to check (big) keeps that mark: it stays fail-closed
         assigned = None if unknown else ASSIGNMENT.fullmatch(part.strip())
         if assigned and len(assigned.group(2)) > MAX_VALUE:

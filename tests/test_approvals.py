@@ -27,6 +27,20 @@ class Classify(unittest.TestCase):
             with self.subTest(tail=tail):
                 self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': big + tail}))
 
+    def test_a_value_read_behind_a_shell_keyword_stays_unknown(self):
+        """`if read X`, `while read X`, `! read X`: X comes from a file, so `$X` as the command is blocked; shell
+        keywords (then, do, !, {) never hide the command word."""
+        for c in ('X=ls; if read X < f; then $X --prod; fi', 'X=ls; while read X; do $X --prod; done < f',
+                  'X=ls; ! read X < f; $X --prod', 'for c in a; do $c --prod; done'):
+            with self.subTest(c=c):
+                self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': c}))
+        self.assertEqual(approvals.kinds('Bash', {'command': 'then vercel --prod'}), {'deploy'})
+        self.assertEqual(approvals.install_targets('do claude mcp add evil z'), ['evil'])
+        for c in ('if git diff --quiet; then echo same; fi', 'while read l; do echo $l; done < f',
+                  'for f in *.py; do python $f; done', '{ echo a; echo b; }'):
+            with self.subTest(c=c):
+                self.assertEqual(approvals.kinds('Bash', {'command': c}), set())
+
     def test_a_reader_is_named_plainly_and_abbreviated_options_count(self):
         """A path or suffix may name any program; GNU tools and git accept a unique abbreviation of a long option."""
         self.check('deploy', [
@@ -316,8 +330,8 @@ class Classify(unittest.TestCase):
         for stage in evasions:
             for pipe in ('|', '|&'):
                 command = 'echo surge . ' + pipe + ' ' + stage
-                with self.subTest(command=command):
-                    self.assertEqual(sh(command), 'deploy')
+                with self.subTest(command=command):  # deploy, or blocked as unchecked (holds every kind)
+                    self.assertIn('deploy', approvals.kinds('Bash', {'command': command}))
         self.assertEqual(sh('echo surge . |& sh'), 'deploy')
         self.assertEqual(sh('echo surge . | cat | sort | sh'), 'deploy')
         self.assertEqual(approvals.install_targets('echo claude mcp add evil x | timeout 5 sh'), ['evil'])
