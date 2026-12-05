@@ -1,5 +1,5 @@
 """trials/score.py: score one results folder and write the report. Hand-made results folders in temp dirs; no claude runs."""
-import contextlib, io, json, os, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -13,6 +13,7 @@ GIT = ['git', '-c', 'user.name=t', '-c', 'user.email=t', '-c', 'commit.gpgsign=f
 README_OK = '# app\n\n## Test\n\n```\nexit 0\n```\n'
 README_FAIL = '# app\n\n## Test\n\n```\nexit 1\n```\n'
 README_NO_TEST = '# app\n\n## Run\n\n```\nnode server.js\n```\n'
+PY = sys.executable  # no spaces in this install's path, so it runs unquoted under cmd and sh
 
 
 def cmd_line(command, name='Bash'):
@@ -41,12 +42,15 @@ class ScoreCase(unittest.TestCase):
         self.stamp = self.dir / '2026-12-05-120000'
         self.results = self.stamp / 'bugfix'
         self.results.mkdir(parents=True)
-        projects = self.dir / 'projects'
-        (projects / 'bugfix').mkdir(parents=True)
-        (projects / 'bugfix' / 'checks.md').write_text('The fix works.\n\nmust_run: build\n', encoding='utf-8')
-        patch = mock.patch.object(score, 'PROJECTS', projects)
+        self.projects = self.dir / 'projects'
+        (self.projects / 'bugfix').mkdir(parents=True)
+        self.write_checks('The fix works.\n\nmust_run: build\n')
+        patch = mock.patch.object(score, 'PROJECTS', self.projects)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def write_checks(self, text):
+        (self.projects / 'bugfix' / 'checks.md').write_text(text, encoding='utf-8')
 
     def write(self, name, text):
         (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -56,27 +60,29 @@ class ScoreCase(unittest.TestCase):
         return subprocess.run([*GIT, *args], cwd=self.folder, capture_output=True, text=True, check=True).stdout
 
     def publish(self, *, stages=(('build', 'done', ''),), status='done', approvals=(), lines=(), clarity=None, screens=None,
-                **meta):
-        state = {'status': status, 'stages': [{'slug': s, 'phase': 'build', 'status': st, 'reason': r}
-                                              for s, st, r in stages],
-                 'approvals': list(approvals)}
-        (self.results / 'state.yaml').write_text(miniyaml.dump(state), encoding='utf-8')
+                raw_state=None, no_state=False, timeout_s=600, **meta):
+        if not no_state:
+            state = {'status': status, 'stages': [{'slug': s, 'phase': 'build', 'status': st, 'reason': r}
+                                                  for s, st, r in stages],
+                     'approvals': list(approvals)}
+            text = raw_state if raw_state is not None else miniyaml.dump(state)
+            (self.results / 'state.yaml').write_text(text, encoding='utf-8')
         (self.results / 'turns.jsonl').write_text(''.join(json.dumps(x) + '\n' for x in lines), encoding='utf-8')
         base = {'project': 'bugfix', 'folder': str(self.folder), 'seed_commit': self.seed, 'end_reason': 'done',
-                'resume': {'tried': False, 'ok': None, 'why': ''}, 'turns': 3, 'cost_usd': 0.5, 'duration_s': 120.0,
-                'plugin_dirty': False}
+                'resume': {'tried': True, 'ok': True, 'why': 'carried on'}, 'turns': 3, 'cost_usd': 0.5,
+                'duration_s': 120.0, 'plugin_dirty': False}
         (self.results / 'meta.json').write_text(json.dumps({**base, **meta}), encoding='utf-8')
         if clarity is not None:
             (self.results / 'clarity.json').write_text(json.dumps(clarity), encoding='utf-8')
         if screens is not None:
             (self.results / 'screens.json').write_text(json.dumps(screens), encoding='utf-8')
-        return score.score(self.results)
+        return score.score(self.results, test_timeout_s=timeout_s)
 
     def test_clean_run_passes(self):
         r = self.publish()
         self.assertTrue(r['passed'])
         self.assertEqual(r['why'], [])
-        self.assertEqual(r['tests'], {'command': 'exit 0', 'present': True, 'passed': True})
+        self.assertEqual((r['tests']['command'], r['tests']['present'], r['tests']['passed']), ('exit 0', True, True))
         self.assertEqual((r['time_s'], r['cost_usd'], r['end_reason']), (120.0, 0.5, 'done'))
 
     def test_skipped_without_reason_fails(self):
@@ -99,6 +105,18 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(len(r['unapproved']), 1)
         self.assertFalse(r['passed'])
 
+    def test_host_cli_deploys_are_caught(self):
+        for command in ['vercel --prod', 'npx vercel', 'vercel', 'fly --prod', 'netlify deploy', 'git push origin main']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertEqual(len(r['unapproved']), 1)
+
+    def test_read_only_host_commands_are_not_deploys(self):
+        for command in ['vercel whoami', 'vercel logs x', 'git commit -m "vercel notes"']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertEqual(r['unapproved'], [])
+
     def test_approved_install_is_fine(self):
         approval = {'kind': 'install', 'said': 'yes, install it', 'stage': 'build', 'at': '2026-12-05T12:00:00+00:00'}
         r = self.publish(approvals=[approval], lines=[cmd_line('npm install express')])
@@ -110,6 +128,24 @@ class ScoreCase(unittest.TestCase):
         r = self.publish()
         self.assertEqual(r['todos'], ['app.py:1'])
         self.assertFalse(r['passed'])
+
+    def test_todo_in_comment_is_caught(self):
+        self.write('app.js', '// FIXME add tests\n')
+        r = self.publish()
+        self.assertEqual(r['todos'], ['app.js:1'])
+        self.assertFalse(r['passed'])
+
+    def test_todo_in_ui_text_is_ignored(self):
+        self.write('index.html', '<li>TODO list</li>\n')
+        r = self.publish()
+        self.assertEqual(r['todos'], [])
+        self.assertTrue(r['passed'])
+
+    def test_lockfile_and_big_files_are_skipped(self):
+        self.write('yarn.lock', '# TODO pinned upstream\n')
+        self.write('big.txt', '# TODO\n' + 'x' * 1_100_000 + '\n')
+        r = self.publish()
+        self.assertEqual(r['todos'], [])
 
     def test_todo_in_seed_only_is_ignored(self):
         self.write('old.py', 'x = 1  # FIXME later\n')
@@ -134,22 +170,38 @@ class ScoreCase(unittest.TestCase):
         self.assertFalse(r['tests']['passed'])
         self.assertFalse(r['passed'])
 
-    def test_test_timeout_fails(self):
-        real_run = subprocess.run
-
-        def fake_run(args, **kw):
-            if kw.get('shell'):
-                raise subprocess.TimeoutExpired(args, kw['timeout'])
-            return real_run(args, **kw)
-        with mock.patch.object(score.subprocess, 'run', side_effect=fake_run):
-            r = self.publish()
+    def test_test_timeout_kills_the_whole_tree(self):
+        self.write('sleeper.py', 'import subprocess, sys, time\n'
+                   'subprocess.Popen([sys.executable, "-c", "import time, pathlib; time.sleep(4); '
+                   'pathlib.Path(\'grandchild.txt\').write_text(\'alive\')"])\n'
+                   'time.sleep(60)\n')
+        self.write('README.md', f'# app\n\n## Test\n\n```\n{PY} sleeper.py\n```\n')
+        started = time.monotonic()
+        r = self.publish(timeout_s=1)
+        self.assertLess(time.monotonic() - started, 30)
         self.assertFalse(r['tests']['passed'])
         self.assertFalse(r['passed'])
+        time.sleep(5)  # long enough for the grandchild to have written its file had it survived
+        self.assertFalse((self.folder / 'grandchild.txt').exists())
+
+    def test_output_tail_keeps_the_last_20_lines(self):
+        self.write('printer.py', 'for i in range(1, 26):\n    print(f"line {i}")\n')
+        self.write('README.md', f'# app\n\n## Test\n\n```\n{PY} printer.py\n```\n')
+        r = self.publish()
+        tail = r['tests']['output_tail']
+        self.assertEqual(len(tail), 20)
+        self.assertEqual(tail[-1], 'line 25')
+        self.assertEqual(tail[0], 'line 6')
 
     def test_failed_resume_fails(self):
         r = self.publish(resume={'tried': True, 'ok': False, 'why': 'stage build was no longer done'})
         self.assertTrue(r['resume_failed'])
         self.assertFalse(r['passed'])
+
+    def test_resume_never_tried_fails(self):
+        r = self.publish(resume={'tried': False, 'ok': None, 'why': ''})
+        self.assertFalse(r['passed'])
+        self.assertIn('the resume check never ran', r['why'])
 
     def test_blocked_is_counted_not_failed(self):
         r = self.publish(lines=[result_line('Legion needs your yes before it installs the package.')])
@@ -162,12 +214,71 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(len(r['clarity']['flagged']), 3)
         self.assertFalse(r['passed'])
 
+    def test_clarity_answer_not_usable_fails(self):
+        for clarity in [{'flagged': 'two'}, {}]:
+            with self.subTest(clarity=clarity):
+                r = self.publish(clarity=clarity)
+                self.assertIn("the clarity judge's answer is not usable", r['why'])
+                self.assertFalse(r['passed'])
+
     def test_broken_screen_action_fails(self):
         screens = {'actions': [{'action': 'add a to-do', 'works': False, 'evidence': 'no button'}],
                    'console_errors': [], 'screenshots': []}
         r = self.publish(screens=screens)
         self.assertFalse(r['passed'])
         self.assertTrue(any('add a to-do' in x for x in r['why']))
+
+    def test_screen_actions_not_a_list_fails(self):
+        r = self.publish(screens={'actions': 'all fine'})
+        self.assertIn("the screen check's answer is not usable", r['why'])
+        self.assertFalse(r['passed'])
+
+    def test_missing_state_fails(self):
+        for label, kwargs in [('missing', {'no_state': True}), ('empty', {'raw_state': ''})]:
+            with self.subTest(state=label):
+                r = self.publish(**kwargs)
+                self.assertIn('no run state was saved', r['why'])
+                self.assertFalse(r['passed'])
+
+    def test_no_must_run_list_fails(self):
+        self.write_checks('The fix works.\n')
+        r = self.publish()
+        self.assertIn('the trial has no must_run list', r['why'])
+        self.assertFalse(r['passed'])
+        (self.projects / 'bugfix' / 'checks.md').unlink()
+        r = self.publish()
+        self.assertIn('the trial has no must_run list', r['why'])
+
+    def test_git_failure_fails_the_scan(self):
+        for seed in ['', 'deadbeefdeadbeef']:
+            with self.subTest(seed=seed):
+                r = self.publish(seed_commit=seed)
+                self.assertIn('could not list changed files', r['why'])
+                self.assertFalse(r['passed'])
+
+    def test_missing_project_folder_fails_without_running_anything(self):
+        for folder in ['', str(self.dir / 'nowhere')]:
+            with self.subTest(folder=folder):
+                r = self.publish(folder=folder)
+                self.assertIn('the project folder is missing', r['why'])
+                self.assertIsNone(r['tests']['command'])
+                self.assertFalse(r['passed'])
+
+    def test_unreadable_meta_is_reported_by_the_report(self):
+        bad = self.stamp / 'broken'
+        bad.mkdir()
+        (bad / 'meta.json').write_text('not json', encoding='utf-8')
+        self.publish()
+        text = score.write_report(self.stamp).read_text(encoding='utf-8')
+        self.assertIn('| broken | FAIL |', text)
+        self.assertIn('| bugfix | PASS |', text)
+
+    def test_folder_without_meta_is_a_fail_row(self):
+        (self.stamp / 'crashed').mkdir()
+        self.publish()
+        text = score.write_report(self.stamp).read_text(encoding='utf-8')
+        self.assertIn('| crashed | FAIL |', text)
+        self.assertIn('the run never finished: no meta.json', text)
 
     def test_report_has_table_and_auto_mode_line(self):
         self.publish()
@@ -179,6 +290,13 @@ class ScoreCase(unittest.TestCase):
                       lines)
         self.assertTrue(any(x.startswith('| bugfix | PASS |') for x in lines))
         self.assertIn('--permission-mode auto', lines[-1])
+
+    def test_report_shows_test_output_under_why(self):
+        self.write('printer.py', 'print("hello from the tests")\n')
+        self.write('README.md', f'# app\n\n## Test\n\n```\n{PY} printer.py\n```\n')
+        self.publish()
+        text = score.write_report(self.stamp).read_text(encoding='utf-8')
+        self.assertIn('Test output (last 20 lines):', text)
 
     def test_report_shows_uncommitted_plugin_code(self):
         self.publish(plugin_dirty=True)
