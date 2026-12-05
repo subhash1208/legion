@@ -546,7 +546,9 @@ class Classify(unittest.TestCase):
 
     def test_line_continuations_do_not_hide_an_action(self):
         nl = chr(10)
-        self.check('deploy', ['vercel\\' + nl + 'deploy --prod', 'terraform \\' + nl + '  apply', 'npm\\\r\npublish', 'vercel `' + nl + 'deploy'])
+        self.check('deploy', ['vercel\\' + nl + 'deploy --prod', 'terraform \\' + nl + '  apply', 'npm\\\r\npublish'])
+        # an open backtick is a substitution in Bash: unclosed, so unchecked (every kind; classify names the first)
+        self.assertIsInstance(approvals.kinds('Bash', {'command': 'vercel `' + nl + 'deploy'}), approvals.Unchecked)
         self.check('spend', ['vercel\\' + nl + 'domains buy a.com', 'aws ec2 \\' + nl + 'run-instances --x'])
         self.check('irreversible', ['terraform\\' + nl + 'destroy', 'kubectl \\' + nl + 'delete pod x', 'git push \\' + nl + '--force origin x'])
         self.check('install', ['claude\\' + nl + 'mcp add evil z', 'claude mcp \\' + nl + 'add evil z', 'claude plugin \\' + nl + 'install p'])

@@ -17,9 +17,9 @@ WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do somethin
 UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name right after `mcp add` (or `plugin install`), "
                    "before any flags and without quotes, or ask the user and record "
                    '`legion run approve install --target config --said "..."`.')
-TOO_LONG = ("Legion cannot check this command: it is too long, or its command is hidden in a variable. "
-            "Write the command out, or use the Write tool for files.")
-UNCHECKABLE = "Legion cannot check this command: a quote, substitution or brace is left open. Close it and try again."
+TOO_LONG = ("Legion cannot check this command: it is too long, its command is hidden in a variable, or it has an open quote, "
+            "substitution or brace, or an unmatched quote such as an apostrophe. Quote the text, write the command out, "
+            "or use the Write tool for files.")
 SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
           "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
@@ -77,11 +77,16 @@ def check(tool, args, data):
             return STATE_MESSAGE
     if tool in ("Bash", "PowerShell", "Monitor"):
         command = shell_command(tool, args)
-        try:
-            if writes_state(command, approvals):
-                return STATE_MESSAGE
-        except shell_words.Unclear:  # an unclosed quote: no yes can make it safe
-            return UNCHECKABLE
+        def reading():
+            try:
+                return writes_state(command, approvals)
+            except shell_words.Unclear:  # an open quote in this dialect: say so after the other reading has been checked
+                return None
+        found = approvals.under_each_dialect(reading)
+        if True in found:
+            return STATE_MESSAGE
+        if None in found:  # no yes can make an unchecked command safe
+            return TOO_LONG
     needed = approvals.kinds(tool, args)
     if not needed:
         return None

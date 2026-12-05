@@ -58,8 +58,8 @@ class RunGuard(unittest.TestCase):
 
     def test_unclosed_quote_is_blocked_with_a_reason(self):
         for tool in ('Bash', 'PowerShell'):
-            self.blocked(self.run_(tool, command='echo "a; surge .'), 'cannot check this command')
-            self.blocked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'cannot check this command')
+            self.blocked(self.run_(tool, command='echo "a; surge .'), 'unmatched quote')
+            self.blocked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'unmatched quote')
 
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
@@ -382,10 +382,12 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='legion run status "ok" (terraform apply)'), 'This would')
 
     def test_commands_split_outside_quotes_only(self):
-        for said in ('yes; vercel deploy', 'yes & npm publish', 'ok | terraform apply', 'yes\\" ; terraform apply'):
+        for said in ('yes; vercel deploy', 'yes & npm publish', 'ok | terraform apply'):
             with self.subTest(said=said):
                 self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
         self.allowed(self.run_('Bash', command="legion run approve deploy --said 'yes; terraform apply'"))
+        # PowerShell reads the backslash as text, so the quote closes there and `terraform apply` would run: blocked in both
+        self.blocked(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
         for c in ('legion run status; terraform apply', 'legion run status && kubectl delete pod x',
                   'echo "a" ; terraform destroy', 'echo "a; b" ; terraform destroy',
                   'legion run approve deploy --said "ok" && terraform apply'):

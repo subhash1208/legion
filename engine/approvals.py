@@ -139,7 +139,7 @@ PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 
 # Patterns for reading the text of a command
 WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
-SUBSTITUTION = re.compile(r'[$<>]\(')
+SUBSTITUTION = re.compile(r'[$<>]\(|`')
 SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
 QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
@@ -173,7 +173,9 @@ def _charge(units=1):
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
     try:
-        _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)), MAX_PARTS)
+        # lines count too (PowerShell reads a backtick-newline as one part); each substitution body is classified on its own
+        _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * (
+            min(len(_split_command(command)) + command.count(chr(10)), MAX_PARTS) + 3 * min(len(SUBSTITUTION.findall(command)), MAX_PARTS))
         return work()
     except (_Spent, shell_words.Unclear):  # out of budget, or an unclosed quote: fail closed
         return spent
@@ -207,10 +209,26 @@ def _split_command(command):
     return _scan(command)[0]
 
 
-@functools.lru_cache(maxsize=256)
+_dialect = [shell_words.BASH]  # how split_command reads the command now; under_each_dialect() runs a check under both
+
+
+def under_each_dialect(check):
+    """[check() read as Bash, check() read as PowerShell]: Bash and PowerShell split the same text differently, so every
+    check runs under both and the caller combines the results (kinds: the union)."""
+    try:
+        return [(_dialect.__setitem__(0, d), check())[1] for d in shell_words.DIALECTS]
+    finally:
+        _dialect[0] = shell_words.BASH
+
+
 def _scan(command):
+    return _scan_in(command, _dialect[0])
+
+
+@functools.lru_cache(maxsize=256)
+def _scan_in(command, dialect):
     """(the command's parts, the separator before each part after the first); see shell_words.split. Raises Unclear."""
-    return shell_words.split(command)
+    return shell_words.split(command, dialect)
 
 
 def is_reader(raw):
@@ -315,9 +333,14 @@ def _command_index(words):
 
 
 def _substitutions(text):
-    """The bodies of the outermost $( ), <( ) and >( ) in the text, parentheses matched (a nested one stays inside its body)."""
+    """The bodies of the outermost $( ), <( ), >( ) and backticks in the text, parentheses matched (a nested one stays inside its body)."""
     out, pos = [], 0
     while (m := SUBSTITUTION.search(text, pos)):
+        if m.group() == '`':  # up to the next backtick (an unclosed one runs to the end)
+            end = next((j for j in range(m.end(), len(text)) if text[j] == '`' and text[j - 1] != chr(92)), len(text))
+            out.append(text[m.end():end])
+            pos = end + 1
+            continue
         depth, end = 1, m.end()
         while end < len(text) and depth:
             depth += {'(': 1, ')': -1}.get(text[end], 0)
@@ -518,7 +541,8 @@ def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
-    return _within_budget(command, lambda: _install_targets(command, depth), [None])
+    found = under_each_dialect(lambda: _within_budget(command, lambda: _install_targets(command, depth), [None]))
+    return list(dict.fromkeys(t for targets in found for t in targets))
 
 
 def _install_targets(command, depth):
@@ -685,6 +709,9 @@ def _command_kinds(command, depth=0):
                 raise _Spent
     for text in inner:
         found |= _command_kinds(text, depth + 1)
+    for text in dict.fromkeys(shown + unfolded):  # what runs inside $( ), backticks, <( ), >( ) is a command of its own
+        for body in dict.fromkeys(_substitutions(text)):
+            found |= _command_kinds(body, depth + 1)
     return found
 
 
@@ -706,7 +733,8 @@ def kinds(tool_name, tool_input):
 
         def work():
             return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
-        found = _within_budget(command, work, Unchecked(KINDS))
+        results = under_each_dialect(lambda: _within_budget(command, work, Unchecked(KINDS)))
+        found = Unchecked(KINDS) if any(isinstance(r, Unchecked) for r in results) else set().union(*results)
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
