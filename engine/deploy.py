@@ -108,7 +108,9 @@ def _reason(reason) -> str:
         return 'timed out'
     if isinstance(reason, OSError):
         return 'could not connect'
-    return type(reason).__name__
+    if isinstance(reason, ValueError):
+        return 'not a valid address'
+    return 'unexpected error'
 
 
 def check_url(url: str, timeout: float = 20) -> tuple[int | None, str]:
@@ -122,7 +124,7 @@ def check_url(url: str, timeout: float = 20) -> tuple[int | None, str]:
     except urllib.error.URLError as exc:
         return None, _reason(exc.reason)
     except http.client.HTTPException as exc:
-        return None, type(exc).__name__
+        return None, 'unexpected error'
     except (OSError, ValueError) as exc:
         return None, _reason(exc)
 

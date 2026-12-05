@@ -380,6 +380,9 @@ class DeployRules(unittest.TestCase):
         self.assertEqual(self.env_problems('A=   # where to get it\nB=<your key>  # note\n'), [])
         self.assertEqual(len(self.env_problems('C=' + 'sk-' + 'a' * 24 + '  # secret\n')), 1)
 
+    def test_a_long_words_only_placeholder_is_not_a_key(self):
+        self.assertEqual(self.env_problems('STRIPE_SECRET_KEY=your-stripe-secret-key-from-the-dashboard-page\n'), [])
+
     def test_env_example_secret_shapes_inside_placeholders_flagged(self):
         out = self.env_problems('B=<xoxb-' + 'a' * 12 + '>\nC=your-' + 'A' * 45 + '\nK=<-----BEGIN ' + 'PRIVATE KEY----->\n')
         self.assertEqual([p.split(' holds')[0] for p in out],

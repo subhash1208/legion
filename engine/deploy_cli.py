@@ -1,5 +1,6 @@
 """`legion deploy`: records where this project is live, its budget and whether the user declined. Exit codes: 0 ok, 1 check failed, 2 bad input."""
 import json, math, os, re, sys
+from urllib.parse import urlsplit
 
 from engine import deploy, state
 from engine.cli_common import Quiet, utf8_console
@@ -68,8 +69,11 @@ def record(project, args) -> int:
             return bad(f'The budget must be a number, 0 or more, up to {BUDGET_MAX:,}.')
     if args.currency is not None and not re.fullmatch(r'[A-Za-z]{3}', args.currency):
         return bad('The currency must be three letters, such as USD or EUR.')
-    if args.url is not None and not re.match(r'https?://', args.url):
-        return bad('The URL must start with http:// or https://.')
+    if args.url is not None and not (re.match(r'https?://', args.url) and urlsplit(args.url).netloc
+                                     and not re.search(r'\s', args.url)):
+        return bad('The URL must start with http:// or https://, name a site, and hold no spaces.')
+    if args.host is not None and not re.fullmatch(r'[\w .-]{1,40}', args.host):
+        return bad('The host name must be 1 to 40 letters, digits, spaces, dots or dashes.')
 
     data = deploy.load(project)
     if args.budget is not None or args.host is not None or args.url is not None:

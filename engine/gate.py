@@ -88,7 +88,9 @@ def _check_one(path, rel, name, lifecycle):
 
 LINE = re.compile(r'^- (\S+) \((written|updated|kept|not recreated|no longer generated)\)$')
 SECRET_SHAPE = re.compile(r'BBDC-[\w+/=-]{8,}|gh[pousr]_\w{30,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}'
-                          r'|xox[baprs]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b[A-Za-z0-9_-]{40,}\b')
+                          r'|xox[baprs]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
+GENERIC_KEY = re.compile(r'\b[A-Za-z0-9_-]{40,}\b')
+WORDS_ONLY = re.compile(r'[a-z]+(?:[-_][a-z]+)*')  # a long placeholder of plain lowercase words is not a key
 PRICE = re.compile(r'(?i)price:.*([$€£₹]\s?\d|\d+(\.\d+)?\s?(usd|eur|gbp|inr)|\bfree\b)')
 URL = re.compile(r'https?://\S+')
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
@@ -148,7 +150,10 @@ def deploy_ready_problems(project: Path) -> list[str]:
             if not m:
                 continue
             value = INLINE_COMMENT.sub('', m.group(2)).strip().strip('"\'')
-            if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(m.group(2)):  # a key in a comment is still a key
+            comment = m.group(2)[len(INLINE_COMMENT.sub('', m.group(2))):]
+            long_token = any(not WORDS_ONLY.fullmatch(s.group()) for s in GENERIC_KEY.finditer(value))
+            if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(value) or GENERIC_KEY.search(comment) \
+                    or SECRET_SHAPE.search(comment) or long_token:  # a key in a comment is still a key
                 problems.append(f'.env.example line {n} holds what looks like a real value; use a placeholder.')
     if not (project / 'DEPLOY.md').is_file():
         problems.append('DEPLOY.md is missing.')

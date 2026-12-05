@@ -1,4 +1,4 @@
-import io, json, os, socket, ssl, tempfile, threading, unittest, urllib.error
+import io, json, os, shutil, socket, ssl, tempfile, threading, unittest, urllib.error
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,6 +43,7 @@ class Deploy(unittest.TestCase):
 
     def setUp(self):
         base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
         self.project = base / 'my project'
         self.project.mkdir()
         self.home = base / 'legion home'
@@ -93,7 +94,7 @@ class Deploy(unittest.TestCase):
             with mock.patch.object(deploy._OPENER, 'open', side_effect=urllib.error.URLError(error)):
                 self.assertEqual(deploy.check_url('https://x.example'), (None, reason))
         with mock.patch.object(deploy._OPENER, 'open', side_effect=urllib.error.URLError(RuntimeError('odd'))):
-            self.assertEqual(deploy.check_url('https://x.example'), (None, 'RuntimeError'))
+            self.assertEqual(deploy.check_url('https://x.example'), (None, 'unexpected error'))
 
     def test_reads_env_skips_files_over_one_megabyte(self):
         self.touch('src/big.py', 'os.environ' + 'x' * (1_000_000 - len('os.environ') + 1))
@@ -242,6 +243,15 @@ class Deploy(unittest.TestCase):
             self.assertEqual(code, 1, url)
             self.assertTrue(out.startswith('Smoke check: failed ('), out)
             self.assertNotIn('Traceback', err)
+        self.assertEqual(self.cli('check', 'http://[::1')[1].strip(), 'Smoke check: failed (not a valid address)')
+
+    def test_record_rejects_addresses_and_hosts_that_are_not_real(self):
+        for args in (['--url', 'https://'], ['--url', 'https:// x.com'], ['--url', 'http://a.com/x y'],
+                     ['--host', 'x' + chr(10) + 'url: y'], ['--host', 'a' * 41], ['--host', '']):
+            with self.subTest(args=args):
+                code, _, err = self.cli('record', *args)
+                self.assertEqual(code, 2, args)
+        self.assertEqual(self.cli('record', '--host', 'Fly.io', '--url', 'https://a.example.com/x')[0], 0)
 
     def test_check_refuses_non_http(self):
         code, out, _ = self.cli('check', 'file:///etc/passwd')
