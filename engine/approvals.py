@@ -143,6 +143,9 @@ SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
 QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
+SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{', '(', 'builtin'}
+HIDDEN_WORD = re.compile(r'''["']*\$\{?\w''')  # a command word that is still a $NAME or ${NAME} expansion
+UNKNOWN_VALUE = re.compile(r'\bprintf\s+-v\s+(\w+)|\b(?:read|mapfile|readarray)\b(.*)|\b(?:declare|typeset|local)\s+-\w*n\w*\s+(\w+)')
 ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
 QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 
@@ -315,7 +318,9 @@ def _command_index(words):
     i = 0
     while i < len(words):
         tool = _tool(words[i])
-        if re.match(r'\w+=', words[i]):
+        if words[i] in SHELL_KEYWORDS:  # `if X`, `then $X`, `do X`, `! X`, `{ X; }`: the command comes after
+            i += 1
+        elif re.match(r'\w+=', words[i]):
             i += 1
         elif tool in PREFIXES:
             i += 1
@@ -430,7 +435,7 @@ def host_deploys(raw):
     args = words[at + 1:]
     # a help flag quiets the run only as the last word after plain subcommand words (fails closed: `deploy --image -h`)
     if (args and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])) \
-            or tool == 'vercel' and {'logs', 'inspect'} & set(args):
+            or tool == 'vercel' and args[:1] in (['logs'], ['inspect']):  # quiet only as the very first word
         return False
     if tool == 'vercel' and at == _command_index(words) and _vercel_word(args) not in VERCEL_OTHER:
         return True  # a bare `vercel`, `vercel --yes` or `vercel ./dist` deploys
@@ -528,7 +533,7 @@ def _install_part_target(raw):
             if lead[1] != 'add-from-claude-desktop' and after and not after[0].startswith('-'):
                 target = after[0]
     plain = not re.search(r'''["'`]|\$\(''', raw)
-    unreadable = not target or '$' in target or '`' in target  # a variable or substitution names it: unknown
+    unreadable = not target or '$' in target or '`' in target or target.casefold() == CONFIG  # a variable or substitution names it, or it is the reserved word: unknown
     return installs, target if installs and len(at) == 1 and plain and not unreadable else None
 
 
@@ -653,7 +658,17 @@ def unfold(command):
             return value(m, printed)
         part = re.sub(r'\$\{(\w+)\}|\$(\w+)', fill, part)
         out.append(part)
+        # read, mapfile, printf -v and declare -n anywhere in the part (`if read X`, `while read X`, `! read X`) set a
+        # variable to something unknown: its name stays unresolved, and an unresolved command word is blocked.
+        # Whole words only (`already X` is not `read X`); a stray match only makes a name unknown, which fails closed.
+        unknown = list(UNKNOWN_VALUE.finditer(part))
+        for m in unknown:
+            for name in [m.group(1) or m.group(3)] if m.lastindex != 2 else re.findall(r'(?<![\w-])\w+', m.group(2)):
+                env.pop(name, None)  # a name already marked too long to check (big) keeps that mark: it stays fail-closed
         assigned = ASSIGNMENT.fullmatch(part.strip())
+        if unknown and assigned:  # X="... read ...": the value is not trusted, and the old one must not linger
+            env.pop(assigned.group(1), None)
+            assigned = None
         if assigned and len(assigned.group(2)) > MAX_VALUE:
             big.add(assigned.group(1))
         elif assigned:
@@ -685,6 +700,12 @@ def _command_kinds(command, depth=0):
             found |= {k for k, ps in PATTERNS.items() if any(p.search(part) for p in ps)}
         if any(map(part_deploys, parts(text, slashed))):
             found.add('deploy')
+    for text in unfolded:  # a command word still `$X` after filling in is unknown: fail closed
+        for part in split_command(text):
+            words = part.split()
+            at = _command_index(words)
+            if at < len(words) and HIDDEN_WORD.match(words[at]) and '=' not in words[at]:  # `$x=1` assigns
+                raise _Spent
     for text in inner:
         found |= _command_kinds(text, depth + 1)
     return found
@@ -729,7 +750,7 @@ def _same_target(approved, target):
     if not isinstance(approved, str) or not approved or not target:
         return False
     want, got = target.casefold(), approved.casefold()
-    return got == want or not want.startswith('@') and got == want.split('@')[0]
+    return got == want
 
 
 def allowed(state, kind, now, target=None):

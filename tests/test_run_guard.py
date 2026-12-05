@@ -61,7 +61,19 @@ class RunGuard(unittest.TestCase):
         self.say('yes, install it')
         self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 2)  # an install names its tool
         self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it', '--target', 'p'), 0)
+        self.blocked(self.run_('Bash', command='claude plugin install p@m'), '--target p@m')  # a bare name is not a marketplace form
+        self.allowed(self.run_('Bash', command='claude plugin install p'))
+        self.say('yes, install it')
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it', '--target', 'p@m'), 0)
         self.allowed(self.run_('Bash', command='claude plugin install p@m'))
+        self.blocked(self.run_('Bash', command='claude plugin install p@evil'), '--target p@evil')
+
+    def test_a_command_hidden_in_a_variable_is_blocked_with_a_plain_message(self):
+        self.say('Yes, ship it')
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
+        for command in ('$X .', 'printf -v X surge; $X .', '"$EDITOR" file'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), 'hidden in a variable')
 
     def approve_install(self, target, said='yes, go ahead'):
         self.say(said)
@@ -73,7 +85,7 @@ class RunGuard(unittest.TestCase):
         for kind in ('deploy', 'spend', 'irreversible', 'install'):  # even with every yes recorded
             self.say('yes ' + kind)
             self.cli('approve', kind, '--said', 'yes ' + kind, *(['--target', 'config'] if kind == 'install' else []))
-        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long for Legion to check')
+        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long')
         self.blocked(self.run_('Bash', command='x' * 120000), 'Write tool')
         self.blocked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
         self.assertNotIn('This would deploy', self.run_('Bash', command='x' * 120000).stderr.decode())
@@ -101,6 +113,7 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(state.load(self.project)['approvals'][0]['target'], 'Context7')
         self.allowed(self.run_('Bash', command='claude mcp add context7 -- npx -y @upstash/context7-mcp'))
         self.allowed(self.run_('Bash', command='claude mcp add context7 -e A=1 -- npx x'))
+        self.blocked(self.run_('Bash', command='claude plugin install context7@evil'), '--target context7@evil')
         self.blocked(self.run_('Bash', command='claude mcp add evil -- npx evil'), '--target evil')
         self.blocked(self.run_('Bash', command='claude mcp add context7 x && claude mcp add evil y'), '--target evil')
         self.blocked(self.run_('Bash', command=r'C:\x\claude.exe plugin install other@m'))

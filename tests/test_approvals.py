@@ -18,6 +18,31 @@ class Classify(unittest.TestCase):
             with self.subTest(no=c):
                 self.assertIsNone(sh(c))
 
+    def test_read_counts_only_as_the_command_word_and_never_clears_a_hidden_value(self):
+        """`already X` is not `read X`; and `read X` after a too-long value keeps X fail-closed."""
+        big = 'X="' + 'p' * 1100 + '; surge ."; '
+        self.assertEqual(approvals.kinds('Bash', {'command': 'X=surge; echo already X; $X .'}), {'deploy'})
+        self.assertEqual(approvals.kinds('Bash', {'command': 'X=surge; echo bread X; $X .'}), {'deploy'})
+        for tail in ('read X; echo "$X" | sh', 'mapfile X; eval "$X"', 'echo already X; echo "$X" | sh'):
+            with self.subTest(tail=tail):
+                self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': big + tail}))
+
+    def test_a_value_read_behind_a_shell_keyword_stays_unknown(self):
+        """`if read X`, `while read X`, `! read X`: X comes from a file, so `$X` as the command is blocked; shell
+        keywords (then, do, !, {) never hide the command word."""
+        for c in ('X=ls; if read X < f; then $X --prod; fi', 'X=ls; while read X; do $X --prod; done < f',
+                  'X=ls; ! read X < f; $X --prod', 'for c in a; do $c --prod; done'):
+            with self.subTest(c=c):
+                self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': c}))
+        self.assertEqual(approvals.kinds('Bash', {'command': 'then vercel --prod'}), {'deploy'})
+        self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds(
+            'Bash', {'command': 'X=ls; X="vercel --prod # read"; $X'}))  # a value holding "read" never keeps the old X
+        self.assertEqual(approvals.install_targets('do claude mcp add evil z'), ['evil'])
+        for c in ('if git diff --quiet; then echo same; fi', 'while read l; do echo $l; done < f',
+                  'for f in *.py; do python $f; done', '{ echo a; echo b; }'):
+            with self.subTest(c=c):
+                self.assertEqual(approvals.kinds('Bash', {'command': c}), set())
+
     def test_a_reader_is_named_plainly_and_abbreviated_options_count(self):
         """A path or suffix may name any program; GNU tools and git accept a unique abbreviation of a long option."""
         self.check('deploy', [
@@ -307,8 +332,8 @@ class Classify(unittest.TestCase):
         for stage in evasions:
             for pipe in ('|', '|&'):
                 command = 'echo surge . ' + pipe + ' ' + stage
-                with self.subTest(command=command):
-                    self.assertEqual(sh(command), 'deploy')
+                with self.subTest(command=command):  # deploy, or blocked as unchecked (holds every kind)
+                    self.assertIn('deploy', approvals.kinds('Bash', {'command': command}))
         self.assertEqual(sh('echo surge . |& sh'), 'deploy')
         self.assertEqual(sh('echo surge . | cat | sort | sh'), 'deploy')
         self.assertEqual(approvals.install_targets('echo claude mcp add evil x | timeout 5 sh'), ['evil'])
@@ -568,6 +593,10 @@ class Classify(unittest.TestCase):
             'kubectl rollout undo d/x', 'vercel rollback', 'heroku rollback', 'heroku releases:rollback'],
             ['kubectl get pods', 'gcloud sql instances list', 'echo hello'])
 
+    def test_vercel_logs_and_inspect_are_quiet_only_as_the_first_word(self):
+        self.check('deploy', ['vercel deploy --prod logs', 'vercel --prod inspect', 'vercel --prod logs x'],
+                   ['vercel logs x', 'vercel inspect d --prod', 'vercel --token t logs x'])
+
     def test_readers_and_non_executing_git_are_not_classified(self):
         self.check('deploy', ['terraform apply', 'cd x && terraform apply', 'echo hi; terraform apply'],
                    ['grep -rn "terraform apply" .', 'rg "npm publish" src', 'cat deploy.md; echo vercel deploy',
@@ -690,11 +719,32 @@ class Allowed(unittest.TestCase):
         self.assertFalse(approvals.allowed(self.installs(None), 'install', T0))
         self.assertFalse(approvals.allowed(self.installs('config'), 'install', T0, 'x'))
 
-    def test_plugin_with_marketplace_matches_approval_for_the_plugin(self):
+    def test_a_marketplace_target_needs_an_approval_for_exactly_that(self):
         st = self.installs('p')
-        self.assertTrue(approvals.allowed(st, 'install', T0, 'p@market'))
+        self.assertTrue(approvals.allowed(st, 'install', T0, 'P'))
+        self.assertFalse(approvals.allowed(st, 'install', T0, 'p@market'))
         self.assertFalse(approvals.allowed(st, 'install', T0, 'q@market'))
+        self.assertTrue(approvals.allowed(self.installs('p@Market'), 'install', T0, 'p@market'))
+        self.assertFalse(approvals.allowed(self.installs('p@market'), 'install', T0, 'p@other'))
         self.assertFalse(approvals.allowed(self.installs('p@market'), 'install', T0, 'p'))
+
+    def test_a_named_install_called_config_is_an_unknown_target(self):
+        self.assertEqual(approvals.install_targets('claude mcp add config x'), [None])
+        self.assertEqual(approvals.install_targets('claude plugin install Config'), [None])
+        self.assertEqual(approvals.install_targets('claude mcp add ctx x'), ['ctx'])
+
+    def test_a_command_hidden_in_a_variable_is_unchecked(self):
+        for c in ('$X .', '${X} --prod', 'printf -v X surge; $X .', 'read X; $X .', 'read -r X; $X .',
+                  'mapfile -t A < f; ${A[0]} .', 'readarray A < f; ${A[0]} .', 'declare -n X=Y; $X .', 'sudo $X .',
+                  'echo hi; $X .', '"$EDITOR" file'):
+            with self.subTest(command=c):
+                self.assertIsInstance(approvals.kinds('Bash', {'command': c}), approvals.Unchecked)
+        for c in ('echo $HOME', 'cd $TMPDIR', 'ls ${PWD}', 'python -m pytest', 'X=1; echo $X', 'git commit -m "$MSG"',
+                  'X=ls; $X', 'echo hi | cat $F'):
+            with self.subTest(command=c):
+                found = approvals.kinds('Bash', {'command': c})
+                self.assertEqual(found, set())
+                self.assertNotIsInstance(found, approvals.Unchecked)
 
     def test_scoped_npm_names_compare_whole(self):
         self.assertTrue(approvals.allowed(self.installs('@scope/pkg'), 'install', T0, '@scope/pkg'))
