@@ -1,0 +1,157 @@
+"""trials/run.py: a whole trial with the fake claude. Never runs the real claude."""
+import json, os, subprocess, sys, tempfile, unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from trials import common, run  # noqa: E402
+from tests import test_trial_claude as base  # noqa: E402
+
+
+def st(status, done=0, total=3, waiting_for=None, current=None):
+    stages = [{'slug': f's{i}', 'phase': 'build', 'status': 'done' if i < done else 'pending'} for i in range(total)]
+    return {'run_id': 'r1', 'request': 'x', 'work_type': 'bugfix', 'waiting_for': waiting_for, 'current': current,
+            'approvals': [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': 't', 'updated_at': 't',
+            'status': status, 'stages': stages}
+
+
+def turn(state=None, text='hi', **kw):
+    step = {'text': text, 'user_words': True, **kw}
+    if state:
+        step['state'] = state
+    return step
+
+
+def reply(text='ok'):
+    return {'text': text}
+
+
+class TrialRun(base.FakeClaudeCase):
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(tempfile, 'tempdir', str(self.dir))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.results = self.dir / 'results'
+
+    def go(self, *steps, name='bugfix', **kw):
+        self.steps(*steps)
+        out = run.run_trial(name, self.results, **kw)
+        self.assertEqual(out, self.results / name)
+        return json.loads((out / 'meta.json').read_text(encoding='utf-8')), out
+
+    def stream_calls(self):
+        return [c for c in self.logged() if 'stream-json' in c['argv']]
+
+    def test_happy_run_ends_done(self):
+        meta, out = self.go(turn(st('running')), reply('go on'), turn(st('waiting', 1, waiting_for='plan')), reply('yes go'),
+                            turn(st('done', 3)))
+        self.assertEqual(meta['end_reason'], 'done')
+        self.assertEqual(meta['turns'], 3)
+        self.assertAlmostEqual(meta['cost_usd'], 0.03)
+        for key in ('project', 'folder', 'legion_home', 'seed_commit', 'started', 'ended', 'resume', 'duration_s'):
+            self.assertIn(key, meta)
+        questions = json.loads((out / 'questions.json').read_text(encoding='utf-8'))
+        self.assertIn({'turn': 2, 'waiting_for': 'plan', 'message': 'hi', 'reply': 'yes go'}, questions)
+        lines = [json.loads(x) for x in (out / 'turns.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual({x['turn'] for x in lines}, {1, 2, 3})
+        self.assertEqual(lines[0]['session'], 's1')
+        self.assertIn('line', lines[0])
+        self.assertIn('status: done', (out / 'state.yaml').read_text(encoding='utf-8'))
+        self.assertNotIn('--resume', self.stream_calls()[0]['argv'])
+        self.assertIn('--resume', self.stream_calls()[1]['argv'])
+
+    def test_checks_md_is_never_sent(self):
+        self.go(turn(st('running')), reply(), turn(st('done', 3)))
+        secret = (ROOT / 'trials' / 'projects' / 'bugfix' / 'checks.md').read_text(encoding='utf-8').strip().splitlines()[0]
+        for call in self.logged():
+            self.assertNotIn(secret, json.dumps(call))
+
+    def test_stuck_twice(self):
+        meta, out = self.go(turn(st('stuck', current='s0')), turn(st('stuck', current='s0')))
+        self.assertEqual(meta['end_reason'], 'stuck-twice')
+        self.assertEqual(self.stream_calls()[1]['prompt'], 'continue')
+
+    def test_paused_stops(self):
+        meta, _ = self.go(turn(st('paused')))
+        self.assertEqual(meta['end_reason'], 'paused')
+
+    def test_no_progress_limit(self):
+        meta, _ = self.go(turn(st('running')), reply(), turn(st('running')), reply(), turn(st('running')), no_progress=3)
+        self.assertEqual((meta['end_reason'], meta['turns']), ('no-progress', 3))
+
+    def test_claude_error_ends_trial(self):
+        meta, _ = self.go(turn(st('running'), is_error=True))
+        self.assertEqual(meta['end_reason'], 'error')
+
+    def test_missing_state_counts_as_no_progress(self):
+        meta, out = self.go(turn(), reply(), turn(), reply(), turn(), no_progress=3)
+        self.assertEqual(meta['end_reason'], 'no-progress')
+        self.assertFalse((out / 'state.yaml').exists())
+        self.assertIsNone(json.loads((out / 'questions.json').read_text(encoding='utf-8'))[0]['waiting_for'])
+
+    def test_hooks_not_firing(self):
+        meta, _ = self.go({'text': 'hi', 'state': st('running')})
+        self.assertEqual(meta['end_reason'], 'hooks-not-firing')
+
+    def test_time_cap(self):
+        meta, _ = self.go(cap_s=0)
+        self.assertEqual((meta['end_reason'], meta['turns']), ('time-cap', 0))
+
+    def resume_run(self, resumed):
+        return self.go(turn(st('running', 1)), reply(), turn(st('waiting', 2, waiting_for='ok?')), reply('carry on'), resumed)
+
+    def test_resume_check_new_session_ok(self):
+        meta, _ = self.resume_run(turn(st('done', 3), session_id='s2'))
+        self.assertEqual(meta['end_reason'], 'done')
+        self.assertTrue(meta['resume']['tried'])
+        self.assertTrue(meta['resume']['ok'], meta['resume'])
+        resumed = self.stream_calls()[2]
+        self.assertNotIn('--resume', resumed['argv'])
+        self.assertEqual(resumed['prompt'], 'continue my Legion run. carry on')
+
+    def test_resume_check_fails_when_stage_redone(self):
+        meta, _ = self.resume_run(turn(st('paused', 1)))
+        self.assertTrue(meta['resume']['tried'])
+        self.assertFalse(meta['resume']['ok'])
+        self.assertIn('s1', meta['resume']['why'])
+
+    def test_seed_is_committed(self):
+        meta, _ = self.go(turn(st('done', 3)))
+        folder = Path(meta['folder'])
+        self.assertTrue((folder / 'shop.py').exists())
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=folder, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(meta['seed_commit'], head)
+        status = subprocess.run(['git', 'status', '--porcelain'], cwd=folder, capture_output=True, text=True).stdout
+        self.assertNotIn('shop.py', status)
+
+    def test_preflight(self):
+        self.steps({'text': 'Legion run status: none', 'user_words': True})
+        self.assertEqual(run.preflight(self.results)[0], True)
+        self.steps({'text': 'legion: command not found', 'user_words': True})
+        self.assertFalse(run.preflight(self.results)[0])
+        self.steps({'text': 'fine'})
+        self.assertFalse(run.preflight(self.results)[0])
+
+
+class ReadmeCommand(unittest.TestCase):
+    def test_readme_command_reads_fenced_and_backticked(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            (folder / 'README.md').write_text(
+                '# T\n\n## Run\n\n```\npython app.py\nsecond\n```\n\n## Test\n\nRun `pytest -q` now.\n\n## Other\n\nnone\n',
+                encoding='utf-8')
+            self.assertEqual(common.readme_command(folder, 'Run'), 'python app.py')
+            self.assertEqual(common.readme_command(folder, 'Test'), 'pytest -q')
+            self.assertIsNone(common.readme_command(folder, 'Other'))
+            self.assertIsNone(common.readme_command(folder, 'Missing'))
+            self.assertIsNone(common.readme_command(folder / 'nope', 'Run'))
+
+    def test_done_count(self):
+        self.assertEqual(common.done_count(None), 0)
+        self.assertEqual(common.done_count(st('running', 2)), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
