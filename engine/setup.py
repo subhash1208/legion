@@ -6,7 +6,7 @@ from engine import miniyaml, state
 from installer.floor import write_atomic
 
 SCHEMA = 1
-FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills'}
+FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills', 'set_up_run'}
 CODE_SUFFIXES = {'.js', '.ts', '.jsx', '.tsx', '.py', '.java', '.go', '.rs', '.rb', '.cs', '.cpp', '.c', '.kt',
                  '.swift', '.php', '.sh', '.ps1', '.tf', '.hcl', '.bicep', '.h', '.hpp', '.cc', '.scala', '.dart',
                  '.ex', '.exs', '.vue', '.svelte', '.mjs', '.cjs', '.sql'}
@@ -58,7 +58,8 @@ def kind_from_detection(project) -> str | None:
     return m.group(1) if m else None
 
 
-def record_done(project, kind: str | None) -> None:
+def record_done(project, kind: str | None, run_id: str | None = None) -> None:
     data = load(project)
-    data.update(kind=kind, set_up_at=state.now())
+    first = not (run_id and data.get('set_up_run') == run_id and data.get('set_up_at'))
+    data.update(kind=kind, set_up_at=state.now() if first else data['set_up_at'], set_up_run=run_id)
     save(project, data)

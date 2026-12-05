@@ -2,7 +2,7 @@ import io, json, re, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from engine import run_cli, setup, setup_cli, skill_install
+from engine import run_cli, setup, setup_cli, skill_install, state
 from installer import legion_cli
 
 
@@ -141,6 +141,46 @@ class Setup(unittest.TestCase):
         data = setup.load(self.project)
         self.assertEqual(data['kind'], 'brownfield')
         self.assertTrue(data['set_up_at'])
+
+    def test_source_file_in_skipped_dir_does_not_count(self):
+        self.touch('docs/x.py')
+        self.touch('vendor/y.go')
+        self.assertFalse(setup.has_code(self.project))
+
+    def test_has_code_max_depth_boundary(self):
+        at = setup.MAX_DEPTH
+        self.touch('/'.join(['d'] * at) + '/ok.py')
+        self.assertTrue(setup.has_code(self.project))
+        other = Path(tempfile.mkdtemp())
+        deeper = other.joinpath(*['d'] * (at + 1))
+        deeper.mkdir(parents=True)
+        (deeper / 'no.py').write_text('', encoding='utf-8')
+        self.assertFalse(setup.has_code(other))
+
+    def test_record_done_keeps_first_set_up_at_for_the_same_run(self):
+        setup.record_done(self.project, 'brownfield', 'run-1')
+        data = setup.load(self.project)
+        data['set_up_at'] = '2026-01-01T00:00:00+00:00'
+        setup.save(self.project, data)
+        setup.record_done(self.project, 'brownfield', 'run-1')
+        self.assertEqual(setup.load(self.project)['set_up_at'], '2026-01-01T00:00:00+00:00')
+        setup.record_done(self.project, 'brownfield', 'run-2')
+        self.assertNotEqual(setup.load(self.project)['set_up_at'], '2026-01-01T00:00:00+00:00')
+
+    def test_unwritable_setup_record_is_a_warning_not_a_traceback(self):
+        from unittest import mock
+        self.assertEqual(run_cli.main(['start', '--work-type', 'setup', '--request', 'x'], env=self.env), 0)
+        run = state.load(self.project)
+        for s in run['stages']:
+            s['status'] = 'done'
+        state.save(self.project, run)
+        err, out = io.StringIO(), io.StringIO()
+        with mock.patch.object(setup, 'save', side_effect=OSError('disk full')),                 redirect_stdout(out), redirect_stderr(err):
+            code = run_cli.main(['next'], env=self.env)
+        self.assertEqual(code, 0)
+        self.assertEqual(state.load(self.project)['status'], 'done')
+        self.assertIn('could not record', err.getvalue())
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
 
     def test_record_done(self):
         setup.record_done(self.project, 'brownfield')
