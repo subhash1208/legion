@@ -1,7 +1,7 @@
 """Copy the committed tracked files into an empty folder, ready to become the public repo.
 
 Usage: python tools/export_public.py <empty-folder>
-Only files git tracks are copied, and the tree must have no uncommitted edits. Left out: trials/results/, .superpowers/,
+Only files git tracks are copied, byte for byte from the commit, and the tree must have no uncommitted edits. Left out: trials/results/, .superpowers/,
 symlinks, submodules, files git lists but that are missing on disk, and anything that resolves outside the repo.
 The copy is then checked with check_public, using this repo's private terms. The allow: lines in the private list are
 the owner's own and can mask terms by design. Nothing here runs git init, gh or a push.
@@ -17,10 +17,16 @@ LOCAL = check_public.LOCAL
 
 
 def _git(root, *args):
-    r = subprocess.run(['git', '-c', 'core.quotepath=off', *args], cwd=root, capture_output=True)
+    try:
+        r = subprocess.run(['git', '-c', 'core.quotepath=off', *args], cwd=root, capture_output=True)
+    except OSError as err:
+        raise ValueError(f'could not run git: {err}') from err
     if r.returncode:
-        raise ValueError(f'{root} is not a git repository: {r.stderr.decode("utf-8", "replace").strip()}')
-    return r.stdout.decode('utf-8')
+        stderr = r.stderr.decode('utf-8', 'replace').strip()
+        if 'not a git repository' in stderr:
+            raise ValueError(f'{root} is not a git repository')
+        raise ValueError(f'git failed in {root}: {stderr}')
+    return r.stdout
 
 
 def export(target, root=ROOT):
@@ -33,7 +39,7 @@ def export(target, root=ROOT):
     # Everything that can refuse runs before the target is created, so a refusal leaves nothing behind.
     if _git(root, 'status', '--porcelain', '--untracked-files=no').strip():
         raise ValueError('commit or discard your changes first')
-    records = [r for r in _git(root, 'ls-files', '-s', '-z').split('\0') if r]
+    records = [r for r in _git(root, 'ls-files', '-s', '-z').decode('utf-8').split('\0') if r]
     tracked = {r.split('\t', 1)[1] for r in records}
     if LOCAL in tracked:
         raise ValueError(f'the private word list {LOCAL} is tracked; untrack it first')
@@ -41,7 +47,7 @@ def export(target, root=ROOT):
     to_copy, left_out = [], []
     for record in records:
         meta, rel = record.split('\t', 1)
-        mode, src = meta.split()[0], root / rel
+        (mode, sha, _), src = meta.split(), root / rel
         if mode == '120000' or src.is_symlink():
             left_out.append(f'{rel} (symlink)')
         elif mode == '160000':
@@ -55,12 +61,12 @@ def export(target, root=ROOT):
         elif not src.is_file():
             left_out.append(f'{rel} (missing on disk)')
         else:
-            to_copy.append(rel)
+            to_copy.append((rel, sha))
     target.mkdir(parents=True, exist_ok=True)
-    for rel in to_copy:
+    for rel, sha in to_copy:  # the committed bytes, never the checkout, which may be edited or line-ending converted
         dst = target / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / rel, dst)
+        dst.write_bytes(_git(root, 'cat-file', 'blob', sha))
     # The allow lines live in the source root only, so give the copy an allow-only file while checking it.
     allow = [line for line in check_public.local_lines(root) if line.startswith('allow:')]
     if allow:

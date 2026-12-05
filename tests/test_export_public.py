@@ -1,5 +1,6 @@
 import io, os, contextlib, subprocess, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 from tools.export_public import export, main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,6 +136,63 @@ class ExportTest(unittest.TestCase):
         target = self.base / 'out'
         with self.assertRaises(ValueError):
             export(target, root=plain)
+        self.assertFalse(target.exists())
+
+    def test_export_holds_committed_text_for_assume_unchanged_file(self):
+        self.write('note.txt', 'committed text')
+        self.commit()
+        self.git('update-index', '--assume-unchanged', '--', 'note.txt')
+        (self.root / 'note.txt').write_bytes(b'edited on disk')
+        target = self.base / 'out'
+        export(target, root=self.root)
+        self.assertEqual((target / 'note.txt').read_bytes(), b'committed text')
+
+    def test_export_writes_committed_bytes_not_checkout(self):
+        (self.root / 'note.txt').write_bytes(b'line1\nline2\n')
+        self.git('add', '--', 'note.txt')
+        self.commit()
+        self.git('config', 'core.autocrlf', 'true')
+        (self.root / 'note.txt').write_bytes(b'line1\r\nline2\r\n')  # a Windows checkout would look like this
+        self.git('update-index', '--assume-unchanged', '--', 'note.txt')  # git reports CRLF as modified, so hide it
+        target = self.base / 'out'
+        export(target, root=self.root)
+        self.assertEqual((target / 'note.txt').read_bytes(), b'line1\nline2\n')
+
+    def test_export_leaves_out_file_that_is_a_symlink_on_disk(self):
+        self.write('a.txt', 'a')
+        self.write('c.txt', 'c')
+        self.commit()
+        target = self.base / 'out'
+        real_is_symlink = Path.is_symlink
+        with mock.patch.object(Path, 'is_symlink', lambda self: self.name == 'a.txt' or real_is_symlink(self)):
+            left = export(target, root=self.root)
+        self.assertFalse((target / 'a.txt').exists())
+        self.assertIn('a.txt (symlink)', left)
+        self.assertTrue((target / 'c.txt').exists())
+
+    def test_export_leaves_out_file_resolving_outside_repo(self):
+        self.write('b.txt', 'b')
+        self.write('c.txt', 'c')
+        self.commit()
+        target = self.base / 'out'
+        real_resolve = Path.resolve
+        outside = self.base / 'elsewhere' / 'b.txt'
+
+        def fake_resolve(self, *args, **kwargs):
+            return outside if self.name == 'b.txt' else real_resolve(self, *args, **kwargs)
+
+        with mock.patch.object(Path, 'resolve', fake_resolve):
+            left = export(target, root=self.root)
+        self.assertFalse((target / 'b.txt').exists())
+        self.assertIn('b.txt (points outside the repo)', left)
+        self.assertTrue((target / 'c.txt').exists())
+
+    def test_export_reports_missing_git_as_value_error(self):
+        target = self.base / 'out'
+        with mock.patch('tools.export_public.subprocess.run', side_effect=FileNotFoundError('git')):
+            with self.assertRaises(ValueError) as caught:
+                export(target, root=self.root)
+        self.assertIn('could not run git', str(caught.exception))
         self.assertFalse(target.exists())
 
     def test_export_into_folder_inside_repo(self):
