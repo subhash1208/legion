@@ -1,10 +1,11 @@
 """A whole bugfix run, start to finish: the CLI, the stage gate, the hooks as real subprocesses."""
-import io, json, os, re, subprocess, sys, tempfile, threading, unittest
+import io, json, os, re, shutil, subprocess, sys, tempfile, threading, unittest, urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
-from engine import deploy_cli, graph, run_cli, setup_cli, skill_install, state
+from engine import deploy, deploy_cli, graph, run_cli, setup_cli, skill_install, state
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / 'hooks'
@@ -62,6 +63,7 @@ def skill_draft(name):
 class RunEndToEnd(unittest.TestCase):
     def setUp(self):
         base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
         self.project = base / 'my project'
         self.project.mkdir()
         self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(base / 'home'),
@@ -226,11 +228,17 @@ class RunEndToEnd(unittest.TestCase):
         # the stage-scoped approval ended with its stage
         self.assertEqual(self.guard('Bash', command='vercel deploy --prod').returncode, 2)
 
-
     def serve(self):
         """A local 200 server on 127.0.0.1, stopped when the test ends."""
-        server = ThreadingHTTPServer(('127.0.0.1', 0), Ok)
+        started = threading.Event()
+
+        class Started(ThreadingHTTPServer):
+            def service_actions(self):
+                started.set()  # serve_forever is running, so shutdown() cannot wait forever
+
+        server = Started(('127.0.0.1', 0), Ok)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.assertTrue(started.wait(5), 'the test server did not start')
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return f'http://127.0.0.1:{server.server_port}/'
@@ -291,11 +299,17 @@ class RunEndToEnd(unittest.TestCase):
         self.deploy_ready()
 
         info = self.next_stage('go-live')
+        self.assertNotEqual(self.guard('Bash', command='netlify deploy --prod').returncode, 0)
         self.hook('user-words.py', hook_event_name='UserPromptSubmit', prompt='yes deploy it')
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes deploy it')[0], 0)
+        self.assertEqual(self.guard('Bash', command='netlify deploy --prod').returncode, 0)
         url = self.serve()
         self.assertEqual(self.deploy_cmd('record', '--url', url, '--host', 'netlify')[0], 0)
-        self.assertEqual(self.deploy_cmd('check', url), (0, 'Smoke check: 200\n'))
+        # ProxyHandler reads the proxy env when it is built, so the opener is rebuilt inside the patch; NO_PROXY only applies when proxy vars are set.
+        with mock.patch.dict(os.environ, {'http_proxy': 'http://127.0.0.1:9', 'HTTP_PROXY': 'http://127.0.0.1:9',
+                                          'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'}), \
+                mock.patch.object(deploy, '_OPENER', urllib.request.build_opener(deploy._WebOnlyRedirects)):
+            self.assertEqual(self.deploy_cmd('check', url), (0, 'Smoke check: 200\n'))
         self.done('go-live', info, extra={GO_LIVE_LOG_PATH: f'# Go-Live Log\n\n## Address\n\n{url}\n\n'
                                           '## Deploy Output\n\nDeployed.\n\n## Result\n\nSmoke check: 200\n'})
 
@@ -313,6 +327,8 @@ class RunEndToEnd(unittest.TestCase):
             self.next_stage(slug)
             self.assertEqual(self.cli('skip', slug, '--reason', 'The user said not now.')[0], 0)
         self.finish_run()
+        stages = {s['slug']: s['status'] for s in state.load(self.project)['stages']}
+        self.assertEqual([stages[s] for s in ('hosting-choice', 'deploy-ready', 'go-live', 'watch-setup')], ['skipped'] * 4)
         status = self.deploy_status()
         self.assertEqual((status['declined_this_run'], status['live']), (True, False))
         go_live = self.project / '.legion/operation/go-live'
@@ -330,7 +346,10 @@ class RunEndToEnd(unittest.TestCase):
             self.assertEqual(self.cli('skip', slug, '--reason', 'The user chose ready-only.')[0], 0)
         self.finish_run()
         self.assertTrue((self.project / 'DEPLOY.md').is_file())
-        self.assertTrue(self.deploy_status()['ready_only'])
+        status = self.deploy_status()
+        self.assertEqual((status['ready_only'], status['live']), (True, False))
+        go_live = self.project / '.legion/operation/go-live'
+        self.assertFalse(go_live.exists() and any(go_live.iterdir()))
 
     def test_gate_blocks_bad_go_live_log(self):
         self.start_deploy()
