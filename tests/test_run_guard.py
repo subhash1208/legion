@@ -114,6 +114,17 @@ class RunGuard(unittest.TestCase):
                 self.blocked(self.run_('Bash', command=command))
         self.allowed(self.run_('Bash', command=r'C:\tools\x\AppData\Roaming\npm\claude.cmd mcp add ctx y'))
 
+    def test_a_continuation_inside_a_word_is_blocked(self):
+        for nl in (chr(10), chr(13) + chr(10)):
+            commands = ('cl\\' + nl + 'aude mcp add evil z', 'claude mcp ad\\' + nl + 'd evil z', 'terraform ap\\' + nl + 'ply',
+                        'git push --for\\' + nl + 'ce o x', 'claude mcp add ctx y; cl\\' + nl + 'aude mcp add evil z')
+            for approved in (False, True):
+                if approved:
+                    self.approve_install('ctx')
+                for command in commands:
+                    with self.subTest(command=command, approved=approved):
+                        self.blocked(self.run_('Bash', command=command))
+
     def test_config_approval_covers_unnamed_installs(self):
         self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target config')
         self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))

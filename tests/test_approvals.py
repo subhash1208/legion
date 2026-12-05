@@ -159,6 +159,16 @@ class Classify(unittest.TestCase):
         self.check('install', ['claude\\' + nl + 'mcp add evil z', 'claude mcp \\' + nl + 'add evil z', 'claude plugin \\' + nl + 'install p'])
         self.assertEqual(approvals.install_targets('claude\\' + nl + 'mcp add evil z'), ['evil'])
 
+    def test_a_continuation_inside_a_word_does_not_hide_an_action(self):
+        for nl in (chr(10), chr(13) + chr(10)):
+            with self.subTest(nl=repr(nl)):
+                self.check('install', ['cl\\' + nl + 'aude mcp add evil z', 'claude mcp ad\\' + nl + 'd evil z'])
+                self.check('deploy', ['terraform ap\\' + nl + 'ply'])
+                self.check('irreversible', ['git push --for\\' + nl + 'ce o x'])
+                self.assertEqual(approvals.install_targets('cl\\' + nl + 'aude mcp add evil z'), ['evil'])
+                self.assertEqual(approvals.install_targets('claude mcp ad\\' + nl + 'd evil z'), ['evil'])
+                self.assertEqual(approvals.install_targets('claude mcp add ctx y; cl\\' + nl + 'aude mcp add evil z'), ['ctx', 'evil'])
+
     def test_escaped_letters_do_not_hide_an_action(self):
         self.check('install', ['c\\laude mcp add evil z', 'claude m\\cp a\\dd evil z', 'claude pl\\ugin inst\\all p'])
         self.check('deploy', ['ver\\cel deploy --prod', 'terra\\form apply'])

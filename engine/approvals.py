@@ -127,12 +127,18 @@ def is_reader(raw):
 WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|[\w.-]+(?:\\[\w .-]+)*\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)
 
 
-def normalise(command):
+def readings(command):
+    """The command normalised both ways a continuation can be read: as a space and as nothing (bash joins `cl\\<LF>aude`
+    into claude). Callers look for actions in every reading."""
+    return list(dict.fromkeys(normalise(command, glue) for glue in (' ', '')))
+
+
+def normalise(command, glue=' '):
     r"""The command as the shell reads it, so no spelling hides an action: a `\`+newline (bash) or backtick+newline
-    (PowerShell) continuation becomes a space, and outside single quotes a backslash before a letter, digit or hyphen is
+    (PowerShell) continuation becomes `glue` (a space; see `readings`), and outside single quotes a backslash before a letter, digit or hyphen is
     dropped (`c\laude` is claude). A word that is a Windows path (`C:\x\claude.exe`, `.\claude`, `\\srv\x`, `npm\claude.cmd`)
     keeps its backslashes as separators. Idempotent."""
-    text = re.sub(r'(?:\\|`)\r?\n', ' ', command)
+    text = re.sub(r'(?:\\|`)\r?\n', glue, command)
     out = []
     for i, span in enumerate(re.split(r"('[^']*')", text)):  # odd items are single-quoted: left as they are
         if i % 2 == 0:
@@ -228,9 +234,14 @@ def _install_part_target(raw):
 
 def install_targets(command):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
-    (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config)."""
+    (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
+    continuation counts: the targets are combined, so an unknown (None) in either is kept."""
+    found = [_targets(r) for r in readings(command)]
+    return found[0] if len(found) == 1 else list(dict.fromkeys(t for f in found for t in f))
+
+
+def _targets(command):
     out = []
-    command = normalise(command)
     for raw in split_command(command):
         if is_legion_run(raw):
             continue
@@ -263,10 +274,10 @@ def kinds(tool_name, tool_input):
         if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
             found = set()
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
-        command = normalise(tool_input['command'])
-        for part in parts(command):
-            found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
-        if install_targets(command):  # also a full path to claude, and a shell write to the MCP config
+        for command in readings(tool_input['command']):
+            for part in parts(command):
+                found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+        if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
             found.add('install')
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
