@@ -18,6 +18,15 @@ class Classify(unittest.TestCase):
             with self.subTest(no=c):
                 self.assertIsNone(sh(c))
 
+    def test_read_counts_only_as_the_command_word_and_never_clears_a_hidden_value(self):
+        """`already X` is not `read X`; and `read X` after a too-long value keeps X fail-closed."""
+        big = 'X="' + 'p' * 1100 + '; surge ."; '
+        self.assertEqual(approvals.kinds('Bash', {'command': 'X=surge; echo already X; $X .'}), {'deploy'})
+        self.assertEqual(approvals.kinds('Bash', {'command': 'X=surge; echo bread X; $X .'}), {'deploy'})
+        for tail in ('read X; echo "$X" | sh', 'mapfile X; eval "$X"', 'echo already X; echo "$X" | sh'):
+            with self.subTest(tail=tail):
+                self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': big + tail}))
+
     def test_a_reader_is_named_plainly_and_abbreviated_options_count(self):
         """A path or suffix may name any program; GNU tools and git accept a unique abbreviation of a long option."""
         self.check('deploy', [

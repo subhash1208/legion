@@ -144,7 +144,7 @@ QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
 HIDDEN_WORD = re.compile(r'''["']*\$\{?\w''')  # a command word that is still a $NAME or ${NAME} expansion
-UNKNOWN_VALUE = re.compile(r'printf\s+-v\s+(\w+)|(?:read|mapfile|readarray)(.*)|(?:declare|typeset|local)\s+-\w*n\w*\s+(\w+)')
+UNKNOWN_VALUE = re.compile(r'printf\s+-v\s+(\w+)|(?:read|mapfile|readarray)\b(.*)|(?:declare|typeset|local)\s+-\w*n\w*\s+(\w+)')
 ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
 QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 
@@ -655,11 +655,11 @@ def unfold(command):
             return value(m, printed)
         part = re.sub(r'\$\{(\w+)\}|\$(\w+)', fill, part)
         out.append(part)
-        for m in UNKNOWN_VALUE.finditer(part):  # these set a variable to something unknown: its name stays unresolved
-            for name in [m.group(1) or m.group(3)] if m.lastindex != 2 else re.findall(r'(?<![\w-])\w+', m.group(2)):
-                env.pop(name, None)
-                big.discard(name)
-        assigned = None if UNKNOWN_VALUE.match(part.strip()) else ASSIGNMENT.fullmatch(part.strip())
+        unknown = UNKNOWN_VALUE.match(part.strip())  # only as the command word: `already X` is not `read X`
+        if unknown:  # these set a variable to something unknown: its name stays unresolved
+            for name in [unknown.group(1) or unknown.group(3)] if unknown.lastindex != 2 else re.findall(r'(?<![\w-])\w+', unknown.group(2)):
+                env.pop(name, None)  # a name already marked too long to check (big) keeps that mark: it stays fail-closed
+        assigned = None if unknown else ASSIGNMENT.fullmatch(part.strip())
         if assigned and len(assigned.group(2)) > MAX_VALUE:
             big.add(assigned.group(1))
         elif assigned:
