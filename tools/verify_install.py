@@ -47,6 +47,9 @@ def handshake(argv: list[str], env: dict[str, str], timeout: float = 60) -> bool
     finally:
         proc.kill()
         proc.wait()
+        for pipe in (proc.stdin, proc.stdout):  # no ResourceWarning for the pipes
+            try: pipe.close()
+            except OSError: pass
 
 
 def pinned_python_problem() -> str | None:

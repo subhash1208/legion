@@ -86,10 +86,7 @@ def clear_drafts(project) -> bool:
     if not (path.is_symlink() or path.exists()):
         return False
     _inside(project, path)  # refuses a link that resolves outside the project
-    # a junction (Windows) is not a symlink and rmtree refuses it; before Python 3.12 compare with the resolved path
-    isjunction = getattr(os.path, 'isjunction', None)
-    junction = isjunction(path) if isjunction else (
-        not path.is_symlink() and path.resolve() != project.resolve() / DRAFTS)
+    junction = os.path.isjunction(path)  # a Windows junction is not a symlink, and rmtree refuses it
     if path.is_symlink():
         path.unlink()  # removes the link itself, never what it points to
     elif junction:
