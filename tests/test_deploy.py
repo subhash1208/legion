@@ -99,6 +99,11 @@ class Deploy(unittest.TestCase):
         self.touch('src/big.py', 'os.environ' + 'x' * (1_000_000 - len('os.environ') + 1))
         self.assertFalse(deploy.reads_env(self.project))
 
+    def test_reads_env_reads_a_file_of_exactly_one_megabyte(self):
+        self.touch('src/edge.py', 'os.environ' + 'x' * (1_000_000 - len('os.environ')))
+        self.assertEqual((self.project / 'src/edge.py').stat().st_size, 1_000_000)
+        self.assertTrue(deploy.reads_env(self.project))
+
     def test_record_budget_zero_and_currency(self):
         self.assertEqual(self.cli('record', '--budget', '0')[0], 0)
         data = deploy.load(self.project)
