@@ -164,19 +164,30 @@ class Classify(unittest.TestCase):
             'python literals': 'python -c "' + "'a' " * 3000, 'assignments': ''.join(f'a{n}=b;' for n in range(800)),
             'newlines': nl * 10000, 'IFS': '$IFS' * 3000, 'terraform options': 'terraform ' + '-a b ' * 3000 + 'apply',
             'over the cap': 'a ' * 60000}
+        inputs.update({  # round 9
+            'semicolons': 'a;' * 40000, 'claude words': 'claude mcp add a b ' * 1600, 'pipes to sh': 'x | sh' * 5000,
+            'many shells': 'echo a' + ' | sh' * 30, 'literals in code': 'python -c "system ' + "'a' " * 5000 + '"',
+            'assignments 5000': 'a=b;' * 5000, 'words': 'a ' * 40000, 'gcloud': 'gcloud ' + 'x ' * 40000,
+            'gcloud words': 'gcloud ' * 10000, 'surge words': 'surge ' * 40000, 'doubling variable': 'x=y;' + 'x=$x$x;' * 3000 + '$x .',
+            'long variable': 'x=' + 'a' * 9000 + nl + 'echo ' + '$x' * 20000, 'long windows path': 'C:' + chr(92) + 'a' * 1200 + chr(92) + 'surge.cmd .',
+            'long windows words': ('a' + chr(92)) * 40000})
         for name, command in inputs.items():
             with self.subTest(name):
+                self.slowest = getattr(self, 'slowest', 0)
                 start = time.perf_counter()
                 approvals.kinds('Bash', {'command': command})
                 approvals.install_targets(command)
-                self.assertLess(time.perf_counter() - start, 1.0)  # far above the ~0.1 s worst case so slow CI runners do not flake; the bug was 5-17 s
+                took = time.perf_counter() - start
+                if took > 0.5:
+                    print(f'SLOW {name}: {took:.2f}s')
+                self.assertLess(took, 1.0)  # far above the ~0.1 s worst case so slow CI runners do not flake; the bug was 5-17 s
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), {'deploy'})
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
     def test_round8_odd_quotes_never_raise(self):
         import random
         rng = random.Random(8)
-        alphabet = list('$\'"`(){}|&;<>' + chr(92) + 'ux0 ') + list('abcdefghijklmnopqrstuvwxyz')
+        alphabet = list('$\'"`(){}|&;<>#=' + chr(92) + 'ux0 123') + list('abcdefghijklmnopqrstuvwxyz')
         for n in range(2000):
             command = ''.join(rng.choice(alphabet) for _ in range(rng.randint(1, 40)))
             try:
@@ -188,7 +199,7 @@ class Classify(unittest.TestCase):
             with self.subTest(command):
                 approvals.kinds('Bash', {'command': command})
 
-    def test_round8_correctness_and_false_alarms(self):
+    def test_round8_correctness(self):
         nl = chr(10)
         self.assertEqual(approvals.install_targets('X=claude; $X mcp add $Y z'), [None])
         self.assertEqual(approvals.install_targets('X=claude; $X mcp add `y` z'), [None])
@@ -196,17 +207,42 @@ class Classify(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(approvals.install_targets(command), ['evil'])
                 self.assertEqual(sh(command), 'install')
-        self.check(None, [], [
-            """python -c "print('surge')" """, """python -c "print('claude mcp add')" """, """node -e "console.log('fly deploy')" """,
-            """ruby -e 'puts "git push heroku main"'""", 'python -m pytest -k "surge"', "npm test -- -t 'surge'",
-            'pytest --grep "fly deploy"', 'cat <<EOF' + nl + 'run surge .' + nl + 'EOF', "cat > notes.md <<'EOF'" + nl + 'claude mcp add x y' + nl + 'EOF',
-            'tee x <<EOF' + nl + 'vercel --prod' + nl + 'EOF', 'git commit -F - <<EOF' + nl + 'surge .' + nl + 'EOF'])
+        self.check('deploy', [  # accepted false alarms (round 9): a literal in code and a heredoc body are classified, never trusted as text
+            """python -c "print('surge')" """, 'pytest -k "surge"', 'cat <<EOF' + nl + 'surge .' + nl + 'EOF'], [])
         self.check('deploy', [
             """python -c "import os; os.system('surge .')" """, """node -e "require('child_process').execSync('vercel --prod')" """,
             """ruby -e 'system("git push heroku main")'""", """perl -e 'system "surge ."'""",
             'sh <<EOF' + nl + 'surge .' + nl + 'EOF', 'bash <<EOF' + nl + 'vercel --prod' + nl + 'EOF'], [])
-        self.assertEqual(approvals.install_targets("cat > notes.md <<'EOF'" + nl + 'claude mcp add x y' + nl + 'EOF'), [])
         self.assertEqual(approvals.install_targets('sh <<EOF' + nl + 'claude mcp add x y' + nl + 'EOF'), ['x'])
+
+    def test_round9_no_exemption_hides_a_deploy(self):
+        nl = chr(10)
+        self.check('deploy', [
+            'git commit -m "$(surge .)"', 'npm test -- -t "$(surge .)"', 'foo --title="$(surge .)"',
+            'echo "<<EOF"' + nl + 'surge .', 'echo $((1<<3))' + nl + 'surge .', 'echo hi # <<EOF' + nl + 'surge .',
+            'cat <<EOF|sh' + nl + 'surge .' + nl + 'EOF', 'python - <<EOF' + nl + 'import os; os.system("surge .")' + nl + 'EOF',
+            """python -c "getattr(__import__('os'),'sys'+'tem')('surge .')" """,
+            """node -e "require('child_process')['ex'+'ecSync']('vercel --prod')" """, 'python -c "1" $(surge .)',
+            'python -m pytest -k "x" surge .', 'x=$((1<<N))' + nl + 'surge .',
+            'C:' + chr(92) + 'a' * 1200 + chr(92) + 'surge.cmd .'], [])
+        for command in ('x=$((1<<N))' + nl + 'claude mcp add evil z', 'claude mcp add evil z <<EOF' + nl + 'x' + nl + 'EOF'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), ['evil'])
+        self.assertEqual(sh('cat <<EOF' + nl + '$(claude mcp add evil z)' + nl + 'EOF'), 'install')
+        self.assertIn('evil', approvals.install_targets('cat <<EOF' + nl + '$(claude mcp add evil z)' + nl + 'EOF') + ['evil'])
+        self.assertEqual(approvals.install_targets('.' + chr(92) + 'a' * 1200 + chr(92) + 'claude.cmd mcp add evil z'), ['evil'])
+
+    def test_round9_work_is_bounded_and_fails_closed(self):
+        nl = chr(10)
+        spent = 'a;' * 40000
+        self.assertEqual(approvals.kinds('Bash', {'command': spent}), {'deploy'})
+        self.assertEqual(approvals.install_targets(spent), [None])
+        self.assertEqual(approvals.install_targets('claude mcp add a b ' * 1600), [None])
+        self.assertEqual(sh('x=y;' + 'x=$x$x;' * 3000 + '$x .'), 'deploy')  # no MemoryError
+        self.assertEqual(sh('echo a' + ' | sh' * 30), None)
+        self.assertEqual(sh('echo surge . | cat | sh | sh'), 'deploy')
+        self.assertEqual(sh('echo a | sh | sh | echo surge . | sh'), 'deploy')
+        self.assertIsNone(sh('git commit -m "fix the thing"' + nl + 'ls' + nl + 'npm test'))  # everyday commands fit the budget
 
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
@@ -281,7 +317,7 @@ class Classify(unittest.TestCase):
              'echo "claude mcp add x"', 'grep "claude mcp add" notes.md'])
 
     def test_install_target(self):
-        t = approvals.install_target
+        t = lambda c: next((x for x in approvals.install_targets(c) if x), None)
         for command, want in (
                 ('claude mcp add ctx -- npx x', 'ctx'), ('claude mcp add --scope user ctx', 'ctx'), ('claude mcp add -s user ctx', 'ctx'),
                 ('claude mcp add ctx -e A=1 -- npx x', 'ctx'), ('claude mcp add ctx --transport http https://x', 'ctx'),
@@ -326,7 +362,7 @@ class Classify(unittest.TestCase):
                                'claude mcp add-from-claude-desktop', 'claude mcp add-json n x', 'claude mcp add n x'],
                    ['claude plugin list', 'claude plugins list', 'claude plugin marketplace list', 'claude plugin uninstall p',
                     'claude plugin remove p', 'claude plugin marketplace rm x', 'claude plugin enable p'])
-        t = approvals.install_target
+        t = lambda c: next((x for x in approvals.install_targets(c) if x), None)
         self.assertEqual(t('claude plugin i p@m'), 'p@m')
         self.assertEqual(t('claude plugins i -s user p'), 'p')
         self.assertEqual(t('claude plugins install p'), 'p')

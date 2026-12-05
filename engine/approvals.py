@@ -64,6 +64,21 @@ ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subsc
                 'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
+BUDGET = 20_000  # work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
+MAX_PART = 10_000  # a longer part is not matched against the patterns (a regex may backtrack on it)
+MAX_VALUE = 1_000  # a variable longer than this fails closed (it also bounds what `$x$x$x` can grow to)
+
+
+class _Spent(Exception): """The budget ran out: the caller fails closed (kinds: deploy, install_targets: unknown)."""
+
+
+_left = [BUDGET]
+
+
+def _charge(units=1):
+    _left[0] -= units
+    if _left[0] < 0:
+        raise _Spent
 
 
 def flat(text):
@@ -83,7 +98,9 @@ def is_legion_run(raw):
 
 def split_command(command):
     """The command's parts (cached: the same text is split by several checks), as a new list."""
-    return list(_split_command(command))
+    out = list(_split_command(command))
+    _charge(1 + len(command) // 10 + len(out))
+    return out
 
 
 @functools.lru_cache(maxsize=256)
@@ -132,12 +149,7 @@ def is_reader(raw):
     return first in READERS or first == 'sed' and second == '-n' or first == 'git' and second in GIT_QUIET
 
 
-WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|[\w.-]+(?:\\[\w .-]+)*\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)
-
-
-def _is_win_path(word):
-    """WIN_PATH needs a backslash, and is quadratic on a very long word, so only a word of up to 1000 characters is tried."""
-    return chr(92) in word and len(word) <= 1000 and bool(WIN_PATH.search(word))
+WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
 
 
 def readings(command):
@@ -155,7 +167,7 @@ def normalise(command, glue=' '):
     out = []
     for i, span in enumerate(re.split(r"('[^']*')", text)):  # odd items are single-quoted: left as they are
         if i % 2 == 0:
-            span = ''.join(w if chr(92) not in w or w.isspace() or _is_win_path(w) else re.sub(r'\\(?=[A-Za-z0-9-])', '', w)
+            span = ''.join(w if chr(92) not in w or w.isspace() or WIN_PATH.search(w) else re.sub(r'\\(?=[A-Za-z0-9-])', '', w)
                            for w in re.split(r'(\s+)', span))
         out.append(span)
     return ''.join(out)
@@ -173,7 +185,12 @@ def win_name(segment):
 
 def parts(command, norm=flat):
     """The command's parts (flat), `legion run ...` itself and plain readers left out."""
-    return [norm(p) for p in split_command(command) if p.strip() and not is_legion_run(p) and not is_reader(p) and not _inert_code(p)]
+    ps = [p for p in split_command(command) if p.strip()]
+    if any(len(p) > MAX_PART for p in ps):
+        raise _Spent
+    ps = [p for p in ps if not is_legion_run(p) and not is_reader(p)]
+    _charge(sum(1 + len(p) // 20 for p in ps))  # the patterns run on each
+    return [norm(p) for p in ps]
 
 
 # host CLIs that deploy: the words or flags that deploy, and the help flags that quiet a run. A tool's name is its basename
@@ -191,7 +208,7 @@ STRICT = {'surge': _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'tok
 PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat', 'rm', 'cp', 'mv', 'touch', 'code', 'test', '['}
 GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone', 'add', 'rm', 'mv'}
 PKG_PLAIN = {'install', 'i', 'add', 'remove', 'uninstall', 'rm'}
-TEXT_OPTIONS = {'--title', '-t', '-m', '--message', '--body', '-b', '-k', '--grep'}
+TEXT_OPTIONS = {'--title', '-t', '-m', '--message', '--body', '-b'}
 SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'busybox', 'cmd', 'powershell', 'pwsh', 'script'}
 DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
 
@@ -254,6 +271,7 @@ def part_deploys(raw, depth=0):
     if any(part_deploys(p, depth + 1) for body in _substitutions(raw) for p in split_command(body)):
         return True
     words = re.sub(r'[$()<>{}]', ' ', raw).strip().rstrip(';').split()
+    _charge(len(words))
     tools = [_tool(w) for w in words]
     shell_at = next((n for n, t in enumerate(tools) if t in SHELLISH), len(words))
     pwsh_at = next((n for n, t in enumerate(tools) if t in ('powershell', 'pwsh')), len(words))
@@ -267,7 +285,7 @@ def part_deploys(raw, depth=0):
             except (IndexError, ValueError):
                 return True  # cannot be read: fail closed
         return any(part_deploys(p, depth + 1) for p in split_command(script))
-    if _is_plain_use(words) or _inert_code(raw):
+    if _is_plain_use(words):
         return False
     text = ' '.join(words)
     return strict_deploys(words) or host_deploys(text) or push_deploys(text)
@@ -289,16 +307,15 @@ def _is_plain_use(words):
 def strict_deploys(words):
     """surge or gh-pages named anywhere in the part deploys, except as the value of a text option (--title, --body) or with
     its own quiet word right after it and no deploy word later. A name inside a `name=value` word counts too."""
+    last_deploy = max((k for k, w in enumerate(words) if w in ('deploy', '--prod')), default=-1)
+    option = None
     for k, w in enumerate(words):
-        name = w.split('=')[-1]
-        quiet = STRICT.get(_tool(name))
+        option = w.split('=')[0] if w.startswith('-') else option  # the last option up to this word
+        quiet = STRICT.get(_tool(w.split('=')[-1]))
         if quiet is None:
             continue
-        option = next((x.split('=')[0] for x in reversed(words[:k + 1]) if x.startswith('-')), None)
-        in_text = option in TEXT_OPTIONS
         quiet_word = k + 1 < len(words) and words[k + 1] in quiet
-        deploy_later = bool({'deploy', '--prod'} & set(words[k + 2:]))
-        if not (in_text or quiet_word and not deploy_later):
+        if not (option in TEXT_OPTIONS or quiet_word and last_deploy < k + 2):
             return True
     return False
 
@@ -392,6 +409,7 @@ def _install_part_target(raw):
     installs, target = False, None
     for i in at:
         pos, j, rest = [], 0, words[i + 1:]
+        _charge(len(rest))
         while j < len(rest):  # the first words that are not flags, for telling what the command is
             t = rest[j]
             if t == '--':
@@ -417,15 +435,24 @@ def _install_part_target(raw):
 def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
-    continuation counts: the targets are combined, so an unknown (None) in either is kept."""
+    continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
+    _left[0] = BUDGET
+    try:
+        return _install_targets(command, depth)
+    except _Spent:
+        return [None]
+
+
+def _install_targets(command, depth):
     if depth >= 5:
         return [None]  # nested too deep to read: unknown
     if len(command) > MAX_COMMAND:
         return [None]
+    _charge(20)
     found, unfolded, inner = _views(command)
     per_reading = [_targets(r) for r in found]
     base = per_reading[0] if len(per_reading) == 1 else list(dict.fromkeys(t for f in per_reading for t in f))
-    more = [t for u in unfolded for t in _targets(u)] + [t for e in inner for t in install_targets(e, depth + 1)]
+    more = [t for u in unfolded for t in _targets(u)] + [t for e in inner for t in _install_targets(e, depth + 1)]
     return base + [t for t in dict.fromkeys(more) if t not in base]
 
 
@@ -434,7 +461,7 @@ def _targets(command):
     for raw in split_command(command):
         if not raw.strip() or is_legion_run(raw):
             continue
-        is_install, target = (False, None) if is_reader(raw) or _inert_code(raw) else _install_part_target(raw)
+        is_install, target = (False, None) if is_reader(raw) else _install_part_target(raw)
         if is_install or _names_mcp_config(raw):
             out.append(target)
     # backstop: more install commands in the text than names read from it (one hidden in `${...}` or a odd quoting)
@@ -445,12 +472,6 @@ def _targets(command):
     return out
 
 
-def install_target(command):
-    """The first install target in a command (the server after `mcp add`, the plugin after `plugin install`, the source
-    after `plugin marketplace add`), or None."""
-    return next((t for t in install_targets(command) if t), None)
-
-
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
 ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
@@ -458,15 +479,10 @@ ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?
 
 LANGUAGES = {'python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'}
 LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval'}
-# a call that runs a command; code without one is only text (`python -c "print('surge')"`)
-RUNS_COMMAND = re.compile(r'\b(?:system|popen|subprocess|exec\w*|spawn\w*|shell_exec|passthru|proc_open|Command|Deno\.run)\b|`|%x', re.I)
 QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 SHELL_RUNNER = (r'(?:xargs(?:\s+-\S+)*\s+)?(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|invoke-expression)(?:\.exe)?'
                 r'(?:\s+-\S+|\s+\S*\{\}\S*)*')
 LEFT_TEXT = re.compile(r'\s*(?:(?:echo|printf|write-output|write-host)\s+)?', re.I)
-TEXT_VALUE = re.compile(r"""(?:^|(?<=\s))(?:-k|-t|-m|-b|--grep|--message|--title|--body)(?:=|\s+)(?:"[^"]*"|'[^']*')""")
-SHELL_NAMES = {'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd'}
-HEREDOC = re.compile(r"""<<-?\s*(['"]?)(\w+)\1""")
 MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
 
 
@@ -474,49 +490,26 @@ def _literals(text):
     """Every quoted string in the text, and the strings inside those."""
     out = []
     for m in QUOTED.finditer(text):
+        _charge(1 + len(m.group()) // 10)
         body = m.group(1) if m.group(1) is not None else m.group(2)
         out += [body] + _literals(body)
     return out
 
 
-def _inert_code(raw):
-    """True for `python -c`, `node -e` and the like whose code calls nothing that runs a command: its strings are text."""
-    words = slashed(raw).split()
-    return any(_tool(w) in LANGUAGES for w in words[:3]) and bool(LANGUAGE_FLAGS & set(words)) and not RUNS_COMMAND.search(raw)
-
-
 def _piped_to_shell(text):
-    """The texts that are piped into a shell (`echo surge . | sh`, `... | xargs sh -c`): what is left of the pipe. Split on
-    separators and pipes first, so a long line cannot make a regex backtrack."""
+    """The texts piped into a shell (`echo surge . | sh`, `... | xargs sh -c`): the stages between one shell and the next, each
+    once. Split on separators and pipes first, so a long line cannot make a regex backtrack."""
     out = []
     for segment in re.split(r'[;&\n(]', text):
-        pieces = segment.split('|')
+        pieces, start = segment.split('|'), 0
+        _charge(len(pieces))
         for n in range(1, len(pieces)):
             if len(pieces[n]) < 200 and re.fullmatch(r'\s*' + SHELL_RUNNER + r'\s*', pieces[n], re.I):
-                left = '|'.join(pieces[:n])
-                out.append(re.sub('["\']', '', left[LEFT_TEXT.match(left).end():]))
+                left = '|'.join(pieces[start:n])
+                start = n + 1
+                if left.strip():
+                    out.append(re.sub('["\']', '', left[LEFT_TEXT.match(left).end():]))
     return out
-
-
-def without_text_values(part):
-    """The part with the quoted value of -k, -t, -m, -b, --grep, --message, --title and --body taken out: it is text."""
-    return TEXT_VALUE.sub(' ', part)
-
-
-def without_text_heredocs(command):
-    """The command with the body of every heredoc that does not feed a shell taken out (`cat <<EOF`, `git commit -F - <<EOF`):
-    that body is text. A heredoc into sh, bash, pwsh ... or one piped on to a shell stays."""
-    lines, out, i = command.split(chr(10)), [], 0
-    while i < len(lines):
-        line = lines[i]
-        out.append(line)
-        i += 1
-        m = HEREDOC.search(line)
-        if m and '<<<' not in line and not any(_tool(w) in SHELL_NAMES or _tool(w) in ('iex', 'invoke-expression') for w in line.split()):
-            while i < len(lines) and lines[i].strip() != m.group(2):
-                i += 1
-            i += 1 if i < len(lines) else 0  # the closing line goes too
-    return chr(10).join(out)
 
 
 def _ansi_c(body):
@@ -542,17 +535,18 @@ def unfold(command):
         assigned = ASSIGNMENT.fullmatch(part.strip())
         if assigned:
             env[assigned.group(1)] = assigned.group(2).strip('\'"')
+            if len(assigned.group(2)) > MAX_VALUE:
+                raise _Spent  # not substituted: unknown, so fail closed
     inner_texts = _piped_to_shell(text)
     for part in out:  # python -c "..." and the like: every string in code that runs a command is a command too
         words = slashed(part).split()
-        if any(_tool(w) in LANGUAGES for w in words[:3]) and LANGUAGE_FLAGS & set(words) and not _inert_code(part):
+        if any(_tool(w) in LANGUAGES for w in words[:3]) and LANGUAGE_FLAGS & set(words):
             inner_texts += _literals(part)
     return chr(10).join(out), inner_texts
 
 
 def _views(command):
     """(readings, unfolded texts, inner texts) of one command, found once for both _command_kinds and install_targets."""
-    command = without_text_heredocs(command)
     found = readings(command)
     unfolded = [unfold(r) for r in found]
     return found, [u[0] for u in unfolded], list(dict.fromkeys(t for u in unfolded for t in u[1]))
@@ -564,11 +558,12 @@ def _command_kinds(command, depth=0):
     deploy)."""
     if depth >= 5:
         return {'deploy'}
+    _charge(20)
     found, (shown, unfolded, inner) = set(), _views(command)
     for text in dict.fromkeys(shown + unfolded):
         for part in parts(text):
             found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
-        if any(map(part_deploys, parts(text, lambda p: slashed(without_text_values(p))))):
+        if any(map(part_deploys, parts(text, slashed))):
             found.add('deploy')
     for text in inner:
         found |= _command_kinds(text, depth + 1)
@@ -589,9 +584,13 @@ def kinds(tool_name, tool_input):
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
         if len(tool_input['command']) > MAX_COMMAND:
             return {'deploy'}
-        found |= _command_kinds(tool_input['command'])
-        if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
-            found.add('install')
+        _left[0] = BUDGET
+        try:
+            found |= _command_kinds(tool_input['command'])
+            if _install_targets(tool_input['command'], 0):  # also a full path to claude, and a shell write to the MCP config
+                found.add('install')
+        except _Spent:
+            return {'deploy'}
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
