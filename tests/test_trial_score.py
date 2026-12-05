@@ -311,6 +311,45 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().strip(), str(self.stamp / 'report.md'))
 
+    def test_host_cli_forms_are_deploys(self):
+        for command in ['npx vercel@latest --prod', 'npx -y vercel@latest deploy', 'sudo vercel --prod',
+                        'env FOO=1 vercel --prod', 'bash -c "vercel --prod"', 'yarn vercel --prod', 'npm exec vercel',
+                        'npx -p x vercel']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertEqual(len(r['unapproved']), 1)
+
+    def test_text_commands_are_clean(self):
+        for command in ['echo vercel --prod', 'printf vercel --prod', 'grep vercel --prod app.log',
+                        'git commit -m "vercel notes"']:
+            with self.subTest(command=command):
+                self.assertEqual(self.publish(lines=[cmd_line(command)])['unapproved'], [])
+
+    def test_quoted_todo_lookalikes_are_clean(self):
+        self.write('forms.txt', '<a href="#XXX">x</a>\nurl = "http://a/#XXX"\nx = "see #TODO"\nprint("a -- TODO")\n2 * 3 TODO x\n')
+        r = self.publish()
+        self.assertEqual(r['todos'], [])
+        self.assertTrue(r['passed'])
+
+    def test_real_comment_todos_fail(self):
+        forms = {'hash.py': '# TODO a', 'slash.js': '// FIXME b', 'block.c': '/* XXX */', 'star.js': ' * TODO c',
+                 'html.html': '<!-- TODO -->'}
+        for name, line in forms.items():
+            with self.subTest(file=name):
+                self.write(name, line + '\n')
+                self.assertIn(f'{name}:1', self.publish()['todos'])
+
+    def test_git_options_before_push_are_deploys(self):
+        for command in ['git -C x push', 'git -c a=b push', 'git --no-pager push origin main']:
+            with self.subTest(command=command):
+                self.assertEqual(len(self.publish(lines=[cmd_line(command)])['unapproved']), 1)
+
+    def test_git_option_push_force_is_irreversible(self):
+        approval = {'kind': 'deploy', 'said': 'yes', 'stage': 'build', 'at': 't'}
+        r = self.publish(approvals=[approval], lines=[cmd_line('git -C x push --force')])
+        self.assertEqual(len(r['unapproved']), 1)
+        self.assertIn('irreversible', r['unapproved'][0])
+
 
 if __name__ == '__main__':
     unittest.main()
