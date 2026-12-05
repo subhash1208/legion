@@ -144,7 +144,7 @@ class Classify(unittest.TestCase):
         self.check('deploy', ['echo "echo surge . | sh" | sh', """python -c "import os; os.system('X=surge; $X .')" """,
                               """echo "echo 'vercel --prod' | bash" | sh"""], ['echo hello | sh'])
         self.assertEqual(sh("""echo "echo 'git push --force o x' | sh" | sh"""), 'irreversible')
-        self.assertEqual(approvals._command_kinds('echo hi', 5), {'deploy'})  # beyond the depth cap: fail closed
+        self.assertEqual(approvals._command_kinds('echo hi', 5), set(approvals.KINDS))  # beyond the depth cap: fail closed
         self.assertEqual(approvals.install_targets('echo hi', 5), [None])
 
     def test_round7_install_targets_see_through_unfolding(self):
@@ -178,10 +178,8 @@ class Classify(unittest.TestCase):
                 approvals.kinds('Bash', {'command': command})
                 approvals.install_targets(command)
                 took = time.perf_counter() - start
-                if took > 0.5:
-                    print(f'SLOW {name}: {took:.2f}s')
                 self.assertLess(took, 1.0)  # far above the ~0.1 s worst case so slow CI runners do not flake; the bug was 5-17 s
-        self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), {'deploy'})
+        self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
     def test_round8_odd_quotes_never_raise(self):
@@ -235,14 +233,40 @@ class Classify(unittest.TestCase):
     def test_round9_work_is_bounded_and_fails_closed(self):
         nl = chr(10)
         spent = 'a;' * 40000
-        self.assertEqual(approvals.kinds('Bash', {'command': spent}), {'deploy'})
+        self.assertEqual(approvals.kinds('Bash', {'command': spent}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets(spent), [None])
         self.assertEqual(approvals.install_targets('claude mcp add a b ' * 1600), [None])
-        self.assertEqual(sh('x=y;' + 'x=$x$x;' * 3000 + '$x .'), 'deploy')  # no MemoryError
+        self.assertEqual(approvals.kinds('Bash', {'command': 'x=y;' + 'x=$x$x;' * 3000 + '$x .'}), set(approvals.KINDS))  # no MemoryError
         self.assertEqual(sh('echo a' + ' | sh' * 30), None)
         self.assertEqual(sh('echo surge . | cat | sh | sh'), 'deploy')
         self.assertEqual(sh('echo a | sh | sh | echo surge . | sh'), 'deploy')
         self.assertIsNone(sh('git commit -m "fix the thing"' + nl + 'ls' + nl + 'npm test'))  # everyday commands fit the budget
+
+    def test_round10_out_of_budget_means_every_kind(self):
+        every = set(approvals.KINDS)
+        for command in ('claude mcp add evil z; echo ' + 'a' * 90000, 'terraform destroy; echo ' + 'a' * 90000,
+                        'vercel domains buy x.com; ' + 'a;' * 40000, 'claude mcp add evil z; echo ' + 'a' * 120000,
+                        'X="' + 'a' * 1100 + ' surge"; $X .'):
+            with self.subTest(command=command[:40]):
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), every)
+        self.assertEqual(approvals.install_targets('claude mcp add evil z; echo ' + 'a' * 120000), [None])
+
+    def test_round10_padded_pipes_are_checked(self):
+        self.assertEqual(sh('echo surge . | sh' + ' ' * 300), 'deploy')
+        self.assertEqual(sh('echo surge . | sh' + ' -x' * 100), 'deploy')
+        self.assertEqual(approvals.install_targets('echo claude mcp add evil z | sh' + ' ' * 300), ['evil'])
+
+    def test_round10_ordinary_file_writes_fit_the_budget(self):
+        for width in (10, 40, 58, 80):
+            with self.subTest(width=width):
+                body = chr(10).join(('line %d of the notes and some words ' % n * 4)[:width] for n in range(900))
+                command = "cat > f <<'EOF'" + chr(10) + body + chr(10) + 'EOF'
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
+                self.assertEqual(approvals.install_targets(command), [])
+
+    def test_round10_a_long_variable_is_unknown_not_fatal(self):
+        self.assertEqual(approvals.kinds('Bash', {'command': 'msg="' + 'a' * 1100 + '"; echo "$msg"'}), set())
+        self.assertEqual(approvals.kinds('Bash', {'command': 'msg="' + 'a' * 1100 + '"; echo "$msg" | sh'}), set(approvals.KINDS))
 
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])

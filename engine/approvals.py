@@ -64,22 +64,35 @@ ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subsc
                 'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
-BUDGET = 20_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
+BUDGET = 80_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
 PER_CHAR = 2  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
 MAX_PART = 10_000  # a longer part is not matched against the patterns (a regex may backtrack on it)
-MAX_VALUE = 1_000  # a variable longer than this fails closed (it also bounds what `$x$x$x` can grow to)
+MAX_VALUE = 1_000  # a variable longer than this is unknown: fail closed if it is used as more than text (it also bounds `$x$x$x`)
 
 
-class _Spent(Exception): """The budget ran out: the caller fails closed (kinds: deploy, install_targets: unknown)."""
+class _Spent(Exception):
+    """The budget ran out: the caller fails closed (kinds: every kind, install_targets: unknown)."""
 
 
-_left = [BUDGET]
+_left = [None]  # the units left in the running kinds() / install_targets() call; None outside one (the run-guard hook splits freely)
 
 
 def _charge(units=1):
-    _left[0] -= units
-    if _left[0] < 0:
-        raise _Spent
+    if _left[0] is not None:
+        _left[0] -= units
+        if _left[0] < 0:
+            raise _Spent
+
+
+def _within_budget(command, work, spent):
+    """work() with the budget for this command: its value, or `spent` when the budget runs out."""
+    _left[0] = BUDGET + PER_CHAR * len(command)
+    try:
+        return work()
+    except _Spent:
+        return spent
+    finally:
+        _left[0] = None
 
 
 def flat(text):
@@ -250,10 +263,13 @@ def _command_index(words):
     return i
 
 
+SUBSTITUTION = re.compile(r'[$<>]\(')
+
+
 def _substitutions(text):
     """The bodies of the outermost $( ), <( ) and >( ) in the text, parentheses matched (a nested one stays inside its body)."""
     out, pos = [], 0
-    while (m := re.compile(r'[$<>]\(').search(text, pos)):
+    while (m := SUBSTITUTION.search(text, pos)):
         depth, end = 1, m.end()
         while end < len(text) and depth:
             depth += {'(': 1, ')': -1}.get(text[end], 0)
@@ -437,11 +453,7 @@ def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
-    _left[0] = BUDGET + PER_CHAR * len(command)
-    try:
-        return _install_targets(command, depth)
-    except _Spent:
-        return [None]
+    return _within_budget(command, lambda: _install_targets(command, depth), [None])
 
 
 def _install_targets(command, depth):
@@ -484,6 +496,7 @@ LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval'}
 QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 SHELL_RUNNER = (r'(?:xargs(?:\s+-\S+)*\s+)?(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|invoke-expression)(?:\.exe)?'
                 r'(?:\s+-\S+|\s+\S*\{\}\S*)*')
+SHELL_PIPE = re.compile(SHELL_RUNNER, re.I)
 LEFT_TEXT = re.compile(r'\s*(?:(?:echo|printf|write-output|write-host)\s+)?', re.I)
 MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
 
@@ -506,7 +519,7 @@ def _piped_to_shell(text):
         pieces, start = segment.split('|'), 0
         _charge(len(pieces))
         for n in range(1, len(pieces)):
-            if len(pieces[n]) < 200 and re.fullmatch(r'\s*' + SHELL_RUNNER + r'\s*', pieces[n], re.I):
+            if SHELL_PIPE.fullmatch(pieces[n].strip()):
                 left = '|'.join(pieces[start:n])
                 start = n + 1
                 if left.strip():
@@ -530,16 +543,22 @@ def unfold(command):
     command too, so `X=surge; $X .`, `surge$IFS.`, `$'\\x73urge' .` and `echo surge . | sh` do not hide a deploy."""
     text = ANSI_C.sub(lambda m: _ansi_c(m.group(1)), command)
     text = re.sub(r'\$\{IFS[^}]*\}|\$IFS(?!\w)', ' ', text)
-    env, out = {}, []
+    env, big, out, inner_texts = {}, set(), [], _piped_to_shell(text)
+
+    def value(m, printed):
+        name = m.group(1) or m.group(2)
+        if name in big and not printed:  # unknown, and more than printed: it may be a command
+            raise _Spent
+        return env.get(name, m.group(0))
+
     for part in split_command(text):
-        part = re.sub(r'\$\{(\w+)\}|\$(\w+)', lambda m: env.get(m.group(1) or m.group(2), m.group(0)), part)
+        part = re.sub(r'\$\{(\w+)\}|\$(\w+)', lambda m, printed=is_reader(part) and not inner_texts: value(m, printed), part)
         out.append(part)
         assigned = ASSIGNMENT.fullmatch(part.strip())
-        if assigned:
+        if assigned and len(assigned.group(2)) > MAX_VALUE:
+            big.add(assigned.group(1))
+        elif assigned:
             env[assigned.group(1)] = assigned.group(2).strip('\'"')
-            if len(assigned.group(2)) > MAX_VALUE:
-                raise _Spent  # not substituted: unknown, so fail closed
-    inner_texts = _piped_to_shell(text)
     for part in out:  # python -c "..." and the like: every string in code that runs a command is a command too
         words = slashed(part).split()
         if any(_tool(w) in LANGUAGES for w in words[:3]) and LANGUAGE_FLAGS & set(words):
@@ -559,7 +578,7 @@ def _command_kinds(command, depth=0):
     (piped into a shell, a string of code that runs a command), each classified the same way down to 5 levels (deeper: a
     deploy)."""
     if depth >= 5:
-        return {'deploy'}
+        return set(KINDS)
     _charge(20)
     found, (shown, unfolded, inner) = set(), _views(command)
     for text in dict.fromkeys(shown + unfolded):
@@ -584,15 +603,10 @@ def kinds(tool_name, tool_input):
         if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
             found = set()
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
-        if len(tool_input['command']) > MAX_COMMAND:
-            return {'deploy'}
-        _left[0] = BUDGET + PER_CHAR * len(tool_input['command'])
-        try:
-            found |= _command_kinds(tool_input['command'])
-            if _install_targets(tool_input['command'], 0):  # also a full path to claude, and a shell write to the MCP config
-                found.add('install')
-        except _Spent:
-            return {'deploy'}
+        command = tool_input['command']
+        if len(command) > MAX_COMMAND:
+            return set(KINDS)  # too long, or out of budget: every kind of yes, since the hook checks only the kinds returned
+        found = _within_budget(command, lambda: _command_kinds(command) | {'install' for _ in _install_targets(command, 0)[:1]}, set(KINDS))
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()

@@ -67,6 +67,12 @@ class RunGuard(unittest.TestCase):
         self.say(said)
         self.assertEqual(self.cli('approve', 'install', '--said', said, '--target', target), 0)
 
+    def test_a_command_too_long_to_read_needs_every_yes(self):
+        self.say('Yes, ship it')
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
+        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000))
+        self.blocked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
+
     def test_install_approval_is_for_one_tool(self):
         self.approve_install('Context7')
         self.assertEqual(state.load(self.project)['approvals'][0]['target'], 'Context7')
