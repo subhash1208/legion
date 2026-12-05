@@ -101,6 +101,19 @@ class RunGuard(unittest.TestCase):
                 self.blocked(self.run_('Bash', command=command), "I can't tell")
         self.allowed(self.run_('Bash', command='cat *.json'))
 
+    def test_hidden_by_a_continuation_or_an_escaped_letter_is_blocked(self):
+        nl = chr(10)
+        commands = ('claude\\' + nl + 'mcp add evil z', 'claude mcp add ctx y; c\\laude mcp add evil z',
+                    'claude mcp add ev\\il z', 'vercel\\' + nl + 'deploy --prod', 'terraform\\' + nl + 'destroy')
+        for command in commands:
+            with self.subTest(command=command, approved=False):
+                self.blocked(self.run_('Bash', command=command))
+        self.approve_install('ctx')
+        for command in commands:
+            with self.subTest(command=command, approved=True):
+                self.blocked(self.run_('Bash', command=command))
+        self.allowed(self.run_('Bash', command=r'C:\tools\x\AppData\Roaming\npm\claude.cmd mcp add ctx y'))
+
     def test_config_approval_covers_unnamed_installs(self):
         self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target config')
         self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))

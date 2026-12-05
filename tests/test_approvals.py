@@ -151,6 +151,33 @@ class Classify(unittest.TestCase):
         self.assertEqual(t('claude plugins marketplace add o/r'), 'o/r')
         self.assertEqual(approvals.install_targets('claude plugin i a && claude plugins i b'), ['a', 'b'])
 
+    def test_line_continuations_do_not_hide_an_action(self):
+        nl = chr(10)
+        self.check('deploy', ['vercel\\' + nl + 'deploy --prod', 'terraform \\' + nl + '  apply', 'npm\\\r\npublish', 'vercel `' + nl + 'deploy'])
+        self.check('spend', ['vercel\\' + nl + 'domains buy a.com', 'aws ec2 \\' + nl + 'run-instances --x'])
+        self.check('irreversible', ['terraform\\' + nl + 'destroy', 'kubectl \\' + nl + 'delete pod x', 'git push \\' + nl + '--force origin x'])
+        self.check('install', ['claude\\' + nl + 'mcp add evil z', 'claude mcp \\' + nl + 'add evil z', 'claude plugin \\' + nl + 'install p'])
+        self.assertEqual(approvals.install_targets('claude\\' + nl + 'mcp add evil z'), ['evil'])
+
+    def test_escaped_letters_do_not_hide_an_action(self):
+        self.check('install', ['c\\laude mcp add evil z', 'claude m\\cp a\\dd evil z', 'claude pl\\ugin inst\\all p'])
+        self.check('deploy', ['ver\\cel deploy --prod', 'terra\\form apply'])
+        self.check('irreversible', ['terra\\form des\\troy', 'kubectl del\\ete pod x'])
+        self.assertEqual(approvals.install_targets('claude mcp add ev\\il z'), ['evil'])
+        self.assertEqual(approvals.install_targets('claude mcp add ctx y; c\\laude mcp add evil z'), ['ctx', 'evil'])
+        self.assertEqual(approvals.install_targets('claude mcp add ctx y; c\\laude.exe mcp add evil z'), ['ctx', 'evil'])
+        self.assertEqual(approvals.install_targets('pl\\ugin'), [])
+
+    def test_windows_paths_keep_their_backslashes(self):
+        for command in (r'C:\tools\x\AppData\Roaming\npm\claude.cmd mcp add ctx y', r'.\claude mcp add ctx y',
+                        r'..\bin\claude mcp add ctx y', r'\\server\share\claude.exe mcp add ctx y',
+                        r'"C:\Program Files\Claude\claude.cmd" mcp add ctx y', r'npm\claude.cmd mcp add ctx y'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command.replace('"', '') if '"' in command else command), ['ctx'])
+        self.assertEqual(approvals.classify('Bash', {'command': r'"C:\Program Files\Claude\claude.cmd" mcp add ctx y'}), 'install')
+        self.assertEqual(approvals.normalise(r'C:\tools\x\claude.exe mcp add a\b'), r'C:\tools\x\claude.exe mcp add ab')
+        self.assertEqual(approvals.normalise(r"echo 'a\dd'"), r"echo 'a\dd'")
+
     def test_spend(self):
         self.check('spend', ['vercel domains buy a.com', 'aws ec2 run-instances --x', 'gcloud compute instances create v',
                              'az vm create -n x', 'aws --region x ec2 run-instances', 'aws --profile p --region r ec2 run-instances'], ['aws ec2 describe-instances', 'vercel domains ls'])

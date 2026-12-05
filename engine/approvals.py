@@ -124,6 +124,24 @@ def is_reader(raw):
     return first in READERS or first == 'sed' and second == '-n' or first == 'git' and second in GIT_QUIET
 
 
+WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|[\w.-]+(?:\\[\w .-]+)*\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)
+
+
+def normalise(command):
+    r"""The command as the shell reads it, so no spelling hides an action: a `\`+newline (bash) or backtick+newline
+    (PowerShell) continuation becomes a space, and outside single quotes a backslash before a letter, digit or hyphen is
+    dropped (`c\laude` is claude). A word that is a Windows path (`C:\x\claude.exe`, `.\claude`, `\\srv\x`, `npm\claude.cmd`)
+    keeps its backslashes as separators. Idempotent."""
+    text = re.sub(r'(?:\\|`)\r?\n', ' ', command)
+    out = []
+    for i, span in enumerate(re.split(r"('[^']*')", text)):  # odd items are single-quoted: left as they are
+        if i % 2 == 0:
+            span = ''.join(w if w.isspace() or WIN_PATH.search(w) else re.sub(r'\\(?=[A-Za-z0-9-])', '', w)
+                           for w in re.split(r'(\s+)', span))
+        out.append(span)
+    return ''.join(out)
+
+
 def slashed(text):
     """Quotes stripped and backslashes turned into slashes, so a Windows path to claude.exe keeps its folder boundaries."""
     return re.sub(r'''["'`]''', '', text).replace(chr(92), '/')
@@ -181,7 +199,9 @@ def _install_part_target(raw):
     words = slashed(raw).split()
     # `$(claude`, `(claude`, `{claude`, backtick and `x=$(claude` still start a claude command
     bare = [re.split(r'[=(`{]', w)[-1].strip(')};`') for w in words]
-    at = [i for i, w in enumerate(bare) if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES]
+    plain_words = [re.split(r'[=(`{]', w)[-1].strip(')};`') for w in re.sub(r'''["'`\\]''', '', raw).split()]  # backslashes gone
+    named = lambda w: w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES
+    at = [i for i, w in enumerate(bare) if named(w) or named(plain_words[i])]
     installs, target = False, None
     for i in at:
         pos, j, rest = [], 0, words[i + 1:]
@@ -210,6 +230,7 @@ def install_targets(command):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config)."""
     out = []
+    command = normalise(command)
     for raw in split_command(command):
         if is_legion_run(raw):
             continue
@@ -242,9 +263,10 @@ def kinds(tool_name, tool_input):
         if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
             found = set()
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
-        for part in parts(tool_input['command']):
+        command = normalise(tool_input['command'])
+        for part in parts(command):
             found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
-        if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
+        if install_targets(command):  # also a full path to claude, and a shell write to the MCP config
             found.add('install')
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
