@@ -39,7 +39,7 @@ Legion asks you once whether to put the project on the internet. Say no and noth
 - Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
 - It looks up current hosts and their prices, and recommends one that fits the project and your budget.
 - You log in to the host yourself, and you type the secret keys into the host's dashboard. Legion never asks for them.
-- Nothing goes live without your yes. Each deploy is asked first, with its monthly price, in your own words.
+- Nothing goes live without your yes. Legion asks before each deploy and states the monthly price of a new plan.
 - After the deploy, Legion checks that the address answers, and turns on the host's free alerts and logs where the host allows it, and suggests a free uptime monitor you can sign up for yourself.
 - If you have no account yet, or a login fails, Legion writes `DEPLOY.md` and the files you need, then stops.
 - Once the app is live, later runs ask "Put these changes live?" themselves. `/legion:deploy` is for going live any other time.
