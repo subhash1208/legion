@@ -32,6 +32,26 @@ class Classify(unittest.TestCase):
             ['npm run publish-docs', 'kubectl get pods', 'terraform plan', 'vercel list', 'docker build .',
              'git push origin main', 'aws s3 ls'])
 
+    def test_new_deploy_commands(self):
+        self.check('deploy', ['npx surge ./dist', 'surge', 'npx gh-pages -d dist', 'gh-pages -d build',
+                              'render deploys create srv-1', 'git push heroku main', 'git push dokku main',
+                              'git push production HEAD:main', 'dokku apps:create x', 'dokku git:sync x',
+                              'dokku deploy x'], [])
+        for command in ('npx surge ./dist', 'git push production HEAD:main'):
+            with self.subTest(powershell=command):
+                self.assertEqual(approvals.classify('PowerShell', {'command': command}), 'deploy')
+
+    def test_host_logins_are_not_deploys(self):
+        self.check(None, [], ['vercel login', 'vercel login --prod', 'vercel whoami', 'netlify status', 'fly auth login',
+                              'flyctl status', 'railway login', 'wrangler whoami', 'firebase login', 'heroku login',
+                              'surge login', 'gh auth login', 'vercel --help', 'surge whoami', 'render deploys list'])
+
+    def test_plain_push_is_not_deploy(self):
+        self.check(None, [], ['git push origin main', 'git push'])
+
+    def test_existing_deploys_still_match(self):
+        self.check('deploy', ['vercel --prod', 'vercel deploy', 'netlify deploy --prod', 'fly deploy', 'railway up'], [])
+
     def test_install(self):
         self.check('install', ['claude mcp add ctx -- npx x', 'claude mcp add --scope user ctx', "claude mcp add-json n '{}'",
                                'claude plugin install p@m', 'claude plugin marketplace add o/r'],

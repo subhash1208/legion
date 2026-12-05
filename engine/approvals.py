@@ -17,6 +17,8 @@ VALID_MINUTES = 60
 # "@" stands for the gap between a tool and its verb: any option tokens, each with an optional value
 # (kubectl -n prod delete, terraform -chdir=x apply, aws --profile p s3 rb, git -C x push).
 GAP = r'(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+'
+# after a host CLI's name: its login, status and read words are never a deploy (vercel login --prod, netlify status)
+HOST = r'(?!\s+(?:login|logout|whoami|link|env|logs|inspect|status|list|ls|open|--help|-h)(?![\w-]))'
 PATTERNS = {
     'irreversible': [
         r'\bterraform@destroy', r'\bpulumi@destroy', r'\bkubectl@delete', r'\baws@s3@rb\b',
@@ -27,8 +29,11 @@ PATTERNS = {
         r'\bvercel@domains@buy\b', r'\baws@ec2@run-instances\b', r'\bgcloud@compute@instances@create\b',
         r'\baz@vm@create\b'],
     'deploy': [
-        r'\bvercel\b(?!\s+(?:logs|inspect)\b).*(\bdeploy\b|--prod\b)', r'\bnetlify\b.*\bdeploy\b', r'\bfly(ctl)?@deploy\b', r'\brailway@up\b',
-        r'\bheroku\b(?!.*rollback).*\b(deploy|releases)\b', r'\bgit@push@heroku\b', r'\bgcloud\b.*\bdeploy\b',
+        r'\bvercel\b' + HOST + r'.*(\bdeploy\b|--prod\b)', r'\bnetlify\b' + HOST + r'.*\bdeploy\b',
+        r'\bfly(ctl)?' + HOST + r'@deploy\b', r'\brailway' + HOST + r'@up\b',
+        r'\bheroku\b' + HOST + r'(?!.*rollback).*\b(deploy|releases)\b', r'\bgit@push@(heroku|dokku|render|deploy|production|prod|live)\b',
+        r'(?<![\w./-])surge(?![\w./-])' + HOST, r'(?<![\w./-])gh-pages(?![\w./-]).*\s-d\b', r'\brender@deploys@create\b',
+        r'\bdokku\b.*\b(deploy|apps:create|git:sync)\b', r'\bgcloud\b.*\bdeploy\b',
         r'\b(cdk|sam|serverless|sls)@deploy\b', r'\baws@cloudformation@(deploy|create-stack|update-stack)\b',
         r'\bterraform@apply\b', r'\bpulumi@up\b', r'\bkubectl@(apply|create|rollout@(?!undo\b)|set@image)',
         r'\bhelm@(install|upgrade)\b', r'\bwrangler@(deploy|publish)\b', r'\bfirebase@deploy\b',
