@@ -169,13 +169,14 @@ class Setup(unittest.TestCase):
 
     def test_unwritable_setup_record_is_a_warning_not_a_traceback(self):
         from unittest import mock
-        self.assertEqual(run_cli.main(['start', '--work-type', 'setup', '--request', 'x'], env=self.env), 0)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(run_cli.main(['start', '--work-type', 'setup', '--request', 'x'], env=self.env), 0)
         run = state.load(self.project)
         for s in run['stages']:
             s['status'] = 'done'
         state.save(self.project, run)
         err, out = io.StringIO(), io.StringIO()
-        with mock.patch.object(setup, 'save', side_effect=OSError('disk full')),                 redirect_stdout(out), redirect_stderr(err):
+        with mock.patch.object(setup, 'save', side_effect=OSError('disk full')), redirect_stdout(out), redirect_stderr(err):
             code = run_cli.main(['next'], env=self.env)
         self.assertEqual(code, 0)
         self.assertEqual(state.load(self.project)['status'], 'done')

@@ -33,13 +33,13 @@ reverse-engineering (understand what exists), requirements-analysis
 shape), then code-generation and build-and-test (apply and verify the
 existing suite stays green). It skips discovery, environment provisioning,
 and broader operational readiness because there is no new product or
-infrastructure surface, while deployment-pipeline and deployment-execution
-carry the verified refactor through the existing delivery path. One of the
+infrastructure surface, while go-live-offer and go-live carry the verified
+refactor to a live app. One of the
 three incremental scopes that skip the walking-skeleton ceremony.
 
 ## Membership
 
 Keyword triggers: `refactor`, `clean up`, `simplify`. Initialization,
 reverse-engineering, requirements-analysis, functional-design,
-code-generation, build-and-test, deployment-pipeline, and
-deployment-execution execute; the rest is SKIP.
+code-generation, build-and-test, go-live-offer, and go-live execute; the rest
+is SKIP.

@@ -24,13 +24,25 @@ Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-t
 It is safe to run twice. See `docs/install.md` for what each step does.
 
 ## Setting up a project
-Run `/legion:setup-project` in a project folder. Legion studies the project once and writes its skills: the house
+Run `/legion:setup-project` in a project folder. Legion studies the project and writes its skills: the house
 style the team already follows, the rules it has written down, and safety practice for its stack.
 
+- For a new project with no code yet, Legion first asks you to describe the problem and approve a recommended stack, then writes the skills.
 - For existing code, Legion asks one question: should these be the project's rules from now on?
 - Skills go in `.claude/skills/`. Legion does not commit them; review the files and commit them yourself.
 - If your team has changed a skill, Legion leaves your version alone and puts the new draft beside it.
-- Run `/legion:setup-project` again to refresh the skills. Your edits are kept.
+- Run `/legion:setup-project` again whenever the project changes: it studies the project afresh and refreshes the skills. Your edits are kept.
+
+## Going live
+At the end of a build run Legion asks once whether to put the project on the internet. Say no and nothing happens; you can ask later with `/legion:deploy`.
+
+- Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
+- It looks up current hosts and their prices, and recommends one that fits the project and your budget.
+- You log in to the host yourself, and you type the secret keys into the host's dashboard only. Legion never asks for them, and a guard blocks any command that prints their values.
+- Nothing goes live without your yes. Legion asks before each deploy and states the monthly price of a new plan.
+- After the deploy, Legion checks that the address answers, and turns on the host's free alerts and logs where the host allows it, and suggests a free uptime monitor you can sign up for yourself.
+- If you have no account yet, or a login fails, Legion writes `DEPLOY.md` and the files you need, then stops.
+- Once the app is live, later runs ask "Put these changes live?" themselves. `/legion:deploy` is for going live any other time.
 
 ## How a run works
 Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,
@@ -41,19 +53,20 @@ under `.legion/` before it counts as done, and a stage with a leftover `TODO` is
 |---|---|
 | `express` | Lightest run, requirements to deploy |
 | `poc` | Prove an idea fast |
-| `mvp` | Ship the core, skip operations |
+| `mvp` | Ship the core, skip the heavy operations |
 | `feature` | A new feature, practical depth |
 | `bugfix` | Fix one specific bug |
 | `refactor` | Clean up existing code |
 | `security-patch` | Respond to a CVE |
 | `infra` | Infrastructure changes |
+| `deploy` | Put the project on the internet, or update it (`/legion:deploy`) |
 | `enterprise` | Regulated work, full audit trail |
 | `classic` | Full ceremony through design and code |
 | `workshop` | A facilitated group session |
 
 It stops only when it needs you: a question only you can answer, spending money, deploying, or anything that cannot be
 undone. For those, Claude must ask you first, and it records your yes with `legion run approve`, which accepts only
-words you really typed. A yes covers the stage it was given in (or 60 minutes outside a run). If you hit a usage limit
+words you really typed. A yes covers the stage it was given in, for up to 60 minutes (or 60 minutes outside a run). If you hit a usage limit
 the run pauses; say continue later and it picks up where it was. If Claude stops while stages remain, it is sent back
 to work, and after 3 tries with no progress the run is marked stuck and you are told.
 

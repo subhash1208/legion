@@ -26,13 +26,8 @@ requires_stage:
   - infrastructure-design
 scopes:
   - enterprise
-  - feature
   - infra
-  - bugfix
-  - refactor
-  - security-patch
   - workshop
-  - express
 inputs: CI pipeline config from ci-pipeline stage, infrastructure design from infrastructure-design stage
 outputs: cd-config.md, deployment-strategy.md, rollback-runbook.md, deployment-pipeline-questions.md under .legion/operation/deployment-pipeline/
 ---

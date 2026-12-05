@@ -1,14 +1,57 @@
 """A whole bugfix run, start to finish: the CLI, the stage gate, the hooks as real subprocesses."""
-import io, json, os, re, subprocess, sys, tempfile, unittest
+import io, json, os, re, shutil, subprocess, sys, tempfile, threading, unittest, urllib.request
 from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
-from engine import graph, run_cli, setup_cli, skill_install, state
+from engine import deploy, deploy_cli, graph, run_cli, setup_cli, skill_install, state
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / 'hooks'
 LIFECYCLE = ROOT / 'lifecycle'
 QUESTION = "Use these as this project's rules from now on?"
+HOSTING_PATH = '.legion/operation/hosting-choice/hosting-decision.md'
+HOSTING = """# Hosting Decision
+
+## Options
+
+### netlify
+
+Price: free for a small app
+Free tier: 100 GB of bandwidth a month
+Source: https://www.netlify.com/pricing/
+Checked: 2026-12-05
+Fits because: it serves this stack with no database to run
+
+### render
+
+Price: $7 per month
+Free tier: limited hours on a free service
+Source: https://render.com/pricing
+Checked: 2026-12-05
+Fits because: a second choice if a server is needed
+
+## Recommendation
+
+Recommended: netlify, because it is free and fits the stack
+
+## Approval
+
+The user chose netlify.
+"""
+ENV_EXAMPLE = 'API_KEY=<your key>\n'
+DEPLOY_MD = '# Deploy\n\n1. Sign up on netlify.\n2. Put API_KEY in the dashboard.\n3. Deploy and check the address.\n'
+GO_LIVE_LOG_PATH = '.legion/operation/go-live/go-live-log.md'
+
+
+class Ok(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
 
 
 def skill_draft(name):
@@ -20,6 +63,7 @@ def skill_draft(name):
 class RunEndToEnd(unittest.TestCase):
     def setUp(self):
         base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
         self.project = base / 'my project'
         self.project.mkdir()
         self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(base / 'home'),
@@ -56,6 +100,8 @@ class RunEndToEnd(unittest.TestCase):
             template = LIFECYCLE / 'templates' / f'{item["artifact"]}.md'
             if item['path'].endswith('.json'):
                 body = '{}'
+            elif item['artifact'] == 'go-live-log':  # the gate needs a link and a smoke-check line
+                body = head + '# Go-Live Log\n\n## Address\n\nhttps://example.test\n\n## Deploy Output\n\nDone.\n\n## Result\n\nSmoke check: 200\n'
             else:
                 heads = re.findall(r'^## (.*)$', template.read_text(encoding='utf-8'), re.M) if template.exists() else []
                 body = head + '# Notes\n\n' + ''.join(f'## {h}\n\nWritten for the test.\n\n' for h in heads) + 'Done.\n'
@@ -77,9 +123,11 @@ class RunEndToEnd(unittest.TestCase):
         self.assertEqual(self.cli('start', '--work-type', 'setup', '--request', 'study this project')[0], 0)
         while True:
             code, text = self.cli('next', '--json')
+            self.assertEqual(code, 0, text)
             try:
                 info = json.loads(text)
             except ValueError:
+                self.assertEqual(state.load(self.project)['status'], 'done', f'next printed text before the run was done: {text!r}')
                 break
             slug = info['stage']
             if slug in skip:
@@ -113,6 +161,8 @@ class RunEndToEnd(unittest.TestCase):
     def test_setup_run_greenfield(self):
         self.drive_setup('greenfield', skip={'reverse-engineering', 'tool-suggestions'}, brownfield=False)
 
+        self.assertEqual(state.load(self.project)['status'], 'done')
+        self.assertTrue(list(self.project.glob('.claude/skills/legion-*/SKILL.md')))
         code, text = self.setup_cmd('status', '--json')
         info = json.loads(text)
         self.assertEqual((info['set_up'], info['kind']), (True, 'greenfield'))
@@ -177,6 +227,143 @@ class RunEndToEnd(unittest.TestCase):
         self.assertIsNone(self.stop())  # a finished run lets the session stop
         # the stage-scoped approval ended with its stage
         self.assertEqual(self.guard('Bash', command='vercel deploy --prod').returncode, 2)
+
+    def serve(self):
+        """A local 200 server on 127.0.0.1, stopped when the test ends."""
+        started = threading.Event()
+
+        class Started(ThreadingHTTPServer):
+            def service_actions(self):
+                started.set()  # serve_forever is running, so shutdown() cannot wait forever
+
+        server = Started(('127.0.0.1', 0), Ok)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.assertTrue(started.wait(5), 'the test server did not start')
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f'http://127.0.0.1:{server.server_port}/'
+
+    def next_stage(self, slug):
+        code, text = self.cli('next', '--json')
+        self.assertEqual(code, 0, text)
+        info = json.loads(text)
+        self.assertEqual(info['stage'], slug)
+        return info
+
+    def done(self, slug, info, head='', extra=None):
+        """The agent's part of a stage: its outputs, then the extra files, then `legion run done`."""
+        self.write_outputs(info, head=head)
+        for rel, text in (extra or {}).items():
+            self.write(rel, text)
+        code, text = self.cli('done', slug)
+        self.assertEqual(code, 0, text)
+
+    def deploy_cmd(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = deploy_cli.main(list(argv), env=self.env)
+        return code, out.getvalue()
+
+    def deploy_status(self):
+        code, text = self.deploy_cmd('status', '--json')
+        self.assertEqual(code, 0, text)
+        return json.loads(text)
+
+    def start_deploy(self):
+        self.assertEqual(self.cli('start', '--work-type', 'deploy', '--request', 'put this on the internet')[0], 0)
+        self.done('workspace-scaffold', self.next_stage('workspace-scaffold'))
+        self.done('workspace-detection', self.next_stage('workspace-detection'), head='kind: greenfield\n\n')
+        self.done('state-init', self.next_stage('state-init'))
+
+    def offer_yes(self):
+        info = self.next_stage('go-live-offer')
+        self.assertEqual(self.cli('wait', 'Want to put this on the internet now?')[0], 0)
+        self.assertEqual(self.cli('continue')[0], 0)
+        self.done('go-live-offer', info, head='answer: yes\n\n')
+
+    def deploy_ready(self):
+        info = self.next_stage('deploy-ready')
+        self.done('deploy-ready', info, extra={'.env.example': ENV_EXAMPLE, 'DEPLOY.md': DEPLOY_MD})
+
+    def finish_run(self):
+        self.assertEqual(self.cli('next')[0], 0)
+        self.assertEqual(state.load(self.project)['status'], 'done')
+
+    def test_deploy_run_goes_live(self):
+        self.start_deploy()
+        self.offer_yes()
+        info = self.next_stage('hosting-choice')
+        self.assertEqual(self.deploy_cmd('record', '--budget', '0')[0], 0)
+        self.done('hosting-choice', info, extra={HOSTING_PATH: HOSTING})
+        self.assertEqual(self.deploy_cmd('record', '--host', 'netlify')[0], 0)
+        self.deploy_ready()
+
+        info = self.next_stage('go-live')
+        self.assertNotEqual(self.guard('Bash', command='netlify deploy --prod').returncode, 0)
+        self.hook('user-words.py', hook_event_name='UserPromptSubmit', prompt='yes deploy it')
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes deploy it')[0], 0)
+        self.assertEqual(self.guard('Bash', command='netlify deploy --prod').returncode, 0)
+        url = self.serve()
+        self.assertEqual(self.deploy_cmd('record', '--url', url, '--host', 'netlify')[0], 0)
+        # ProxyHandler reads the proxy env when it is built, so the opener is rebuilt inside the patch; NO_PROXY only applies when proxy vars are set.
+        with mock.patch.dict(os.environ, {'http_proxy': 'http://127.0.0.1:9', 'HTTP_PROXY': 'http://127.0.0.1:9',
+                                          'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'}), \
+                mock.patch.object(deploy, '_OPENER', urllib.request.build_opener(deploy._WebOnlyRedirects)):
+            self.assertEqual(self.deploy_cmd('check', url), (0, 'Smoke check: 200\n'))
+        self.done('go-live', info, extra={GO_LIVE_LOG_PATH: f'# Go-Live Log\n\n## Address\n\n{url}\n\n'
+                                          '## Deploy Output\n\nDeployed.\n\n## Result\n\nSmoke check: 200\n'})
+
+        self.done('watch-setup', self.next_stage('watch-setup'))
+        self.finish_run()
+        status = self.deploy_status()
+        self.assertEqual((status['live'], status['budget_amount']), (True, 0))
+
+    def test_deploy_run_not_now(self):
+        self.start_deploy()
+        info = self.next_stage('go-live-offer')
+        self.assertEqual(self.deploy_cmd('record', '--declined')[0], 0)
+        self.done('go-live-offer', info, head='answer: not now\n\n')
+        for slug in ('hosting-choice', 'deploy-ready', 'go-live', 'watch-setup'):
+            self.next_stage(slug)
+            self.assertEqual(self.cli('skip', slug, '--reason', 'The user said not now.')[0], 0)
+        self.finish_run()
+        stages = {s['slug']: s['status'] for s in state.load(self.project)['stages']}
+        self.assertEqual([stages[s] for s in ('hosting-choice', 'deploy-ready', 'go-live', 'watch-setup')], ['skipped'] * 4)
+        status = self.deploy_status()
+        self.assertEqual((status['declined_this_run'], status['live']), (True, False))
+        go_live = self.project / '.legion/operation/go-live'
+        self.assertFalse(go_live.exists() and any(go_live.iterdir()))
+
+    def test_deploy_run_ready_only(self):
+        self.start_deploy()
+        self.offer_yes()
+        info = self.next_stage('hosting-choice')
+        self.assertEqual(self.deploy_cmd('record', '--ready-only')[0], 0)
+        self.done('hosting-choice', info, extra={HOSTING_PATH: HOSTING})
+        self.deploy_ready()
+        for slug in ('go-live', 'watch-setup'):
+            self.next_stage(slug)
+            self.assertEqual(self.cli('skip', slug, '--reason', 'The user chose ready-only.')[0], 0)
+        self.finish_run()
+        self.assertTrue((self.project / 'DEPLOY.md').is_file())
+        status = self.deploy_status()
+        self.assertEqual((status['ready_only'], status['live']), (True, False))
+        go_live = self.project / '.legion/operation/go-live'
+        self.assertFalse(go_live.exists() and any(go_live.iterdir()))
+
+    def test_gate_blocks_bad_go_live_log(self):
+        self.start_deploy()
+        self.offer_yes()
+        self.done('hosting-choice', self.next_stage('hosting-choice'), extra={HOSTING_PATH: HOSTING})
+        self.assertEqual(self.deploy_cmd('record', '--host', 'netlify')[0], 0)
+        self.deploy_ready()
+        self.next_stage('go-live')
+        self.write(GO_LIVE_LOG_PATH, '# Go-Live Log\n\n## Address\n\nhttps://example.test\n\n'
+                   '## Deploy Output\n\nDone.\n\n## Result\n\nNo check was run.\n')
+        code, text = self.cli('done', 'go-live')
+        self.assertEqual(code, 1)
+        self.assertIn('needs a line "Smoke check', text)
+        self.assertEqual(state.load(self.project)['current'], 'go-live')
 
 
 if __name__ == '__main__':

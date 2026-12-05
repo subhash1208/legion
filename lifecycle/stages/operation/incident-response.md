@@ -27,7 +27,6 @@ requires_stage:
   - observability-setup
 scopes:
   - enterprise
-  - feature
   - workshop
 inputs: Observability setup from observability-setup stage, NFR design from nfr-design stage, infrastructure design from infrastructure-design stage
 outputs: runbooks.md, incident-plan.md, escalation-matrix.md, incident-response-questions.md under .legion/operation/incident-response/

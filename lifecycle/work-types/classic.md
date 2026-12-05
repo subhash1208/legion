@@ -21,7 +21,7 @@ Inception and Construction: one human approval per Inception stage. In
 Construction, built Unit by Unit, the human approves each Unit's code plan and,
 under "Review each checkpoint", its checkpoint, so a Unit's design stages run
 without a stop of their own; team-owned Units keep their own per-stage or
-end-of-Unit gates. Ideation is skipped and Operation remains a placeholder. Stage-declared execution modes
+end-of-Unit gates. Ideation is skipped, and Operation runs only its five go-live stages. Stage-declared execution modes
 are unchanged.
 
 Reviews are advisory: one pass per stage, with findings shown at the end. Walking-skeleton ceremony and summary confirmation are off. Under approvals=strict the run stops at each stage; otherwise it continues after a one-line summary.
@@ -30,9 +30,10 @@ Reviews are advisory: one pass per stage, with findings shown at the end. Walkin
 
 AI-DLC v1 had no Ideation phase, so `classic` skips all seven Ideation stages.
 It keeps all Inception stages and the Construction stages through Build and
-Test. CI Pipeline and all seven Operation stages are skipped: customers bring
+Test. CI Pipeline and the seven heavy Operation stages are skipped: customers bring
 their own CI and downstream, and Build and Test is the one integrated build
-across every unit. Only eight stages are unconditional: the three Initialization stages,
+across every unit. The five go-live stages are the exception: each self-skips
+unless the user says yes to going live. Only eight stages are unconditional: the three Initialization stages,
 Requirements Analysis, Units Generation, Delivery Planning, Code Generation,
 and Build and Test. The remaining Inception and Construction work is
 CONDITIONAL and self-selects from project context, preserving v1's adaptive behavior.
@@ -43,7 +44,8 @@ teaching-oriented Minimal test override for existing workshop workflows.
 
 ## Membership
 
-Initialization, every Inception stage, and the Construction stages through
-Build and Test are in the grid: 18 of 33 stages. All seven Ideation stages,
-CI Pipeline, and all seven Operation stages are SKIP. The scope intentionally has no keywords; name it explicitly
+Initialization, every Inception stage, the Construction stages through
+Build and Test, and the five go-live stages are in the grid: 23 of 41 stages.
+All seven Ideation stages, CI Pipeline, and the seven heavy Operation stages
+are SKIP. The scope intentionally has no keywords; name it explicitly
 or use the implicit default.

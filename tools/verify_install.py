@@ -47,6 +47,9 @@ def handshake(argv: list[str], env: dict[str, str], timeout: float = 60) -> bool
     finally:
         proc.kill()
         proc.wait()
+        for pipe in (proc.stdin, proc.stdout):  # no ResourceWarning for the pipes
+            try: pipe.close()
+            except OSError: pass
 
 
 def pinned_python_problem() -> str | None:
@@ -73,14 +76,20 @@ def legion_command_problem() -> str | None:
     return None
 
 
+def server_config_problem(name: str, s: dict) -> str | None:
+    missing = [k for k in ('package', 'entry') if not s.get(k)]
+    return f'MCP server {name} has no {" or ".join(missing)} in installer/data/mcp.json.' if missing else None
+
+
 def server_up(name: str, s: dict, listed: str) -> bool:
     """Connected per `claude mcp list`, or, when Claude Code only says 'Not checked', answers initialize itself."""
     line = next((l for l in listed.splitlines() if l.startswith(name + ':')), '')
     if 'Connected' in line: return True
     if 'Not checked' not in line: return False
+    if server_config_problem(name, s): return False
     node = shutil.which('node')
     home = legion_home(os.environ)
-    env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
+    env = {k: v.replace('{legion_home}', str(home)) for k, v in s.get('env', {}).items()}
     return bool(node) and handshake([node, str(installer_mcp.entry_path(home, s['package'], s['entry']))], env)
 
 
@@ -93,9 +102,11 @@ def main() -> int:
     down = [n for n in servers if not server_up(n, servers[n], listed)]
     pin = pinned_python_problem() or legion_command_problem()
     if pin: print(f'WHAT: {pin}')
+    bad = [p for n in servers if (p := server_config_problem(n, servers[n]))]
+    for p in bad: print(f'WHAT: {p}')
     for p in missing: print(f'WHAT: plugin {p} is not installed.')
     for n in down: print(f'WHAT: MCP server {n} is not connected.')
-    if missing or down or pin:
+    if missing or down or pin or bad:
         print(listed)
         return 1
     print(f'install verified: {len(want)} plugins, {len(servers)} MCP servers connected, legion command runs')

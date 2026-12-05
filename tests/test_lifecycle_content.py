@@ -1,4 +1,5 @@
-import unittest
+import io, re, unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from engine import graph
@@ -10,12 +11,9 @@ BANNED = ('bun ', '{{HARNESS_DIR}}', '{{INVOKE}}', 'aidlc-utility', 'aidlc-orche
 
 
 def skill_cli_names():
-    from installer import legion_cli
-    import io
-    from contextlib import redirect_stdout, redirect_stderr
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert legion_cli.main(['setup', 'clear-drafts', '--help'], env={}) == 0
-    return 'clear-drafts'
+    """Every `legion setup <sub>` that skill-generation.md names."""
+    text = (LIFE / 'stages' / 'inception' / 'skill-generation.md').read_text(encoding='utf-8')
+    return sorted(set(re.findall(r'legion setup ([a-z][a-z-]*)', text)))
 
 
 class LifecycleContent(unittest.TestCase):
@@ -27,7 +25,7 @@ class LifecycleContent(unittest.TestCase):
     def test_every_work_type_has_a_plan(self):
         stages = graph.load_stages(LIFE)
         work_types = graph.load_work_types(LIFE)
-        self.assertEqual(len(work_types), 12)
+        self.assertEqual(len(work_types), 13)
         for w in work_types:
             plan = graph.plan_for(w, stages)
             self.assertTrue(plan, w)
@@ -36,9 +34,9 @@ class LifecycleContent(unittest.TestCase):
                     if req in plan:
                         self.assertLess(plan.index(req), plan.index(slug), f'{w}: {req} before {slug}')
 
-    def test_36_stages_12_work_types_8_protocols(self):
-        self.assertEqual(len(graph.load_stages(LIFE)), 36)
-        self.assertEqual(len(graph.load_work_types(LIFE)), 12)
+    def test_41_stages_13_work_types_8_protocols(self):
+        self.assertEqual(len(graph.load_stages(LIFE)), 41)
+        self.assertEqual(len(graph.load_work_types(LIFE)), 13)
         self.assertEqual(len(list((LIFE / 'protocols').glob('*.md'))), 8)
 
     def test_setup_stages_say_how_they_finish(self):
@@ -62,7 +60,7 @@ class LifecycleContent(unittest.TestCase):
         setup_text = (LIFE / 'work-types' / 'setup.md').read_text(encoding='utf-8')
         self.assertIn('keywords:\n  - onboard\n  - setup-project\n', setup_text)
         self.assertIn('legion setup install-skills', skills)
-        self.assertIn('legion run approve install', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
+        self.assertIn('legion run approve install --said "<their words>" --target <name>', stages['tool-suggestions'].path.read_text(encoding='utf-8'))
         self.assertIn('kind: brownfield', (LIFE / 'stages' / 'initialization' / 'workspace-detection.md').read_text(encoding='utf-8'))
 
     def test_skill_generation_clears_drafts_before_writing(self):
@@ -70,6 +68,24 @@ class LifecycleContent(unittest.TestCase):
         self.assertIn('legion setup clear-drafts', text)
         self.assertLess(text.index('legion setup clear-drafts'), text.index('skill-generation/drafts/legion-'))
         self.assertIn('clear-drafts', skill_cli_names())
+
+    def test_every_setup_command_the_stage_names_exists(self):
+        from installer import legion_cli
+        names = skill_cli_names()
+        self.assertEqual(names, ['clear-drafts', 'install-skills'])
+        for name in names:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(legion_cli.main(['setup', name, '--help'], env={}), 0, name)
+
+    def test_brownfield_installs_after_the_question_and_greenfield_never_asks(self):
+        # the engine does not know which stage is asking, so the order is pinned in the stage text
+        text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')
+        step4 = text[text.index('### Step 4'):text.index('### Step 5')]
+        step5 = text[text.index('### Step 5'):text.index('### Step 6')]
+        self.assertLess(step4.index('legion run wait'), step4.index('legion run continue'))
+        self.assertLess(step4.index('legion run continue'), step4.index('install-skills --answer yes'))
+        self.assertIn('install-skills --answer yes', step5)
+        self.assertNotIn('legion run wait', step5)
 
     def test_skill_generation_says_written_only_on_yes(self):
         text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')
@@ -120,6 +136,194 @@ class LifecycleContent(unittest.TestCase):
         for rel in import_aidlc.DROPPED:
             self.assertNotIn(rel, generated)
             self.assertFalse((LIFE / rel).exists(), rel)
+
+    LIGHT = ['go-live-offer', 'hosting-choice', 'deploy-ready', 'go-live', 'watch-setup']
+    HEAVY = ['deployment-pipeline', 'environment-provisioning', 'deployment-execution', 'observability-setup',
+             'incident-response', 'performance-validation', 'feedback-optimization']
+
+    def light_text(self, slug):
+        return (LIFE / 'stages' / 'operation' / f'{slug}.md').read_text(encoding='utf-8')
+
+    def test_light_deploy_stages_frontmatter(self):
+        stages = graph.load_stages(LIFE)
+        table = {
+            'go-live-offer': ('deploy-answer', ['build-test-results'], ['build-and-test'],
+                              ['feature', 'mvp', 'express', 'classic', 'bugfix', 'refactor', 'security-patch', 'deploy']),
+            'hosting-choice': ('hosting-decision', ['deploy-answer', 'stack-decision'], ['go-live-offer'],
+                               ['feature', 'mvp', 'express', 'classic', 'deploy']),
+            'deploy-ready': ('deploy-ready', ['hosting-decision'], ['hosting-choice'],
+                             ['feature', 'mvp', 'express', 'classic', 'deploy']),
+            'go-live': ('go-live-log', ['deploy-ready', 'hosting-decision'], ['deploy-ready', 'go-live-offer'],
+                        ['feature', 'mvp', 'express', 'classic', 'bugfix', 'refactor', 'security-patch', 'deploy']),
+            'watch-setup': ('watch', ['go-live-log'], ['go-live'], ['feature', 'mvp', 'express', 'classic', 'deploy']),
+        }
+        for slug, (produces, consumes, requires, scopes) in table.items():
+            s = stages[slug]
+            self.assertEqual(s.phase, 'operation', slug)
+            self.assertEqual(s.execution, 'CONDITIONAL', slug)
+            self.assertEqual(s.mode, 'inline', slug)
+            self.assertEqual(s.produces, [produces], slug)
+            self.assertCountEqual([c['artifact'] for c in s.consumes], consumes, slug)
+            self.assertTrue(all(c['required'] is False for c in s.consumes), slug)
+            self.assertCountEqual(s.requires_stage, requires, slug)
+            self.assertCountEqual(s.scopes, scopes, slug)
+
+    def test_heavy_operation_stages_keep_only_their_heavy_scopes(self):
+        stages = graph.load_stages(LIFE)
+        for slug in self.HEAVY[:4]:  # infra keeps exactly the four it had before Plan 6
+            self.assertEqual(set(stages[slug].scopes), {'enterprise', 'infra', 'workshop'}, slug)
+        for slug in self.HEAVY[4:]:
+            self.assertEqual(set(stages[slug].scopes), {'enterprise', 'workshop'}, slug)
+
+    def test_infra_work_type_does_not_claim_the_deploy_keyword(self):
+        self.assertNotIn('deploy', graph.load_work_types(LIFE)['infra']['keywords'])
+
+    def test_go_live_offer_question_exact(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('Want to put this on the internet now?', text)
+        self.assertIn('Put these changes live at <url>?', text)
+
+    def test_every_wait_followed_by_continue(self):
+        for slug in self.LIGHT:
+            events = sorted([(m.start(), 'wait') for m in re.finditer(r'legion run wait', self.light_text(slug))] +
+                            [(m.start(), 'continue') for m in re.finditer(r'legion run continue', self.light_text(slug))])
+            for i, (_, kind) in enumerate(events):
+                if kind == 'wait':
+                    self.assertTrue(i + 1 < len(events) and events[i + 1][1] == 'continue', slug)
+
+    def test_deploy_stages_never_open_env(self):
+        for slug in ('deploy-ready', 'go-live'):
+            self.assertIn('Never open `.env`', self.light_text(slug), slug)
+        for slug in self.LIGHT:
+            for line in self.light_text(slug).splitlines():
+                if re.search(r'\.env(?!\.example)', line):
+                    self.assertIn('Never', line, slug)
+
+    def step(self, slug, n):
+        text = self.light_text(slug)
+        m = re.search(rf'### Step {n}:.*?(?=\n### |\Z)', text, re.S)
+        self.assertTrue(m, f'{slug} step {n}')
+        return m.group(0)
+
+    def test_go_live_records_approval_before_deploy(self):
+        step4 = self.step('go-live', 4)
+        approve = step4.index('legion run approve deploy')
+        self.assertLess(approve, step4.index('Only then run the deploy'))
+        self.assertLess(self.light_text('go-live').index('### Step 4'), self.light_text('go-live').index('legion deploy check'))
+
+    def test_later_stages_read_the_deploy_answer(self):
+        for slug in ('hosting-choice', 'deploy-ready', 'go-live', 'watch-setup'):
+            step1 = self.step(slug, 1)
+            self.assertIn('.legion/operation/go-live-offer/deploy-answer.md', step1, slug)
+            self.assertIn('answer: yes', step1, slug)
+            self.assertIn('answer: redeploy', step1, slug)
+
+    def test_go_live_login_secrets_and_limits(self):
+        step2, step3 = self.step('go-live', 2), self.step('go-live', 3)
+        self.assertIn('If the answer is no', step2)
+        self.assertRegex(step2, r'(?s)! <host> login.*legion run wait.*legion run continue')
+        self.assertRegex(step3, r'(?s)legion run wait.*legion run continue')
+
+    def test_go_live_login_asks_again_once_then_skips_with_reason(self):
+        step2 = self.step('go-live', 2)
+        self.assertRegex(step2, r'(?s)who-am-I check fails.*legion run wait.*legion run continue.*two failed checks')
+        self.assertRegex(step2, r'(?s)two failed checks.*legion run skip go-live --reason "<plain reason>".*DEPLOY\.md')
+
+    def test_go_live_redeploy_without_hosting_decision_states_no_price(self):
+        step4 = self.step('go-live', 4)
+        self.assertIn('.legion/operation/hosting-choice/hosting-decision.md', step4)
+        self.assertIn('the deploy question does not state a price', step4)
+        self.assertIn('the plan was chosen before', step4)
+        self.assertIn('Record no spend approval', step4)
+        self.assertIn('changing plan', step4)
+        self.assertRegex(step4, r'(?s)changing plan.*legion run wait "What is the new monthly price.*legion run continue')
+
+    def test_offer_rewrites_answer_before_every_skip(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('always rewritten in this run', text)
+        skips = 0
+        for n in (2, 3, 4):
+            step = self.step('go-live-offer', n)
+            for m in re.finditer(r'legion run skip go-live-offer|skip the stage', step):
+                skips += 1
+                before = step[:m.start()]
+                self.assertIn('answer: skipped', before, f'step {n}')
+                self.assertIn('deploy-answer.md', before, f'step {n}')
+        self.assertEqual(skips, 4)
+
+    def test_secrets_only_in_the_dashboard_and_no_value_printing(self):
+        step3 = self.step('go-live', 3)
+        self.assertIn("host's dashboard only", step3)
+        self.assertIn('Never tell them to type a value into a `!` command', step3)
+        for cmd in ('heroku config', 'railway variables', 'netlify env:list', 'vercel env pull'):
+            self.assertIn(cmd, step3)
+
+    def test_login_question_goes_to_a_terminal_window(self):
+        self.assertIn('open a terminal window', self.step('go-live', 2))
+
+    def test_old_hosting_decision_is_not_this_runs_price(self):
+        self.assertIn('hosting-choice did not run in this run', self.step('go-live', 4))
+
+    def test_retry_after_an_hour_asks_again(self):
+        self.assertIn('lasts 60 minutes', self.step('go-live', 7))
+
+    def test_redeploy_question_is_asked_alone(self):
+        step4 = self.step('go-live-offer', 4)
+        self.assertIn('exactly `Put these changes live at <url>?`', step4)
+        self.assertRegex(step4, r'(?s)said yes, ask the follow-up only now.*still right')
+
+    def test_deploy_ready_has_no_double_blank_line(self):
+        self.assertNotIn('\n\n\n', self.light_text('deploy-ready'))
+
+    def test_go_live_records_url_before_check_and_never_deploys_twice(self):
+        text = self.light_text('go-live')
+        step5 = self.step('go-live', 5)
+        self.assertLess(step5.index('legion deploy record --url <url> --host <host>'), step5.index('legion deploy check <url>'))
+        self.assertIn("deploy command's output", text)
+        self.assertIn('never a second deploy', text)
+
+    def test_go_live_records_decline_spend_and_cleans_words(self):
+        step4 = self.step('go-live', 4)
+        self.assertIn('legion deploy record --declined', step4)
+        self.assertIn('monthly price', step4)
+        self.assertIn('above 0', step4)
+        self.assertIn('double quotes, backticks and `$`', step4)
+
+    def test_offer_forgets_wrong_url_and_asks_on_missing_results(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('host or address is wrong', text)
+        self.assertRegex(text, r'(?s)wrong.*legion deploy record --forget-url.*first-time yes')
+        self.assertIn('double quotes, backticks and `$`', text)
+
+    def test_watch_setup_skips_when_declined(self):
+        self.assertIn('declined_this_run', self.step('watch-setup', 1))
+
+    def test_deploy_work_type_depth_standard(self):
+        text = (LIFE / 'work-types' / 'deploy.md').read_text(encoding='utf-8')
+        self.assertIn('depth: Standard', text)
+
+    def test_hosts_knowledge_dated(self):
+        text = (LIFE / 'knowledge' / 'hosts.md').read_text(encoding='utf-8')
+        self.assertIn('Checked: 2026-12-05. Hints only — always check current prices.', text)
+        for section in ('## Static sites', '## Node', '## Python', '## Containers', '## Databases'):
+            self.assertIn(section, text)
+        for host in ('Cloudflare Pages', 'Netlify', 'Vercel', 'GitHub Pages', 'Render', 'Railway', 'Fly.io',
+                     'Google Cloud Run', 'Supabase', 'Neon'):
+            self.assertIn(host, text)
+
+    def test_deploy_work_type_plan(self):
+        stages = graph.load_stages(LIFE)
+        work_types = graph.load_work_types(LIFE)
+        self.assertEqual(work_types['deploy']['keywords'], ['deploy', 'go-live', 'redeploy'])
+        self.assertIs(work_types['deploy']['existing_code'], True)
+        self.assertEqual(graph.plan_for('deploy', stages),
+                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'go-live-offer', 'hosting-choice',
+                          'deploy-ready', 'go-live', 'watch-setup'])
+
+    def test_bugfix_plan_has_only_offer_and_go_live(self):
+        stages = graph.load_stages(LIFE)
+        plan = graph.plan_for('bugfix', stages)
+        self.assertEqual([s for s in plan if stages[s].phase == 'operation'], ['go-live-offer', 'go-live'])
 
     def test_credits(self):
         text = (ROOT / 'docs' / 'credits.md').read_text(encoding='utf-8')

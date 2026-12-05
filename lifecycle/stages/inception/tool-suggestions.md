@@ -39,7 +39,7 @@ Ask about each tool, one at a time, with `legion run wait "<the tool, where it c
 
 ### Step 4: Install the Approved Tools
 
-For each yes, first run `legion run approve install --said "<their words>"`. Then install the tool with the command from its official docs. A tool the user says no to is not installed and not mentioned again.
+For each tool the user said yes to, first run `legion run approve install --said "<their words>" --target <name>`, with the tool's name (the MCP server, the plugin, or the marketplace source). One approve for each tool: a yes to one tool does not cover another. Put the tool's name right after `mcp add` or `plugin install`, before any flags and without quotes. If the tool is added by editing `.mcp.json`, or needs flags before its name, record `--target config` instead. Then install the tool with the command from its official docs. A tool the user says no to is not installed and not mentioned again.
 
 ### Step 5: Write the Result
 

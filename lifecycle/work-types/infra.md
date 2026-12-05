@@ -3,7 +3,6 @@ name: infra
 depth: Standard
 keywords:
   - infrastructure
-  - deploy
   - infra
 description: Infrastructure changes
 skeleton: on
@@ -47,7 +46,7 @@ enterprise/feature scope that runs the operation phase.
 
 ## Membership
 
-Keyword triggers: `infrastructure`, `deploy`, `infra`. Initialization,
+Keyword triggers: `infrastructure`, `infra`. Initialization,
 practices-discovery, requirements-analysis, the NFR + infrastructure
 design stages, code-generation, build-and-test, ci-pipeline, and the
 deployment/provisioning/observability operation stages execute.

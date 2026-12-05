@@ -2,7 +2,7 @@
 import json, re
 from pathlib import Path
 
-from engine import graph
+from engine import deploy, graph
 from engine.skill_install import skill_problems
 
 PLACEHOLDER = re.compile(r'\b(TODO|TBD|FIXME|XXX)\b')
@@ -87,6 +87,77 @@ def _check_one(path, rel, name, lifecycle):
 
 
 LINE = re.compile(r'^- (\S+) \((written|updated|kept|not recreated|no longer generated)\)$')
+SECRET_SHAPE = re.compile(r'BBDC-[\w+/=-]{8,}|gh[pousr]_\w{30,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}'
+                          r'|xox[baprs]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
+GENERIC_KEY = re.compile(r'\b[A-Za-z0-9_-]{40,}\b')
+WORDS_ONLY = re.compile(r'[a-z]+(?:[-_][a-z]+)*')  # a long placeholder of plain lowercase words is not a key
+PRICE = re.compile(r'(?i)price:.*([$€£₹]\s?\d|\d+(\.\d+)?\s?(usd|eur|gbp|inr)|\bfree\b)')
+URL = re.compile(r'https?://\S+')
+DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+ENV_LINE = re.compile(r'^(?:export\s+)?([A-Za-z_]\w*)\s*=(.*)$')
+INLINE_COMMENT = re.compile(r'(^|\s)#.*$')
+PLACEHOLDER_VALUE = re.compile(r'^(<.*>|your[-_].*|changeme.*)$')
+
+
+def hosting_decision_problems(text: str) -> list[str]:
+    options, current, in_options = [], None, False
+    for line in text.splitlines():
+        if line.startswith('## '):
+            in_options = line[3:].strip().casefold() == 'options'
+            current = None
+        elif line.strip().startswith('Recommended:'):
+            current = None  # the recommendation's own links and dates do not count for the last option
+        elif in_options and (line.startswith('### ') or line.rstrip() == '###'):
+            current = (line[3:].strip() or str(len(options) + 1), [])
+            options.append(current)
+        elif current is not None:
+            current[1].append(line)
+    problems = []
+    if len(options) < 2:
+        problems.append('The hosting decision needs two options under ## Options.')
+    for name, lines in options:
+        if not any(PRICE.search(l) for l in lines):
+            problems.append(f'Option {name} has no price line, such as "Price: $5 per month" or "Price: free".')
+        if not any(URL.search(l) for l in lines):
+            problems.append(f'Option {name} has no source link.')
+        if not any(DATE.search(l) for l in lines):
+            problems.append(f'Option {name} has no date (YYYY-MM-DD) for when its price was checked.')
+    recommended = sum(1 for l in text.splitlines() if l.strip().startswith('Recommended:'))
+    if recommended != 1:
+        problems.append('The hosting decision needs exactly one line starting "Recommended:" '
+                        f'(it has {recommended}).')
+    return problems
+
+
+def go_live_log_problems(text: str) -> list[str]:
+    problems = []
+    if not any(URL.search(l) for l in text.splitlines()):
+        problems.append('The go-live log has no link to the live app.')
+    if not re.search(r'^Smoke check: (\d{3}|failed)', text, re.M):
+        problems.append('The go-live log needs a line "Smoke check: <HTTP status>" or "Smoke check: failed".')
+    return problems
+
+
+def deploy_ready_problems(project: Path) -> list[str]:
+    project = Path(project)
+    problems = []
+    env = project / '.env.example'
+    if deploy.reads_env(project) and not env.is_file():
+        problems.append('The app reads settings from the environment, so .env.example must list them.')
+    if env.is_file():
+        for n, line in enumerate(env.read_text(encoding='utf-8-sig', errors='replace').splitlines(), 1):
+            m = ENV_LINE.match(line.strip())
+            if not m:
+                continue
+            value = INLINE_COMMENT.sub('', m.group(2)).strip().strip('"\'')
+            comment = m.group(2)[len(INLINE_COMMENT.sub('', m.group(2))):]
+            long_token = any(not WORDS_ONLY.fullmatch(s.group()) for s in GENERIC_KEY.finditer(value))
+            if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(value) or GENERIC_KEY.search(comment) \
+                    or SECRET_SHAPE.search(comment) or long_token:  # a key in a comment is still a key
+                problems.append(f'.env.example line {n} holds what looks like a real value; use a placeholder.')
+    if not (project / 'DEPLOY.md').is_file():
+        problems.append('DEPLOY.md is missing.')
+    return problems
 
 
 def generated_skills_problems(project: Path, text: str) -> list[str]:
@@ -132,6 +203,12 @@ def check(project, stage, lifecycle) -> list:
                 problems += found
                 if name == 'generated-skills' and not found:
                     problems += generated_skills_problems(Path(project), path.read_text(encoding='utf-8-sig'))
+                if name == 'hosting-decision' and not found:
+                    problems += hosting_decision_problems(path.read_text(encoding='utf-8-sig'))
+                if name == 'go-live-log' and not found:
+                    problems += go_live_log_problems(path.read_text(encoding='utf-8-sig'))
+                if name == 'deploy-ready' and not found:
+                    problems += deploy_ready_problems(Path(project))
             elif required:
                 problems.append(f'{rel} is missing.')
     return problems

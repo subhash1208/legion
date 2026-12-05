@@ -31,8 +31,8 @@ asked about every plan.
 ## Why these stages, why skip those
 
 Requirements Analysis establishes the contract, Code Generation implements
-it, Build and Test verifies it, and the Operation tail can deploy and observe
-the result. Reviewers are disabled by `review_cap: none`. Minimal testing still
+it, Build and Test verifies it, and the go-live tail can deploy and watch the
+result. Reviewers are disabled by `review_cap: none`. Minimal testing still
 requires requirement-driven unit tests with a happy-path floor per component.
 
 `express` skips Units Generation, so no unit breakdown exists. Reverse Engineering remains CONDITIONAL
@@ -45,5 +45,6 @@ absent.
 ## Membership
 
 The grid contains the three Initialization stages, Reverse Engineering,
-Requirements Analysis, Code Generation, Build and Test, Deployment Pipeline,
-Deployment Execution, and Observability Setup. Every other stage is SKIP.
+Requirements Analysis, Code Generation, Build and Test, and the five go-live
+stages: Go-Live Offer, Hosting Choice, Deploy Ready, Go-Live and Watch Setup.
+Every other stage is SKIP.

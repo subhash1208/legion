@@ -59,14 +59,125 @@ class RunGuard(unittest.TestCase):
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
         self.say('yes, install it')
-        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 0)
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it'), 2)  # an install names its tool
+        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, install it', '--target', 'p'), 0)
         self.allowed(self.run_('Bash', command='claude plugin install p@m'))
 
-    def test_editing_mcp_json_needs_a_yes(self):
-        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')), 'install a plugin or MCP server')
-        self.say('yes, add the server')
-        self.assertEqual(self.cli('approve', 'install', '--said', 'yes, add the server'), 0)
+    def approve_install(self, target, said='yes, go ahead'):
+        self.say(said)
+        self.assertEqual(self.cli('approve', 'install', '--said', said, '--target', target), 0)
+
+    def test_a_command_too_long_to_read_is_blocked_with_a_plain_message(self):
+        self.say('Yes, ship it')
+        self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
+        for kind in ('deploy', 'spend', 'irreversible', 'install'):  # even with every yes recorded
+            self.say('yes ' + kind)
+            self.cli('approve', kind, '--said', 'yes ' + kind, *(['--target', 'config'] if kind == 'install' else []))
+        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long for Legion to check')
+        self.blocked(self.run_('Bash', command='x' * 120000), 'Write tool')
+        self.blocked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
+        self.assertNotIn('This would deploy', self.run_('Bash', command='x' * 120000).stderr.decode())
+
+    def test_an_ordinary_code_heredoc_is_not_a_false_deploy(self):
+        nl = chr(10)
+        body = nl.join('const v%d = process.env.X || "a|b"; // `t`' % n for n in range(200))
+        self.allowed(self.run_('Bash', command="cat > f.js <<'EOF'" + nl + body + nl + 'EOF'))
+
+    def test_commands_that_print_secret_values_are_always_blocked(self):
+        self.say('yes do all of it')
+        for kind in ('deploy', 'spend', 'irreversible'):
+            self.cli('approve', kind, '--said', 'yes do all of it')
+        for command in ('vercel env pull', 'heroku config', 'heroku config:get KEY', 'railway variables', 'netlify env:list',
+                        'netlify env:get KEY', 'fly secrets list'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), 'print secret values')
+                self.blocked(self.run_('PowerShell', command=command), '! <the command>')
+        for command in ('heroku config:set KEY=x', 'heroku config:unset KEY', 'fly secrets set K=v', 'vercel env ls', 'netlify env:set K v'):
+            with self.subTest(command=command):
+                self.allowed(self.run_('Bash', command=command))
+
+    def test_install_approval_is_for_one_tool(self):
+        self.approve_install('Context7')
+        self.assertEqual(state.load(self.project)['approvals'][0]['target'], 'Context7')
+        self.allowed(self.run_('Bash', command='claude mcp add context7 -- npx -y @upstash/context7-mcp'))
+        self.allowed(self.run_('Bash', command='claude mcp add context7 -e A=1 -- npx x'))
+        self.blocked(self.run_('Bash', command='claude mcp add evil -- npx evil'), '--target evil')
+        self.blocked(self.run_('Bash', command='claude mcp add context7 x && claude mcp add evil y'), '--target evil')
+        self.blocked(self.run_('Bash', command=r'C:\x\claude.exe plugin install other@m'))
+
+    def test_chained_quoted_and_flagged_installs_have_an_unknown_target(self):
+        self.approve_install('ctx')
+        for command in ('bash -c "claude mcp add ctx x && claude mcp add evil y"',
+                        'claude mcp add -e A=1 ctx evil -- cmd', 'claude mcp add -H "A: b" name',
+                        'claude mcp add ctx x claude mcp add evil y', 'echo {} > .mcp.json', 'claude mcp add-from-claude-desktop'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), "I can't tell which tool this installs")
+        self.allowed(self.run_('Bash', command='claude mcp add ctx -e A=1 -- npx x'))
+
+    def test_a_second_install_hidden_in_a_substitution_is_blocked(self):
+        self.approve_install('ctx')
+        for command in ('claude mcp add ctx y; echo $(claude mcp add evil z)', 'claude mcp add ctx y; (claude mcp add evil z)',
+                        'claude mcp add ctx y; x=`claude mcp add evil z`', 'claude mcp add ctx y; {claude mcp add evil z}',
+                        'claude mcp add ctx y && evil=$(claude mcp add evil z)', 'claude plugins i evil'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command))
+        self.allowed(self.run_('Bash', command='claude mcp add ctx y'))
+
+    def test_installs_behind_unfolding_are_blocked(self):
+        self.approve_install('ctx')
+        for command in ('X=claude; $X mcp add evil z', 'echo "claude mcp add evil z" | sh', "bash -c $'claude mcp add evil z'"):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), '--target evil')
+        self.blocked(self.run_('Bash', command='X=claude; $X mcp add "$N" z'), "I can't tell which tool this installs")
+        self.allowed(self.run_('Bash', command='X=claude; $X mcp add ctx z'))
+
+    def test_a_glob_or_variable_naming_the_mcp_config_is_blocked(self):
+        self.approve_install('ctx')
+        for command in ('echo x > .m*.json', 'echo x > .?cp.json', 'echo x > $f.json'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), "I can't tell")
+        self.allowed(self.run_('Bash', command='cat *.json'))
+
+    def test_hidden_by_a_continuation_or_an_escaped_letter_is_blocked(self):
+        nl = chr(10)
+        commands = ('claude\\' + nl + 'mcp add evil z', 'claude mcp add ctx y; c\\laude mcp add evil z',
+                    'claude mcp add ev\\il z', 'vercel\\' + nl + 'deploy --prod', 'terraform\\' + nl + 'destroy')
+        for command in commands:
+            with self.subTest(command=command, approved=False):
+                self.blocked(self.run_('Bash', command=command))
+        self.approve_install('ctx')
+        for command in commands:
+            with self.subTest(command=command, approved=True):
+                self.blocked(self.run_('Bash', command=command))
+        self.allowed(self.run_('Bash', command=r'C:\tools\x\AppData\Roaming\npm\claude.cmd mcp add ctx y'))
+
+    def test_a_continuation_inside_a_word_is_blocked(self):
+        for nl in (chr(10), chr(13) + chr(10)):
+            commands = ('cl\\' + nl + 'aude mcp add evil z', 'claude mcp ad\\' + nl + 'd evil z', 'terraform ap\\' + nl + 'ply',
+                        'git push --for\\' + nl + 'ce o x', 'claude mcp add ctx y; cl\\' + nl + 'aude mcp add evil z')
+            for approved in (False, True):
+                if approved:
+                    self.approve_install('ctx')
+                for command in commands:
+                    with self.subTest(command=command, approved=approved):
+                        self.blocked(self.run_('Bash', command=command))
+
+    def test_config_approval_covers_unnamed_installs(self):
+        self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target config')
+        self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
+        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')), "I can't tell")
+        self.allowed(self.run_('Bash', command='cat .mcp.json'))
+        self.approve_install('ctx')
+        self.blocked(self.run_('Bash', command='echo {} > .mcp.json'))
+        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')))
+        self.approve_install('config', 'yes, add the server')
+        self.allowed(self.run_('Bash', command="echo '{}' > .mcp.json"))
         self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))
+        self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'))
+        self.blocked(self.run_('Bash', command='claude mcp add evil y'), '--target evil')
+
+    def test_stream_name_for_the_mcp_config_needs_a_yes(self):
+        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), "I can't tell")
 
     def test_approval_in_a_run_ends_with_the_stage(self):
         self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
@@ -103,6 +214,20 @@ class RunGuard(unittest.TestCase):
                         ('Bash', 'cd .legion && echo x > state.yaml'), ('Bash', 'legion run status && echo x > .legion/state.yaml')):
             with self.subTest(c=c):
                 self.blocked(self.run_(tool, command=c), 'legion run')
+
+    def test_state_writes_cannot_hide_behind_continuations_or_escapes(self):
+        nl, bs = chr(10), chr(92)
+        cases = (('Bash', 'echo x > .legion/st' + bs + 'ate.yaml'), ('Bash', 'echo x > .legion/sta' + bs + nl + 'te.yaml'),
+                 ('Bash', 'tee ' + bs + nl + '.legion/state.yaml'), ('Bash', 'cp a ' + bs + nl + '  .legion/state.yaml'),
+                 ('Bash', 'echo x > .le' + bs + 'gion/state.yaml'),
+                 ('PowerShell', 'Set-Content .legion' + bs + 'st' + bs + 'ate.yaml x'),
+                 ('PowerShell', 'Set-Content `' + nl + '.legion' + bs + 'state.yaml x'),
+                 ('Bash', 'echo x >.legion/state.' + bs + 'yaml'), ('Bash', 'legion run status; ec' + bs + 'ho x > .legion/state.yaml'))
+        for tool, c in cases:
+            with self.subTest(c=c):
+                self.blocked(self.run_(tool, command=c), 'legion run')
+        self.allowed(self.run_('Bash', command='cat .legion/st' + bs + 'ate.yaml'))
+        self.allowed(self.run_('PowerShell', command='Get-Content .legion' + bs + 'state.yaml'))
 
     def test_reading_and_legion_run_allowed(self):
         self.allowed(self.run_('Bash', command='cat .legion/state.yaml'))

@@ -1,21 +1,15 @@
 """`legion run`: the run state and the commands the lifecycle stage files call. Exit codes: 0 done, 1 refused,
 2 bad input, 3 broken state. next, skip, wait, continue and reopen never mark a stage done."""
-import argparse, datetime, json, os, re, shutil, sys
+import datetime, json, os, re, shutil, sys
 from pathlib import Path
 
 from engine import approvals, gate, graph, miniyaml, setup, state
+from engine.cli_common import Quiet, utf8_console
 from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 BUSY = ('running', 'waiting', 'paused')
 NO_RUN = 'There is no run in progress. Start one with: legion run start --work-type NAME --request "TEXT"'
-
-
-class Quiet(argparse.ArgumentParser):
-    def error(self, message):
-        self.print_usage(sys.stderr)
-        print(f'{self.prog}: {message}', file=sys.stderr)
-        raise SystemExit(2)
 
 
 def parser():
@@ -44,6 +38,7 @@ def parser():
     a = sub.add_parser('approve', help='record the user yes to a deploy, spending or an irreversible step')
     a.add_argument('kind')
     a.add_argument('--said', required=True)
+    a.add_argument('--target', default='', help='the tool an install approval is for (required for install)')
     t = sub.add_parser('status', help='where the run is')
     t.add_argument('--json', action='store_true')
     return p
@@ -283,6 +278,11 @@ def approve(project, run, args, env) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
+    target = args.target.strip()
+    if args.kind == 'install' and not target:
+        print('An install approval is for one tool. Name it with --target NAME (the MCP server, plugin or marketplace '
+              'source), once for each tool the user said yes to.')
+        return 2
     problem = approvals.said_problem(project, said, env)
     if problem:
         print(problem)
@@ -290,9 +290,10 @@ def approve(project, run, args, env) -> int:
     run = run or {'schema': state.SCHEMA, 'run_id': 'approvals-only', 'request': '', 'work_type': '', 'status': 'done',
                   'waiting_for': None, 'stages': [], 'current': None, 'approvals': [], 'nudges': 0,
                   'progress_mark': '', 'paused': None, 'started_at': state.now()}
-    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now()})
+    run['approvals'].append({'kind': args.kind, 'said': said, 'stage': run['current'], 'at': state.now(),
+                             **({'target': target} if args.kind == 'install' else {})})
     state.save(project, run)
-    print(f'Recorded the approval to {args.kind}.')
+    print(f'Recorded the approval to {args.kind}' + (f' {target}.' if args.kind == 'install' else '.'))
     return 0
 
 
@@ -314,9 +315,7 @@ def status(run, as_json) -> int:
 
 
 def main(argv, *, env=None, root=None) -> int:
-    for stream in (sys.stdout, sys.stderr):  # a request with an emoji must not crash a cp1252 console
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8', errors='replace')
+    utf8_console()
     env = os.environ if env is None else env
     root = Path(root) if root else PLUGIN_ROOT / 'lifecycle'
     try:

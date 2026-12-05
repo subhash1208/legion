@@ -27,13 +27,8 @@ requires_stage:
   - environment-provisioning
 scopes:
   - enterprise
-  - feature
   - infra
-  - bugfix
-  - refactor
-  - security-patch
   - workshop
-  - express
 inputs: CD pipeline config from deployment-pipeline stage, provisioned environments from environment-provisioning stage, built artifacts from Construction
 outputs: deployment-log.md, smoke-test-results.md, health-check-report.md, deployment-execution-questions.md under .legion/operation/deployment-execution/
 ---
