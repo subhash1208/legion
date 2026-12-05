@@ -4,9 +4,11 @@ LEGION_TRIAL_CLAUDE overrides the claude command (tests point it at tests/fake_t
 the way a shell splits it, so quote each whole token: on Windows '"C:\\py\\python.exe" "fake.py"'.
 Do not quote only part of a token such as --x="a b" on Windows: that keeps the inner quotes.
 """
-import json, os, shlex, signal, subprocess, tempfile
+import contextlib, json, os, shlex, signal, subprocess, tempfile, threading, time
 from dataclasses import dataclass
 from pathlib import Path
+
+WAIT_S = 5  # after a kill: how long to wait for claude to exit, and then for its output to drain
 
 PROMPT = ('\n\nThe assistant said:\n{message}\n\nReply as this user in one or two plain sentences. '
           'Reply with the words only.')
@@ -36,7 +38,10 @@ def claude_argv() -> list[str]:
 def _kill_tree(proc: subprocess.Popen) -> None:
     """Kill claude and anything it started, so a grandchild holding the stdout pipe cannot hang the harness."""
     if os.name == 'nt':
-        subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
+        try:
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
+        except OSError:  # no taskkill: at least stop claude itself
+            proc.kill()
     else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)  # start_new_session makes claude its own group leader
@@ -44,18 +49,39 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             pass
 
 
+def _drain(stream, sink: list) -> None:
+    """Collect output as it arrives, so a timeout keeps what was read (read1 returns what is there, not a full block)."""
+    for chunk in iter(lambda: stream.read1(4096), b''):
+        sink.append(chunk)
+
+
+def _feed(stream, data: bytes) -> None:
+    with contextlib.suppress(OSError):  # claude may exit without reading its prompt
+        stream.write(data)
+        stream.close()
+
+
 def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int, str, str, bool]:
-    """Returns (exit code, stdout, stderr, timed_out). On timeout the output read so far is kept."""
+    """Returns (exit code, stdout, stderr, timed_out). The reader threads keep whatever was read before a timeout."""
     proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, start_new_session=os.name != 'nt')
+    out, err = [], []
+    readers = [threading.Thread(target=_drain, args=(proc.stdout, out), daemon=True),
+               threading.Thread(target=_drain, args=(proc.stderr, err), daemon=True)]
+    for thread in [*readers, threading.Thread(target=_feed, args=(proc.stdin, prompt.encode('utf-8')), daemon=True)]:
+        thread.start()
+    timed_out = False
     try:
-        out, err = proc.communicate(prompt.encode('utf-8'), timeout=timeout_s)
-        timed_out = False
+        proc.wait(timeout=timeout_s)
     except subprocess.TimeoutExpired:
-        _kill_tree(proc)
-        out, err = proc.communicate()
         timed_out = True
-    return proc.returncode, out.decode('utf-8', 'replace'), err.decode('utf-8', 'replace'), timed_out
+        _kill_tree(proc)
+        with contextlib.suppress(subprocess.TimeoutExpired):  # bounded: a survivor must not hang the harness
+            proc.wait(timeout=WAIT_S)
+    deadline = time.monotonic() + WAIT_S
+    for thread in readers:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    return proc.returncode, b''.join(out).decode('utf-8', 'replace'), b''.join(err).decode('utf-8', 'replace'), timed_out
 
 
 def _num(value, kind):
@@ -97,8 +123,10 @@ def run_turn(cwd: Path, prompt: str, *, env: dict, session: str | None = None, p
                         commands.append(command)
         elif obj.get('type') == 'result':
             result = obj
-    if timed_out:
-        return Turn(session_id, f'claude timed out after {timeout_s}s', commands, 0.0, 0, True, lines)
+    if timed_out:  # a result line printed before the kill still carries its cost and duration
+        stats = result or {}
+        return Turn(session_id, f'claude timed out after {timeout_s}s', commands, _num(stats.get('total_cost_usd'), float),
+                    _num(stats.get('duration_ms'), int), True, lines)
     if result is None:
         return Turn(session_id, stderr.strip() or 'claude gave no result', commands, 0.0, 0, True, lines)
     return Turn(result.get('session_id') or session_id, str(result.get('result') or ''), commands,

@@ -18,7 +18,8 @@ def shape(line):
 
 class FakeClaudeCase(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        # a survivor test leaves a grandchild in this folder for a few seconds; Windows cannot delete it until it exits
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         self.script = self.dir / 'steps.json'
@@ -161,8 +162,38 @@ class TurnTests(FakeClaudeCase):
         self.steps({'text': 'working', 'grandchild': 60, 'sleep': 60})
         started = time.monotonic()
         turn = self.turn(timeout_s=2)
-        self.assertLess(time.monotonic() - started, 20)
+        self.assertLess(time.monotonic() - started, 2 + 15)
         self.assertTrue(turn.is_error)
+
+    def test_timeout_bounded_when_tree_survives_the_kill(self):
+        self.steps({'text': 'working', 'commands': [{'name': 'Bash', 'command': 'ls'}],
+                    'grandchild': 30, 'sleep': 60})
+        started = time.monotonic()
+        with mock.patch.object(claude, '_kill_tree'):  # simulate a kill that misses the grandchild
+            turn = self.turn(timeout_s=2)
+        self.assertLess(time.monotonic() - started, 2 + 15)
+        self.assertTrue(turn.is_error)
+        self.assertIn('timed out', turn.text)
+        self.assertEqual(turn.commands, ['ls'])
+
+    def test_missing_taskkill_still_reports_timeout(self):
+        self.steps({'text': 'working', 'grandchild': 30, 'sleep': 60})
+        started = time.monotonic()
+        with mock.patch.object(claude.subprocess, 'run', side_effect=FileNotFoundError('taskkill')):
+            turn = self.turn(timeout_s=2)
+        self.assertLess(time.monotonic() - started, 2 + 15)
+        self.assertTrue(turn.is_error)
+        self.assertIn('timed out', turn.text)
+
+    def test_timeout_keeps_cost_from_result_line_already_printed(self):
+        with self.use_script('import json, time\n'
+                             'print(json.dumps({"type": "result", "subtype": "success", "is_error": False, '
+                             '"result": "half done", "session_id": "s4", "total_cost_usd": 0.5, "duration_ms": 700}), flush=True)\n'
+                             'time.sleep(60)\n'):
+            turn = self.turn(timeout_s=2)
+        self.assertTrue(turn.is_error)
+        self.assertIn('timed out', turn.text)
+        self.assertEqual((turn.cost_usd, turn.duration_ms), (0.5, 700))
 
     def test_user_words_logged_for_trial(self):
         home = self.dir / 'home'
