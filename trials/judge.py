@@ -17,7 +17,7 @@ PROMPT = ('For each question between the <questions> tags, would a non-technical
 
 
 class TwoAnswers(Exception):
-    """The reply holds different lists and no fenced block settles which one is the answer."""
+    """The reply holds different lists, so it gives no single answer."""
 
 
 def _lists(text: str) -> list:
