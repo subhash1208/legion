@@ -167,6 +167,20 @@ class RunGuard(unittest.TestCase):
             with self.subTest(c=c):
                 self.blocked(self.run_(tool, command=c), 'legion run')
 
+    def test_state_writes_cannot_hide_behind_continuations_or_escapes(self):
+        nl, bs = chr(10), chr(92)
+        cases = (('Bash', 'echo x > .legion/st' + bs + 'ate.yaml'), ('Bash', 'echo x > .legion/sta' + bs + nl + 'te.yaml'),
+                 ('Bash', 'tee ' + bs + nl + '.legion/state.yaml'), ('Bash', 'cp a ' + bs + nl + '  .legion/state.yaml'),
+                 ('Bash', 'echo x > .le' + bs + 'gion/state.yaml'),
+                 ('PowerShell', 'Set-Content .legion' + bs + 'st' + bs + 'ate.yaml x'),
+                 ('PowerShell', 'Set-Content `' + nl + '.legion' + bs + 'state.yaml x'),
+                 ('Bash', 'echo x >.legion/state.' + bs + 'yaml'), ('Bash', 'legion run status; ec' + bs + 'ho x > .legion/state.yaml'))
+        for tool, c in cases:
+            with self.subTest(c=c):
+                self.blocked(self.run_(tool, command=c), 'legion run')
+        self.allowed(self.run_('Bash', command='cat .legion/st' + bs + 'ate.yaml'))
+        self.allowed(self.run_('PowerShell', command='Get-Content .legion' + bs + 'state.yaml'))
+
     def test_reading_and_legion_run_allowed(self):
         self.allowed(self.run_('Bash', command='cat .legion/state.yaml'))
         self.allowed(self.run_('Bash', command='cd .legion && cat state.yaml 2>&1'))

@@ -30,6 +30,16 @@ def state_file(path, approvals):
 
 
 def writes_state(command, approvals):
+    """True when the command writes the state file under any spelling: as typed, with continuations joined by a space or
+    by nothing, with escaped letters dropped (`st\\ate.yaml`), and with `.legion\\` kept as the Windows separator it is."""
+    variants = {command}
+    for glue in (" ", ""):
+        joined = re.sub(r"(?:\\|`)\r?\n", glue, command)
+        variants |= {approvals.normalise(joined), approvals.normalise(re.sub(r"(\.legion)\\", r"\1/", joined))}
+    return any(_writes_state_in(v, approvals) for v in variants)
+
+
+def _writes_state_in(command, approvals):
     """True when the command names the state file and is not only reading it."""
     # shortcut: a glob such as .legion/state.* or a name built from a variable gets through; the sandbox is the wall there.
     text = re.sub(r"[\"'`]", "", command).replace("\\", "/")
