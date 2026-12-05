@@ -1,5 +1,5 @@
 """Installs the skills Legion drafted for this project. A file the team changed is never overwritten: the new draft goes beside it as SKILL.proposed.md."""
-import hashlib, re, shutil
+import hashlib, os, re, shutil
 from pathlib import Path
 
 from engine import miniyaml, setup
@@ -86,8 +86,14 @@ def clear_drafts(project) -> bool:
     if not (path.is_symlink() or path.exists()):
         return False
     _inside(project, path)  # refuses a link that resolves outside the project
+    # a junction (Windows) is not a symlink and rmtree refuses it; before Python 3.12 compare with the resolved path
+    isjunction = getattr(os.path, 'isjunction', None)
+    junction = isjunction(path) if isjunction else (
+        not path.is_symlink() and path.resolve() != project.resolve() / DRAFTS)
     if path.is_symlink():
         path.unlink()  # removes the link itself, never what it points to
+    elif junction:
+        os.rmdir(path)
     else:
         shutil.rmtree(path)
     return True
@@ -95,7 +101,7 @@ def clear_drafts(project) -> bool:
 
 def _drafts(project: Path) -> list[tuple[str, str]]:
     root = project / DRAFTS
-    dirs =sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+    dirs = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
     if not dirs:
         raise InstallError('There are no drafted skills to install. Nothing was written.')
     if len(dirs) > MAX_SKILLS:
@@ -106,6 +112,10 @@ def _drafts(project: Path) -> list[tuple[str, str]]:
             raise InstallError(f'The draft folder {d.name} is not a legion-* name made of lowercase letters, '
                                'digits and dashes. Nothing was written.')
         f = d / 'SKILL.md'
+        for p in (d, f):  # a link inside the drafts folder must not lead to a file outside it
+            if p.exists() and not p.resolve().is_relative_to(root.resolve()):
+                raise InstallError(f'The draft {d.name} points outside the drafts folder, '
+                                   'so I did not read it. Nothing was written.')
         if not f.is_file():
             raise InstallError(f'The draft {d.name} has no SKILL.md. Nothing was written.')
         try:
@@ -148,7 +158,7 @@ def _install(project, answer: str) -> list[dict]:
 
     recorded = _recorded(data)
     drafts = _drafts(project)  # every check runs before the first write
-    for name, _ in drafts:
+    for name in {n for n, _ in drafts} | set(recorded):
         for leaf in ('SKILL.md', 'SKILL.proposed.md'):
             _inside(project, project / TARGET / name / leaf)
     plan = []  # (result, text to write or None, proposal text or None, sha1 of the bytes to record or None)
@@ -188,8 +198,11 @@ def _install(project, answer: str) -> list[dict]:
         name, rel = result['name'], f'{TARGET}/{result["name"]}/SKILL.md'
         if text is not None:
             write_atomic(project / rel, text)
+        stale = project / f'{TARGET}/{name}/SKILL.proposed.md'
         if proposal is not None:
-            write_atomic(project / f'{TARGET}/{name}/SKILL.proposed.md', proposal)
+            write_atomic(stale, proposal)
+        elif result['outcome'] in ('updated', 'written', 'no longer generated'):
+            stale.unlink(missing_ok=True)  # a leftover proposal no longer describes this skill
         if sha is not None:
             skills.append({'name': name, 'path': rel, 'sha1': sha})
         elif name in recorded:

@@ -253,6 +253,93 @@ class SkillInstall(unittest.TestCase):
         self.assertEqual(results[0]['outcome'], 'updated')
         self.assertFalse((self.installed('legion-python').parent / 'SKILL.proposed.md').exists())
 
+    def proposed(self, name):
+        return self.installed(name).parent / 'SKILL.proposed.md'
+
+    def test_stale_proposal_removed_when_updated_or_written(self):
+        self.make_draft('legion-python')
+        si.install(self.project, 'yes')
+        self.proposed('legion-python').write_text('old proposal', encoding='utf-8')
+        self.proposed('legion-web').parent.mkdir(parents=True)
+        self.proposed('legion-web').write_text('old proposal', encoding='utf-8')
+        self.make_draft('legion-python', '- rule two')
+        self.make_draft('legion-web')
+        outcomes = {r['name']: r['outcome'] for r in si.install(self.project, 'yes')}
+        self.assertEqual(outcomes, {'legion-python': 'updated', 'legion-web': 'written'})
+        self.assertFalse(self.proposed('legion-python').exists())
+        self.assertFalse(self.proposed('legion-web').exists())
+
+    def test_stale_proposal_removed_when_no_longer_generated(self):
+        self.make_draft('legion-python')
+        self.make_draft('legion-flask')
+        si.install(self.project, 'yes')
+        self.proposed('legion-flask').write_text('old proposal', encoding='utf-8')
+        self.make_draft('legion-python')
+        si.install(self.project, 'yes')
+        self.assertFalse(self.proposed('legion-flask').exists())
+
+    def test_kept_skill_keeps_its_new_proposal(self):
+        self.make_draft('legion-python')
+        si.install(self.project, 'yes')
+        self.installed('legion-python').write_text('team edit', encoding='utf-8')
+        self.make_draft('legion-python', '- rule two')
+        si.install(self.project, 'yes')
+        self.assertTrue(self.proposed('legion-python').exists())
+
+    def test_bad_folder_name_refused_even_without_frontmatter(self):
+        bad = self.project / si.DRAFTS / 'Legion-X' / 'SKILL.md'
+        bad.parent.mkdir(parents=True)
+        bad.write_text('no frontmatter', encoding='utf-8')
+        with self.assertRaisesRegex(si.InstallError, r'draft folder Legion-X is not a legion-\* name'):
+            si.install(self.project, 'yes')
+
+    def link(self, target, where):
+        where.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.symlink(target, where, target_is_directory=target.is_dir())
+        except OSError:
+            self.skipTest('symlinks need privilege on this platform')
+
+    def test_symlinked_draft_folder_outside_refused(self):
+        outside = Path(tempfile.mkdtemp())
+        (outside / 'SKILL.md').write_bytes(draft_text('legion-evil', '- x').encode('utf-8'))
+        self.link(outside, self.project / si.DRAFTS / 'legion-evil')
+        with self.assertRaisesRegex(si.InstallError, 'legion-evil.*outside'):
+            si.install(self.project, 'yes')
+        self.assertFalse((self.project / '.claude').exists())
+
+    def test_symlinked_draft_file_outside_refused(self):
+        outside = Path(tempfile.mkdtemp())
+        f = outside / 'secret.md'
+        f.write_bytes(draft_text('legion-evil', '- x').encode('utf-8'))
+        (self.project / si.DRAFTS / 'legion-evil').mkdir(parents=True)
+        self.link(f, self.project / si.DRAFTS / 'legion-evil' / 'SKILL.md')
+        with self.assertRaisesRegex(si.InstallError, 'legion-evil.*outside'):
+            si.install(self.project, 'yes')
+        self.assertFalse((self.project / '.claude').exists())
+
+    def test_clear_drafts_unlinks_symlink_inside_project(self):
+        real = self.project / 'real-drafts'
+        real.mkdir()
+        (real / 'keep.md').write_text('x', encoding='utf-8')
+        self.link(real, self.project / si.DRAFTS)
+        self.assertTrue(si.clear_drafts(self.project))
+        self.assertFalse((self.project / si.DRAFTS).is_symlink())
+        self.assertTrue((real / 'keep.md').exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'junctions exist on Windows only')
+    def test_clear_drafts_unlinks_junction_inside_project(self):
+        import subprocess
+        real = self.project / 'real-drafts'
+        real.mkdir()
+        (real / 'keep.md').write_text('x', encoding='utf-8')
+        link = self.project / si.DRAFTS
+        link.parent.mkdir(parents=True)
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(real)], check=True, capture_output=True)
+        self.assertTrue(si.clear_drafts(self.project))
+        self.assertFalse(link.exists())
+        self.assertTrue((real / 'keep.md').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
