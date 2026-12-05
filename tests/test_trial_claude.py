@@ -1,5 +1,5 @@
 """trials/claude.py: one headless claude turn and the simulated user's reply. Tests use tests/fake_trial_claude.py, never the real claude."""
-import json, os, sys, tempfile, unittest
+import json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -8,6 +8,12 @@ sys.path.insert(0, str(ROOT))
 from trials import claude  # noqa: E402
 
 FAKE = ROOT / 'tests' / 'fake_trial_claude.py'
+
+
+def shape(line):
+    """The line type plus the first content block type, e.g. 'assistant:tool_use'."""
+    content = (line.get('message') or {}).get('content') or []
+    return line['type'] + (':' + content[0]['type'] if content else '')
 
 
 class FakeClaudeCase(unittest.TestCase):
@@ -28,11 +34,19 @@ class FakeClaudeCase(unittest.TestCase):
     def steps(self, *steps):
         self.script.write_text(json.dumps(list(steps)), encoding='utf-8')
 
-    def turn(self, prompt='hello', **kw):
-        return claude.run_turn(self.work, prompt, env=dict(os.environ), plugin_dir=self.dir / 'plugin', timeout_s=60, **kw)
+    def turn(self, prompt='hello', timeout_s=60, **kw):
+        return claude.run_turn(self.work, prompt, env=dict(os.environ), plugin_dir=self.dir / 'plugin',
+                               timeout_s=timeout_s, **kw)
 
-    def logged_argv(self):
+    def logged(self):
+        """Each fake call as {'argv': [...], 'prompt': <what arrived on stdin>}."""
         return [json.loads(line) for line in self.args_log.read_text(encoding='utf-8').splitlines()]
+
+    def use_script(self, source):
+        """Run the given Python source as the claude command instead of the fake."""
+        script = self.dir / 'custom_claude.py'
+        script.write_text(source, encoding='utf-8')
+        return mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'})
 
 
 class TurnTests(FakeClaudeCase):
@@ -46,22 +60,47 @@ class TurnTests(FakeClaudeCase):
         self.assertEqual(turn.cost_usd, 0.25)
         self.assertEqual(turn.duration_ms, 900)
         self.assertFalse(turn.is_error)
-        self.assertEqual([line['type'] for line in turn.lines], ['system', 'assistant', 'result'])
+
+    def test_stream_shape_is_like_real_claude(self):
+        self.steps({'text': 'done', 'commands': [
+            {'name': 'Bash', 'command': 'ls'}, {'name': 'PowerShell', 'command': 'Get-Date'},
+            {'name': 'Bash', 'command': 'pwd'}]})
+        turn = self.turn()
+        self.assertEqual(turn.commands, ['ls', 'Get-Date', 'pwd'])
+        self.assertEqual([shape(line) for line in turn.lines], [
+            'system', 'assistant:text', 'assistant:tool_use', 'user:tool_result', 'assistant:tool_use',
+            'user:tool_result', 'assistant:tool_use', 'user:tool_result', 'result'])
 
     def test_resume_and_plugin_flags_passed(self):
         self.steps({'text': 'ok'})
         self.turn(session='s1')
-        argv = self.logged_argv()[0]
+        argv = self.logged()[0]['argv']
         self.assertEqual(argv[argv.index('--resume') + 1], 's1')
         self.assertEqual(argv[argv.index('--permission-mode') + 1], 'auto')
         self.assertEqual(argv[argv.index('--plugin-dir') + 1], str(self.dir / 'plugin'))
         self.assertEqual(argv[argv.index('--model') + 1], 'haiku')
-        self.assertEqual(argv[argv.index('-p') + 1], 'hello')
+        self.assertTrue(argv[argv.index('-p') + 1].startswith('--'), 'the prompt must not be an argument')
+        self.assertEqual(self.logged()[0]['prompt'], 'hello')
 
     def test_no_resume_flag_without_session(self):
         self.steps({'text': 'ok'})
         self.turn()
-        self.assertNotIn('--resume', self.logged_argv()[0])
+        self.assertNotIn('--resume', self.logged()[0]['argv'])
+
+    def test_prompt_starting_with_dash_goes_on_stdin(self):
+        self.steps({'text': 'ok'})
+        self.turn(prompt='- first item\n- second item')
+        call = self.logged()[0]
+        self.assertEqual(call['prompt'], '- first item\n- second item')
+        self.assertNotIn('- first item', call['argv'])
+
+    def test_long_prompt_goes_on_stdin(self):
+        prompt = 'x' * 40000
+        self.steps({'text': 'ok'})
+        self.turn(prompt=prompt)
+        call = self.logged()[0]
+        self.assertEqual(call['prompt'], prompt)
+        self.assertLess(len(' '.join(call['argv'])), 2000)
 
     def test_nonzero_exit_is_error(self):
         self.steps({'text': 'partly done', 'exit': 2})
@@ -74,22 +113,56 @@ class TurnTests(FakeClaudeCase):
         self.assertTrue(self.turn().is_error)
 
     def test_missing_result_is_error(self):
-        script = self.dir / 'no_result.py'
-        script.write_text('import json\nprint("not json")\nprint(json.dumps({"type": "system", "subtype": "init", "session_id": "s9"}))\n',
-                          encoding='utf-8')
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'}):
+        with self.use_script('import json\nprint("not json")\n'
+                             'print(json.dumps({"type": "system", "subtype": "init", "session_id": "s9"}))\n'):
             turn = self.turn()
         self.assertTrue(turn.is_error)
         self.assertEqual(turn.session_id, 's9')
         self.assertEqual(turn.commands, [])
 
-    def test_timeout_is_error(self):
-        script = self.dir / 'slow.py'
-        script.write_text('import time\ntime.sleep(60)\n', encoding='utf-8')
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'}):
-            turn = claude.run_turn(self.work, 'hello', env=dict(os.environ), plugin_dir=self.dir, timeout_s=1)
+    def test_missing_claude_is_error_not_a_crash(self):
+        missing = self.dir / 'no-such-claude'
+        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{missing}"'}):
+            turn = self.turn()
+        self.assertTrue(turn.is_error)
+        self.assertTrue(turn.text.startswith('cannot run claude'), turn.text)
+
+    def test_malformed_stream_lines_are_skipped(self):
+        lines = [
+            {'type': 'assistant', 'message': 'not a dict'},
+            {'type': 'assistant', 'message': {'content': 'not a list'}},
+            {'type': 'assistant', 'message': {'content': ['a string', {'type': 'tool_use', 'name': 'Bash',
+                                                                       'input': 'not a dict'},
+                                                           {'type': 'tool_use', 'name': 'Bash',
+                                                            'input': {'command': 'ls'}}]}},
+            {'type': 'result', 'subtype': 'success', 'is_error': False, 'result': 'done', 'session_id': 's2',
+             'total_cost_usd': 'abc', 'duration_ms': [1]},
+        ]
+        with self.use_script('import json\nfor line in json.loads(%r):\n    print(json.dumps(line))\n'
+                             % json.dumps(lines)):
+            turn = self.turn()
+        self.assertEqual(turn.commands, ['ls'])
+        self.assertEqual(turn.text, 'done')
+        self.assertEqual(turn.session_id, 's2')
+        self.assertEqual((turn.cost_usd, turn.duration_ms), (0.0, 0))
+        self.assertFalse(turn.is_error)
+
+    def test_timeout_keeps_partial_output(self):
+        self.steps({'text': 'working', 'commands': [{'name': 'Bash', 'command': 'ls'}], 'sleep': 60})
+        started = time.monotonic()
+        turn = self.turn(timeout_s=2)
+        self.assertLess(time.monotonic() - started, 30)
         self.assertTrue(turn.is_error)
         self.assertIn('timed out', turn.text)
+        self.assertEqual(turn.commands, ['ls'])
+        self.assertEqual(turn.lines[1]['message']['content'][0]['text'], 'working')
+
+    def test_timeout_kills_grandchildren_holding_the_pipe(self):
+        self.steps({'text': 'working', 'grandchild': 60, 'sleep': 60})
+        started = time.monotonic()
+        turn = self.turn(timeout_s=2)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertTrue(turn.is_error)
 
     def test_user_words_logged_for_trial(self):
         home = self.dir / 'home'
@@ -121,11 +194,14 @@ class ReplyTests(FakeClaudeCase):
         self.steps({'text': '  Sure, go on.  '})
         reply = claude.reply_as_user('You are a busy founder.', 'What is the app for?')
         self.assertEqual(reply, 'Sure, go on.')
-        argv = self.logged_argv()[0]
+        call = self.logged()[0]
+        argv = call['argv']
         self.assertEqual(argv[argv.index('--output-format') + 1], 'json')
         self.assertEqual(argv[argv.index('--max-turns') + 1], '1')
+        self.assertEqual(argv[argv.index('--setting-sources') + 1], 'project')
         self.assertNotIn('--plugin-dir', argv)
-        prompt = argv[argv.index('-p') + 1]
+        self.assertTrue(argv[argv.index('-p') + 1].startswith('--'), 'the prompt must not be an argument')
+        prompt = call['prompt']
         self.assertTrue(prompt.startswith('You are a busy founder.\n\nThe assistant said:\nWhat is the app for?\n\n'))
         self.assertTrue(prompt.endswith('Reply as this user in one or two plain sentences. Reply with the words only.'))
 
@@ -140,9 +216,12 @@ class ReplyTests(FakeClaudeCase):
         self.assertEqual(claude.reply_as_user('p', 'm'), 'continue')
 
     def test_reply_bad_json_says_continue(self):
-        script = self.dir / 'junk.py'
-        script.write_text('print("not json at all")\n', encoding='utf-8')
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'}):
+        with self.use_script('print("not json at all")\n'):
+            self.assertEqual(claude.reply_as_user('p', 'm'), 'continue')
+
+    def test_reply_missing_claude_says_continue(self):
+        missing = self.dir / 'no-such-claude'
+        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{missing}"'}):
             self.assertEqual(claude.reply_as_user('p', 'm'), 'continue')
 
 
