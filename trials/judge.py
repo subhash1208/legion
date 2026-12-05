@@ -1,7 +1,7 @@
 """The clarity judge: a Sonnet headless claude reads a trial's questions and flags the ones a small-business owner
 would not understand. Usage: python -m trials.judge <project_results>   (writes clarity.json in that folder)
 Prompts go to claude on stdin, as in trials/claude.py. Tests use tests/fake_trial_claude.py."""
-import json, re, sys, tempfile
+import json, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,11 +35,7 @@ def _lists(text: str) -> list:
 
 
 def _answer(reply: str):
-    """The judge's list: the first fenced block that holds one, else the only distinct list. None when there is none."""
-    for block in re.findall(r'```[^\n]*\n(.*?)```', reply, re.S):
-        found = _lists(block)
-        if found:
-            return found[0]
+    """The judge's list: the one list the whole reply repeats, fenced or not. None when there is none."""
     found = _lists(reply)
     if not found:
         return None

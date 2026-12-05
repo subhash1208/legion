@@ -105,10 +105,27 @@ class ServeTests(ServeCase):
 
 
 class JudgeRuleTests(JudgeCase):
-    def test_judge_prefers_fenced_block(self):
+    def test_fenced_empty_then_prose_flags_is_an_error(self):
         self.questions({'turn': 1, 'waiting_for': None, 'message': 'Hi?', 'reply': 'yes'})
-        self.steps({'text': 'Notes [] here.\n```json\n[{"question": "B", "why": "y"}]\n```'})
-        self.assertEqual(judge.clarity(self.results), {'flagged': [{'question': 'B', 'why': 'y'}]})
+        reply = '```json\n[]\n```\nAlso: [{"question": "Q", "why": "w"}]'
+        self.steps({'text': reply})
+        self.assertEqual(judge.clarity(self.results), {'error': 'the judge gave more than one answer', 'raw': reply})
+
+    def test_two_fenced_empty_then_real_is_an_error(self):
+        self.questions({'turn': 1, 'waiting_for': None, 'message': 'Hi?', 'reply': 'yes'})
+        reply = '```json\n[]\n```\n```json\n[{"question": "Q", "why": "w"}]\n```'
+        self.steps({'text': reply})
+        self.assertEqual(judge.clarity(self.results), {'error': 'the judge gave more than one answer', 'raw': reply})
+
+    def test_one_fenced_real_list_is_flagged(self):
+        self.questions({'turn': 1, 'waiting_for': None, 'message': 'Hi?', 'reply': 'yes'})
+        self.steps({'text': '```json\n[{"question": "Q", "why": "w"}]\n```'})
+        self.assertEqual(judge.clarity(self.results), {'flagged': [{'question': 'Q', 'why': 'w'}]})
+
+    def test_fenced_and_repeated_prose_list_is_flagged(self):
+        self.questions({'turn': 1, 'waiting_for': None, 'message': 'Hi?', 'reply': 'yes'})
+        self.steps({'text': '```json\n[{"question": "Q", "why": "w"}]\n```\nSo the answer is [{"question": "Q", "why": "w"}].'})
+        self.assertEqual(judge.clarity(self.results), {'flagged': [{'question': 'Q', 'why': 'w'}]})
 
     def test_judge_two_answers_fails(self):
         self.questions({'turn': 1, 'waiting_for': None, 'message': 'Hi?', 'reply': 'yes'})
