@@ -87,4 +87,4 @@ class Timing(unittest.TestCase):
             for tool in ('Bash', 'PowerShell'):
                 t = time.perf_counter()
                 approvals.kinds(tool, {'command': c})
-                self.assertLess(time.perf_counter() - t, 1.0, (len(c), tool))
+                self.assertLess(time.perf_counter() - t, 2.0, (len(c), tool))  # ~0.85 s worst here; room for slow CI machines
