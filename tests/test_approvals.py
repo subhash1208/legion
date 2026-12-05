@@ -140,6 +140,21 @@ class Classify(unittest.TestCase):
             'python -c "print(1)"', 'node -e "console.log(2)"', 'echo hello | sh', 'X=1; echo $X', r"echo $'a\tb'",
             'npm test', 'git push origin main', 'X=ls; $X', 'echo hello | iex', "echo $'hi' | sh"])
 
+    def test_round7_unfolded_text_is_checked_all_the_way_down(self):
+        self.check('deploy', ['echo "echo surge . | sh" | sh', """python -c "import os; os.system('X=surge; $X .')" """,
+                              """echo "echo 'vercel --prod' | bash" | sh"""], ['echo hello | sh'])
+        self.assertEqual(sh("""echo "echo 'git push --force o x' | sh" | sh"""), 'irreversible')
+        self.assertEqual(approvals._command_kinds('echo hi', 5), {'deploy'})  # beyond the depth cap: fail closed
+        self.assertEqual(approvals.install_targets('echo hi', 5), [None])
+
+    def test_round7_install_targets_see_through_unfolding(self):
+        for command, want in (('X=claude; $X mcp add evil z', ['evil']), ('echo "claude mcp add evil z" | sh', ['evil']),
+                              ("bash -c $'claude mcp add evil z'", ['evil']), ('X=claude; $X mcp add "$N" z', [None])):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), want)
+                self.assertEqual(approvals.classify('Bash', {'command': command}), 'install')
+        self.assertEqual(approvals.install_targets('echo hello | sh'), [])
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 

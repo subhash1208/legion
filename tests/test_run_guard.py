@@ -94,6 +94,14 @@ class RunGuard(unittest.TestCase):
                 self.blocked(self.run_('Bash', command=command))
         self.allowed(self.run_('Bash', command='claude mcp add ctx y'))
 
+    def test_installs_behind_unfolding_are_blocked(self):
+        self.approve_install('ctx')
+        for command in ('X=claude; $X mcp add evil z', 'echo "claude mcp add evil z" | sh', "bash -c $'claude mcp add evil z'"):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), '--target evil')
+        self.blocked(self.run_('Bash', command='X=claude; $X mcp add "$N" z'), "I can't tell which tool this installs")
+        self.allowed(self.run_('Bash', command='X=claude; $X mcp add ctx z'))
+
     def test_a_glob_or_variable_naming_the_mcp_config_is_blocked(self):
         self.approve_install('ctx')
         for command in ('echo x > .m*.json', 'echo x > .?cp.json', 'echo x > $f.json'):

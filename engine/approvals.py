@@ -397,12 +397,19 @@ def _install_part_target(raw):
     return installs, target if installs and len(at) == 1 and plain else None
 
 
-def install_targets(command):
+def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept."""
+    if depth >= 5:
+        return [None]  # nested too deep to read: unknown
     found = [_targets(r) for r in readings(command)]
-    return found[0] if len(found) == 1 else list(dict.fromkeys(t for f in found for t in f))
+    base = found[0] if len(found) == 1 else list(dict.fromkeys(t for f in found for t in f))
+    more = []  # what unfold() shows: variables filled in, $'...' decoded, texts piped into a shell, other-language strings
+    for r in readings(command):
+        text, extras = unfold(r)
+        more += _targets(text) + [t for e in extras for t in install_targets(e, depth + 1)]
+    return base + [t for t in dict.fromkeys(more) if t not in base]
 
 
 def _targets(command):
@@ -435,6 +442,20 @@ PIPED_TO_SHELL = re.compile(
     r'(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|invoke-expression)(?:\.exe)?(?:\s+-s)?\s*(?=$|[;&|\n)])', re.I)
 
 
+LANGUAGES = {'python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'}
+LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval', 'eval'}
+QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
+
+
+def _literals(text):
+    """Every quoted string in the text, and the strings inside those."""
+    out = []
+    for m in QUOTED.finditer(text):
+        body = m.group(1) if m.group(1) is not None else m.group(2)
+        out += [body] + _literals(body)
+    return out
+
+
 def _ansi_c(body):
     """The text of a $'...' string with \\xHH, \\NNN, \\uHHHH, \\n, \\t and the other escapes decoded."""
     def one(m):
@@ -459,7 +480,31 @@ def unfold(command):
         if assigned:
             env[assigned.group(1)] = assigned.group(2).strip('\'"')
     piped = [re.sub('["\']', '', m.group(1)) for m in PIPED_TO_SHELL.finditer(text)]
+    for part in out:  # python -c "..." and the like: every string literal in the code is a command too
+        words = slashed(part).split()
+        if any(_tool(w) in LANGUAGES for w in words[:3]) and LANGUAGE_FLAGS & set(words):
+            piped += _literals(part)
     return chr(10).join(out), piped
+
+
+def _command_kinds(command, depth=0):
+    """The kinds one shell command needs: its readings and unfolded text, then every text unfold() pulled out of it (piped
+    into a shell, a string of another language), each classified the same way down to 5 levels (deeper: a deploy)."""
+    if depth >= 5:
+        return {'deploy'}
+    found, texts, nested = set(), [], []
+    for reading in readings(command):
+        text, piped = unfold(reading)
+        texts += [reading, text]
+        nested += piped
+    for text in dict.fromkeys(texts):
+        for part in parts(text):
+            found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+        if any(map(part_deploys, parts(text, slashed))):
+            found.add('deploy')
+    for text in dict.fromkeys(nested):
+        found |= _command_kinds(text, depth + 1)
+    return found
 
 
 def kinds(tool_name, tool_input):
@@ -474,15 +519,7 @@ def kinds(tool_name, tool_input):
         if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
             found = set()
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
-        texts = []
-        for command in readings(tool_input['command']):
-            text, piped = unfold(command)
-            texts += [command, text] + piped
-        for command in dict.fromkeys(texts):
-            for part in parts(command):
-                found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
-            if any(map(part_deploys, parts(command, slashed))):
-                found.add('deploy')
+        found |= _command_kinds(tool_input['command'])
         if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
             found.add('install')
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
