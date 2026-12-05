@@ -23,7 +23,6 @@ requires_stage:
   - deployment-pipeline
 scopes:
   - enterprise
-  - feature
   - infra
   - workshop
 inputs: Infrastructure design from infrastructure-design stage, CD pipeline config from deployment-pipeline stage

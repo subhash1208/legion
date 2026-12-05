@@ -16,9 +16,10 @@ collaborators: on
 # enterprise work type
 
 Comprehensive depth for regulated work that needs the full audit trail.
-Every stage in the graph executes — no shortcuts. Ideation, inception,
-construction, and operation all run end to end, so the artifact chain
-(intent through deployment and feedback) is complete and traceable.
+Every stage scoped to enterprise executes — no shortcuts. Ideation, inception,
+construction, and the heavy operation stages all run end to end, so the artifact
+chain (intent through deployment and feedback) is complete and traceable. The
+go-live stages belong to the scopes that put a project on the internet.
 
 ## Why every stage
 
@@ -32,7 +33,7 @@ performance-validation) on the back end.
 
 ## Membership
 
-`enterprise` is the only scope that marks every one of the 33 stages
-EXECUTE. It is the reference column for the EXECUTE/SKIP grid — every other
-scope is a subset of this one. There are no keyword triggers; the scope is
+`enterprise` marks 33 of the 41 stages EXECUTE: every stage except the five
+go-live stages and the three setup-only stages. It is the reference column for
+the build and operate path of the EXECUTE/SKIP grid. There are no keyword triggers; the scope is
 chosen deliberately, not inferred from a description.

@@ -24,6 +24,7 @@ scopes:
   - workshop
   - express
   - setup
+  - deploy
 inputs: none (scans filesystem)
 outputs: workspace classification (greenfield/brownfield), technology stack detection
 ---

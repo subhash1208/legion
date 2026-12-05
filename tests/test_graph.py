@@ -95,14 +95,13 @@ class Graph(unittest.TestCase):
                          ['workspace-scaffold', 'workspace-detection', 'state-init', 'reverse-engineering',
                           'stack-selection', 'practices-discovery', 'skill-generation', 'tool-suggestions'])
         self.assertEqual(graph.plan_for('feature', stages),
-                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'intent-capture', 'market-research',
-                          'feasibility', 'scope-definition', 'team-formation', 'rough-mockups', 'approval-handoff',
-                          'reverse-engineering', 'practices-discovery', 'requirements-analysis', 'user-stories',
-                          'refined-mockups', 'domain-design', 'units-generation', 'contract-design', 'delivery-planning',
-                          'functional-design', 'nfr-requirements', 'nfr-design', 'infrastructure-design', 'code-generation',
-                          'build-and-test', 'ci-pipeline', 'deployment-pipeline', 'environment-provisioning',
-                          'deployment-execution', 'observability-setup', 'incident-response', 'performance-validation',
-                          'feedback-optimization'])
+                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'intent-capture',
+                          'market-research', 'feasibility', 'scope-definition', 'team-formation', 'rough-mockups',
+                          'approval-handoff', 'reverse-engineering', 'practices-discovery', 'requirements-analysis',
+                          'user-stories', 'refined-mockups', 'domain-design', 'units-generation', 'contract-design',
+                          'delivery-planning', 'functional-design', 'nfr-requirements', 'nfr-design',
+                          'infrastructure-design', 'code-generation', 'build-and-test', 'ci-pipeline', 'go-live-offer',
+                          'hosting-choice', 'deploy-ready', 'go-live', 'watch-setup'])
 
 
 if __name__ == '__main__':

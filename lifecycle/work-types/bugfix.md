@@ -36,8 +36,8 @@ what exists (reverse-engineering), state what "fixed" means
 (requirements-analysis), and change-plus-verify (code-generation,
 build-and-test). It does not need market-research, user-stories,
 domain-design, environment provisioning, or broader operational readiness,
-but it retains deployment-pipeline and deployment-execution so the verified
-fix can ship. This work type is one of the three incremental scopes that skip the
+but it retains the two go-live stages (Go-Live Offer and Go-Live) so the
+verified fix can ship to a live app. This work type is one of the three incremental scopes that skip the
 walking-skeleton ceremony (alongside `refactor` and `security-patch`), since
 there is nothing to bootstrap.
 
@@ -46,4 +46,4 @@ there is nothing to bootstrap.
 Keyword triggers: `fix`, `bug`, `broken`, `bugfix` (word-boundary matched, so
 "debug" and "fixture" do not trigger it). Initialization,
 reverse-engineering, requirements-analysis, code-generation, build-and-test,
-deployment-pipeline, and deployment-execution execute; the rest is SKIP.
+Go-Live Offer and Go-Live execute; the rest is SKIP.

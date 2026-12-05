@@ -25,7 +25,7 @@ class LifecycleContent(unittest.TestCase):
     def test_every_work_type_has_a_plan(self):
         stages = graph.load_stages(LIFE)
         work_types = graph.load_work_types(LIFE)
-        self.assertEqual(len(work_types), 12)
+        self.assertEqual(len(work_types), 13)
         for w in work_types:
             plan = graph.plan_for(w, stages)
             self.assertTrue(plan, w)
@@ -34,9 +34,9 @@ class LifecycleContent(unittest.TestCase):
                     if req in plan:
                         self.assertLess(plan.index(req), plan.index(slug), f'{w}: {req} before {slug}')
 
-    def test_36_stages_12_work_types_8_protocols(self):
-        self.assertEqual(len(graph.load_stages(LIFE)), 36)
-        self.assertEqual(len(graph.load_work_types(LIFE)), 12)
+    def test_41_stages_13_work_types_8_protocols(self):
+        self.assertEqual(len(graph.load_stages(LIFE)), 41)
+        self.assertEqual(len(graph.load_work_types(LIFE)), 13)
         self.assertEqual(len(list((LIFE / 'protocols').glob('*.md'))), 8)
 
     def test_setup_stages_say_how_they_finish(self):
@@ -136,6 +136,92 @@ class LifecycleContent(unittest.TestCase):
         for rel in import_aidlc.DROPPED:
             self.assertNotIn(rel, generated)
             self.assertFalse((LIFE / rel).exists(), rel)
+
+    LIGHT = ['go-live-offer', 'hosting-choice', 'deploy-ready', 'go-live', 'watch-setup']
+    HEAVY = ['deployment-pipeline', 'environment-provisioning', 'deployment-execution', 'observability-setup',
+             'incident-response', 'performance-validation', 'feedback-optimization']
+
+    def light_text(self, slug):
+        return (LIFE / 'stages' / 'operation' / f'{slug}.md').read_text(encoding='utf-8')
+
+    def test_light_deploy_stages_frontmatter(self):
+        stages = graph.load_stages(LIFE)
+        table = {
+            'go-live-offer': ('deploy-answer', ['build-test-results'], ['build-and-test'],
+                              ['feature', 'mvp', 'express', 'classic', 'bugfix', 'refactor', 'security-patch', 'deploy']),
+            'hosting-choice': ('hosting-decision', ['deploy-answer', 'stack-decision'], ['go-live-offer'],
+                               ['feature', 'mvp', 'express', 'classic', 'deploy']),
+            'deploy-ready': ('deploy-ready', ['hosting-decision'], ['hosting-choice'],
+                             ['feature', 'mvp', 'express', 'classic', 'deploy']),
+            'go-live': ('go-live-log', ['deploy-ready', 'hosting-decision'], ['deploy-ready', 'go-live-offer'],
+                        ['feature', 'mvp', 'express', 'classic', 'bugfix', 'refactor', 'security-patch', 'deploy']),
+            'watch-setup': ('watch', ['go-live-log'], ['go-live'], ['feature', 'mvp', 'express', 'classic', 'deploy']),
+        }
+        for slug, (produces, consumes, requires, scopes) in table.items():
+            s = stages[slug]
+            self.assertEqual(s.phase, 'operation', slug)
+            self.assertEqual(s.execution, 'CONDITIONAL', slug)
+            self.assertEqual(s.mode, 'inline', slug)
+            self.assertEqual(s.produces, [produces], slug)
+            self.assertCountEqual([c['artifact'] for c in s.consumes], consumes, slug)
+            self.assertTrue(all(c['required'] is False for c in s.consumes), slug)
+            self.assertCountEqual(s.requires_stage, requires, slug)
+            self.assertCountEqual(s.scopes, scopes, slug)
+
+    def test_heavy_operation_stages_only_enterprise_infra_workshop(self):
+        stages = graph.load_stages(LIFE)
+        for slug in self.HEAVY:
+            self.assertEqual(set(stages[slug].scopes), {'enterprise', 'infra', 'workshop'}, slug)
+
+    def test_go_live_offer_question_exact(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('Want to put this on the internet now?', text)
+        self.assertIn('Put these changes live at <url>?', text)
+
+    def test_every_wait_followed_by_continue(self):
+        for slug in self.LIGHT:
+            events = sorted([(m.start(), 'wait') for m in re.finditer(r'legion run wait', self.light_text(slug))] +
+                            [(m.start(), 'continue') for m in re.finditer(r'legion run continue', self.light_text(slug))])
+            for i, (_, kind) in enumerate(events):
+                if kind == 'wait':
+                    self.assertTrue(i + 1 < len(events) and events[i + 1][1] == 'continue', slug)
+
+    def test_deploy_stages_never_open_env(self):
+        for slug in ('deploy-ready', 'go-live'):
+            self.assertIn('Never open `.env`', self.light_text(slug), slug)
+        for slug in self.LIGHT:
+            for line in self.light_text(slug).splitlines():
+                if re.search(r'\.env(?!\.example)', line):
+                    self.assertIn('Never', line, slug)
+
+    def test_go_live_records_approval_before_deploy(self):
+        text = self.light_text('go-live')
+        approve = text.index('legion run approve deploy')
+        self.assertLess(approve, text.index('Only then run the deploy'))
+        self.assertLess(approve, text.index('legion deploy check'))
+
+    def test_hosts_knowledge_dated(self):
+        text = (LIFE / 'knowledge' / 'hosts.md').read_text(encoding='utf-8')
+        self.assertIn('Checked: 2026-12-05. Hints only — always check current prices.', text)
+        for section in ('## Static sites', '## Node', '## Python', '## Containers', '## Databases'):
+            self.assertIn(section, text)
+        for host in ('Cloudflare Pages', 'Netlify', 'Vercel', 'GitHub Pages', 'Render', 'Railway', 'Fly.io',
+                     'Google Cloud Run', 'Supabase', 'Neon'):
+            self.assertIn(host, text)
+
+    def test_deploy_work_type_plan(self):
+        stages = graph.load_stages(LIFE)
+        work_types = graph.load_work_types(LIFE)
+        self.assertEqual(work_types['deploy']['keywords'], ['deploy', 'go-live', 'redeploy'])
+        self.assertIs(work_types['deploy']['existing_code'], True)
+        self.assertEqual(graph.plan_for('deploy', stages),
+                         ['workspace-scaffold', 'workspace-detection', 'state-init', 'go-live-offer', 'hosting-choice',
+                          'deploy-ready', 'go-live', 'watch-setup'])
+
+    def test_bugfix_plan_has_only_offer_and_go_live(self):
+        stages = graph.load_stages(LIFE)
+        plan = graph.plan_for('bugfix', stages)
+        self.assertEqual([s for s in plan if stages[s].phase == 'operation'], ['go-live-offer', 'go-live'])
 
     def test_credits(self):
         text = (ROOT / 'docs' / 'credits.md').read_text(encoding='utf-8')

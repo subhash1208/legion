@@ -56,6 +56,8 @@ class RunEndToEnd(unittest.TestCase):
             template = LIFECYCLE / 'templates' / f'{item["artifact"]}.md'
             if item['path'].endswith('.json'):
                 body = '{}'
+            elif item['artifact'] == 'go-live-log':  # the gate needs a link and a smoke-check line
+                body = head + '# Go-Live Log\n\n## Address\n\nhttps://example.test\n\n## Deploy Output\n\nDone.\n\n## Result\n\nSmoke check: 200\n'
             else:
                 heads = re.findall(r'^## (.*)$', template.read_text(encoding='utf-8'), re.M) if template.exists() else []
                 body = head + '# Notes\n\n' + ''.join(f'## {h}\n\nWritten for the test.\n\n' for h in heads) + 'Done.\n'

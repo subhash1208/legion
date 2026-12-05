@@ -20,9 +20,10 @@ collaborators: off
 
 Standard depth, but trims the front and back of the workflow to ship the
 core fast. Ideation runs a reduced ceremony (no market-research, no
-team-formation, no approval-handoff) and the entire operation phase is
+team-formation, no approval-handoff) and the heavy operation stages are
 skipped — an MVP proves the product, it does not yet carry production
-operations weight.
+operations weight. Only the five go-live stages run in operation, and each
+self-skips until the user says yes to going live.
 
 ## Why these stages, why skip those
 
@@ -32,11 +33,12 @@ discovery overhead that only pays off at scale (market-research,
 team-formation) and the operation stages (deployment-pipeline,
 environment-provisioning, deployment-execution, observability-setup,
 incident-response, performance-validation, feedback-optimization), which
-belong to a product past its first proof. Promote to `feature` or
+belong to a product past its first proof. The go-live stages stay, so the MVP
+can reach the internet when its owner says so. Promote to `feature` or
 `enterprise` when the MVP graduates.
 
 ## Membership
 
 Keyword triggers: `mvp`, `minimum viable`. Initialization, the reduced
 ideation set, all of inception, and the build path of construction run;
-operation is skipped wholesale.
+of operation only the five go-live stages run.

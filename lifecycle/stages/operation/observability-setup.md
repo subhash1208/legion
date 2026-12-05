@@ -32,10 +32,8 @@ requires_stage:
   - deployment-execution
 scopes:
   - enterprise
-  - feature
   - infra
   - workshop
-  - express
 inputs: NFR design from nfr-design stage, infrastructure design from infrastructure-design stage, deployed application
 outputs: dashboards.md, alarms.md, slo-config.md, log-queries.md, tracing-config.md, anomaly-config.md, observability-setup-questions.md under .legion/operation/observability-setup/
 ---

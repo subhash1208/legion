@@ -35,7 +35,7 @@ requires_stage:
   - performance-validation
 scopes:
   - enterprise
-  - feature
+  - infra
   - workshop
 inputs: All Operation phase artifacts, production monitoring data
 outputs: slo-report.md, cost-analysis.md, drift-report.md, feedback-loop.md, feedback-optimization-questions.md under .legion/operation/feedback-optimization/

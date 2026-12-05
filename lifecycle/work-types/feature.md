@@ -19,7 +19,7 @@ collaborators: off
 The full-lifecycle work type for new feature work at practical depth. Like
 `enterprise`, it runs every stage in the graph, but the stage bodies apply
 Standard rather than Comprehensive depth: lighter ceremony, the same
-end-to-end coverage from ideation through operation.
+end-to-end coverage from ideation through going live.
 
 By default, changes to earlier inputs are recorded and announced and the run
 continues, without extra approval stops. The user stays in the loop.
@@ -28,11 +28,16 @@ continues, without extra approval stops. The user stays in the loop.
 
 A new feature still needs the full arc: understand the problem
 (ideation), design it (inception), build and test it (construction), and
-operate it (operation). `feature` keeps all of those so nothing silently
-drops. The difference from `enterprise` is depth, expressed in the stage
+put it on the internet (the five go-live stages). `feature` keeps all of
+those so nothing silently drops. The seven heavy operation stages (deployment
+pipeline, environment provisioning, observability, incident response,
+performance validation, feedback) belong to `enterprise`, `infra` and
+`workshop`. The difference from `enterprise` is depth, expressed in the stage
 bodies, not in which stages run.
 
 ## Membership
 
-`feature` marks all 33 stages EXECUTE. It is the default work type when
-nothing else fits. There are no keyword triggers of its own.
+`feature` marks 31 of the 41 stages EXECUTE: every stage except the seven
+heavy operation stages and the three setup-only stages. The five go-live stages
+are in; each self-skips until the user says yes to going live. It is the default
+work type when nothing else fits. There are no keyword triggers of its own.
