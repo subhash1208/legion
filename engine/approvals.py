@@ -84,8 +84,17 @@ READERS = {'grep', 'rg', 'cat', 'less', 'more', 'head', 'tail', 'ls', 'echo', 'p
 GIT_QUIET = {'commit', 'log', 'show', 'diff', 'grep', 'status'}
 FIND_RUNS_OR_WRITES = {'-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls'}
 READER_OPTIONS = {'grep': {'--pre'}, 'rg': {'--pre', '--hostname-bin'}, 'git': {'--open-files-in-pager', '--output', '--ext-diff'},
-                  'less': {'--log-file', '--LOG-FILE'}, 'find': FIND_RUNS_OR_WRITES}
+                  'less': {'--log-file', '--LOG-FILE'}, 'find': FIND_RUNS_OR_WRITES, 'sort': {'--compress-program'},
+                  'base64': {'--decode'}}
 READER_SHORT_OPTIONS = {'git': ('-O',), 'less': ('-o', '-O')}  # may carry their value without a space (-Osurge)
+BARE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]*')  # a reader must be named plainly: ./grep or grep.cmd may be anything
+
+
+def _dangerous(word, names):
+    """True when an option word is one of `names`, or an abbreviation of a long one (GNU tools and git accept
+    `--compress-prog` for `--compress-program`)."""
+    name = word.split('=')[0]
+    return name in names or name.startswith('--') and len(name) > 2 and any(n.startswith(name) for n in names)
 
 # Pipes: the left side is classified as commands unless every stage to its right is one of these plain readers of stdin
 HARMLESS_STDIN = {'grep', 'egrep', 'fgrep', 'rg', 'head', 'tail', 'sort', 'uniq', 'wc', 'cut', 'tr', 'tee', 'jq', 'yq', 'less', 'more',
@@ -232,14 +241,16 @@ def is_reader(raw):
     words = QUOTE_MARKS.sub('', raw).split()
     if not words:
         return False
-    first = re.split(r'[\\/]', words[0])[-1].casefold().removesuffix('.exe')
+    first = words[0].casefold()
+    if not BARE_NAME.fullmatch(first):
+        return False  # a path or a suffix may name any program
     second = words[1] if len(words) > 1 else ''
     if not (first in READERS or first == 'find' or first == 'git' and second in GIT_QUIET):
         return False  # anything unknown is not a reader
     options = [w.replace(chr(92), '') for w in words[1:]]
     dangerous = READER_OPTIONS.get(first, set())
     shorts = READER_SHORT_OPTIONS.get(first, ())
-    return not any(w.split('=')[0] in dangerous or w.startswith(shorts) or first in ('less', 'more') and w.startswith('+')
+    return not any(_dangerous(w, dangerous) or w.startswith(shorts) or first in ('less', 'more') and w.startswith('+')
                    for w in options)
 
 
@@ -581,13 +592,12 @@ def _is_plain_reader(stage):
         _charge(1 + len(words))
         if not words:
             return False
-        tool, args = _tool(words[0]), words[1:]
-        if not (tool in HARMLESS_STDIN or tool.startswith('format-')):
-            return False
-        if any(w.split('=')[0] in READER_OPTIONS.get(tool, ()) for w in args) \
+        tool, args = words[0].casefold(), words[1:]
+        if not BARE_NAME.fullmatch(tool) or not (tool in HARMLESS_STDIN or tool.startswith('format-')):
+            return False  # a path or a suffix (./grep, grep.cmd) may name any program
+        if any(_dangerous(w, READER_OPTIONS.get(tool, ())) or w.startswith(READER_SHORT_OPTIONS.get(tool, ())) for w in args) \
                 or tool in ('less', 'more') and any(w.startswith('+') for w in args) \
-                or tool == 'base64' and any(w in ('--decode', '-D') or re.fullmatch(r'-[a-z]*d[a-z]*', w) for w in args) \
-                or tool == 'sort' and any(w.startswith('--compress-program') for w in args) \
+                or tool == 'base64' and any(w == '-D' or re.fullmatch(r'-[a-z]*d[a-z]*', w) for w in args) \
                 or tool == 'diff' and '-' not in args:
             return False
     return True

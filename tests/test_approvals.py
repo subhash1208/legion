@@ -18,6 +18,15 @@ class Classify(unittest.TestCase):
             with self.subTest(no=c):
                 self.assertIsNone(sh(c))
 
+    def test_a_reader_is_named_plainly_and_abbreviated_options_count(self):
+        """A path or suffix may name any program; GNU tools and git accept a unique abbreviation of a long option."""
+        self.check('deploy', [
+            'echo surge . | sort --compress-prog=sh', 'echo surge . | sort --co=sh', 'echo surge . | ./grep',
+            'echo surge . | /tmp/head', 'echo surge . | grep.cmd', 'echo surge . | less --log=x', 'echo surge . | less -Ox',
+            'git grep --open-files surge', './grep surge .'],
+            no=['git log | grep x', 'npm test | tee out.txt', 'cat a | sort -u', 'cat a | sort --reverse', 'git grep surge',
+                'grep -r vercel .', 'echo hi | base64', 'git log --oneline | head -5'])
+
     def test_deploy(self):
         self.check('deploy', [
             'vercel deploy', 'vercel --prod', 'netlify deploy --prod', 'flyctl deploy', 'fly deploy', 'railway up',
