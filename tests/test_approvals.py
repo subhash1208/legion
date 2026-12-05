@@ -568,6 +568,10 @@ class Classify(unittest.TestCase):
             'kubectl rollout undo d/x', 'vercel rollback', 'heroku rollback', 'heroku releases:rollback'],
             ['kubectl get pods', 'gcloud sql instances list', 'echo hello'])
 
+    def test_vercel_logs_and_inspect_are_quiet_only_as_the_first_word(self):
+        self.check('deploy', ['vercel deploy --prod logs', 'vercel --prod inspect', 'vercel --prod logs x'],
+                   ['vercel logs x', 'vercel inspect d --prod', 'vercel --token t logs x'])
+
     def test_readers_and_non_executing_git_are_not_classified(self):
         self.check('deploy', ['terraform apply', 'cd x && terraform apply', 'echo hi; terraform apply'],
                    ['grep -rn "terraform apply" .', 'rg "npm publish" src', 'cat deploy.md; echo vercel deploy',
@@ -690,11 +694,32 @@ class Allowed(unittest.TestCase):
         self.assertFalse(approvals.allowed(self.installs(None), 'install', T0))
         self.assertFalse(approvals.allowed(self.installs('config'), 'install', T0, 'x'))
 
-    def test_plugin_with_marketplace_matches_approval_for_the_plugin(self):
+    def test_a_marketplace_target_needs_an_approval_for_exactly_that(self):
         st = self.installs('p')
-        self.assertTrue(approvals.allowed(st, 'install', T0, 'p@market'))
+        self.assertTrue(approvals.allowed(st, 'install', T0, 'P'))
+        self.assertFalse(approvals.allowed(st, 'install', T0, 'p@market'))
         self.assertFalse(approvals.allowed(st, 'install', T0, 'q@market'))
+        self.assertTrue(approvals.allowed(self.installs('p@Market'), 'install', T0, 'p@market'))
+        self.assertFalse(approvals.allowed(self.installs('p@market'), 'install', T0, 'p@other'))
         self.assertFalse(approvals.allowed(self.installs('p@market'), 'install', T0, 'p'))
+
+    def test_a_named_install_called_config_is_an_unknown_target(self):
+        self.assertEqual(approvals.install_targets('claude mcp add config x'), [None])
+        self.assertEqual(approvals.install_targets('claude plugin install Config'), [None])
+        self.assertEqual(approvals.install_targets('claude mcp add ctx x'), ['ctx'])
+
+    def test_a_command_hidden_in_a_variable_is_unchecked(self):
+        for c in ('$X .', '${X} --prod', 'printf -v X surge; $X .', 'read X; $X .', 'read -r X; $X .',
+                  'mapfile -t A < f; ${A[0]} .', 'readarray A < f; ${A[0]} .', 'declare -n X=Y; $X .', 'sudo $X .',
+                  'echo hi; $X .', '"$EDITOR" file'):
+            with self.subTest(command=c):
+                self.assertIsInstance(approvals.kinds('Bash', {'command': c}), approvals.Unchecked)
+        for c in ('echo $HOME', 'cd $TMPDIR', 'ls ${PWD}', 'python -m pytest', 'X=1; echo $X', 'git commit -m "$MSG"',
+                  'X=ls; $X', 'echo hi | cat $F'):
+            with self.subTest(command=c):
+                found = approvals.kinds('Bash', {'command': c})
+                self.assertEqual(found, set())
+                self.assertNotIsInstance(found, approvals.Unchecked)
 
     def test_scoped_npm_names_compare_whole(self):
         self.assertTrue(approvals.allowed(self.installs('@scope/pkg'), 'install', T0, '@scope/pkg'))

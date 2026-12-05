@@ -17,8 +17,8 @@ WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do somethin
 UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name right after `mcp add` (or `plugin install`), "
                    "before any flags and without quotes, or ask the user and record "
                    '`legion run approve install --target config --said "..."`.')
-TOO_LONG = ("This command is too long for Legion to check. Write file contents with the Write tool, or split the command "
-            "into shorter ones.")
+TOO_LONG = ("Legion cannot check this command: it is too long, or its command is hidden in a variable. "
+            "Write the command out, or use the Write tool for files.")
 SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
           "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
