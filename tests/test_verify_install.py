@@ -35,5 +35,16 @@ class HandshakeTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 15)
 
 
+class ServerConfigTest(unittest.TestCase):
+    def test_missing_package_or_entry_is_a_plain_line_not_a_keyerror(self):
+        for s in ({'entry': 'a.js'}, {'package': 'p'}, {}):
+            self.assertIn('installer/data/mcp.json', verify_install.server_config_problem('x', s))
+        self.assertIsNone(verify_install.server_config_problem('x', {'package': 'p', 'entry': 'a.js'}))
+        self.assertFalse(verify_install.server_up('x', {}, 'x: Not checked'))  # no KeyError
+
+    def test_missing_env_is_empty(self):
+        self.assertFalse(verify_install.server_up('x', {'package': 'p', 'entry': 'a.js'}, 'x: failed'))
+
+
 if __name__ == '__main__':
     unittest.main()
