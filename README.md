@@ -39,10 +39,10 @@ Legion asks you once whether to put the project on the internet. Say no and noth
 - Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
 - It looks up current hosts and their prices, and recommends one that fits the project and your budget.
 - You log in to the host yourself, and you type the secret keys into the host's dashboard. Legion never asks for them.
-- Nothing goes live without your yes. Each deploy and each spend is asked first, in your own words.
-- After the deploy, Legion checks the address answers, and turns on the host's free alerts and logs.
-- If you have no account yet, or a login fails, Legion writes `DEPLOY.md` with the steps and stops there.
-- To go live later, or to put changes live, run `/legion:deploy`.
+- Nothing goes live without your yes. Each deploy is asked first, with its monthly price, in your own words.
+- After the deploy, Legion checks that the address answers, and turns on the host's free alerts and logs where the host allows it, and suggests a free uptime monitor you can sign up for yourself.
+- If you have no account yet, or a login fails, Legion writes `DEPLOY.md` and the files you need, then stops.
+- Once the app is live, later runs ask "Put these changes live?" themselves. `/legion:deploy` is for going live any other time.
 
 ## How a run works
 Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,

@@ -77,6 +77,8 @@ After a pause, a usage-limit auto-continue, or a new session, run `legion run st
 See `lifecycle/protocols/recovery.md`.
 
 ## 8. Final summary
-When the run is done, end with one short summary. Run `legion deploy status` to see whether the project is live.
-- Live: show the URL from `legion deploy status` as a plain line.
-- Declined this run: one line that `/legion:deploy` is there whenever they want to go live.
+When the run is done, end with one short summary. Run `legion deploy status --json` to see whether the project is live.
+Plain `legion deploy status` prints the same facts in words.
+- `live` is true: show the `url` as a plain line.
+- `declined_this_run` is true: one line that `/legion:deploy` is there whenever they want to go live.
+- `ready_only` is true: point them to `DEPLOY.md` in the project.
