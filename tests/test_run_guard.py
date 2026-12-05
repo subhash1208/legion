@@ -56,6 +56,11 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='terraform apply && terraform destroy'))  # both parts are checked
         self.allowed(self.run_('Bash', command='terraform plan'))
 
+    def test_unclosed_quote_is_blocked_with_a_reason(self):
+        for tool in ('Bash', 'PowerShell'):
+            self.blocked(self.run_(tool, command='echo "a; surge .'), 'cannot check this command')
+            self.blocked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'cannot check this command')
+
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
         self.say('yes, install it')

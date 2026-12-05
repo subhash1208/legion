@@ -19,6 +19,7 @@ UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name r
                    '`legion run approve install --target config --said "..."`.')
 TOO_LONG = ("Legion cannot check this command: it is too long, or its command is hidden in a variable. "
             "Write the command out, or use the Write tool for files.")
+UNCHECKABLE = "Legion cannot check this command: a quote, substitution or brace is left open. Close it and try again."
 SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
           "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
@@ -66,7 +67,7 @@ def _writes_state_in(command, approvals):
 
 def check(tool, args, data):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from engine import approvals, state
+    from engine import approvals, shell_words, state
 
     if tool in FILE_TOOLS:
         path = args.get("notebook_path" if tool == "NotebookEdit" else "file_path")
@@ -76,8 +77,11 @@ def check(tool, args, data):
             return STATE_MESSAGE
     if tool in ("Bash", "PowerShell", "Monitor"):
         command = shell_command(tool, args)
-        if writes_state(command, approvals):
-            return STATE_MESSAGE
+        try:
+            if writes_state(command, approvals):
+                return STATE_MESSAGE
+        except shell_words.Unclear:  # an unclosed quote: no yes can make it safe
+            return UNCHECKABLE
     needed = approvals.kinds(tool, args)
     if not needed:
         return None

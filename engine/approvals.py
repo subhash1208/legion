@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 
+from engine import shell_words
 from installer import paths
 from installer.floor import write_atomic
 
@@ -171,10 +172,10 @@ def _charge(units=1):
 
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
-    _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)), MAX_PARTS)
     try:
+        _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)), MAX_PARTS)
         return work()
-    except _Spent:
+    except (_Spent, shell_words.Unclear):  # out of budget, or an unclosed quote: fail closed
         return spent
     finally:
         _left[0] = None
@@ -208,32 +209,8 @@ def _split_command(command):
 
 @functools.lru_cache(maxsize=256)
 def _scan(command):
-    """(the command's parts, the separator before each part after the first), split on ; & | and newlines outside quotes
-    only (an & in 2>&1 or &> does not split)."""
-    out, seps, cur, quote, i = [], [], [], None, 0
-    while i < len(command):
-        ch = command[i]
-        if ch == chr(92) and quote != "'" and command[i + 1:i + 2] in ('"', "'", chr(92)):
-            cur.append(command[i:i + 2])
-            i += 2
-            continue
-        if quote:
-            quote = None if ch == quote else quote
-        elif ch in (chr(34), chr(39)):
-            quote = ch
-        elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<', '|') and command[i + 1:i + 2] != '>':
-            out.append(''.join(cur))
-            seps.append(ch)
-            cur = []
-            i += 1
-            continue
-        cur.append(ch)
-        i += 1
-    if quote:  # an unterminated quote: cannot tell what is quoted, so split everywhere
-        pieces = re.split('([;&|' + chr(10) + ']+)', command)
-        return tuple(pieces[0::2]), tuple(pieces[1::2])
-    return tuple(out + [''.join(cur)]), tuple(seps)
-
+    """(the command's parts, the separator before each part after the first); see shell_words.split. Raises Unclear."""
+    return shell_words.split(command)
 
 
 def is_reader(raw):
