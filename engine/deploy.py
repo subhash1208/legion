@@ -11,6 +11,7 @@ FIELDS = {'schema', 'budget_amount', 'budget_currency', 'host', 'url', 'deployed
 ENV_RE = re.compile('|'.join((r'process\.env', r'import\.meta\.env', r'os\.environ', r'os\.getenv', r'\bENV\[',
                               r'System\.getenv', r'Deno\.env')))
 MAX_SCAN = 1_000_000  # bytes: larger files are not read for env use
+BUDGET_MAX = 1_000_000  # the most a budget may be, also enforced by `legion deploy record`
 
 
 def path(project) -> Path:
@@ -36,7 +37,7 @@ def load(project) -> dict:
             amount = parse_amount(data['budget_amount'])
         except (TypeError, ValueError):
             amount = None
-        if amount is None or not math.isfinite(amount) or amount < 0:
+        if amount is None or not math.isfinite(amount) or not 0 <= amount <= BUDGET_MAX:
             del data['budget_amount']  # a budget we cannot read counts as unset
         else:
             data['budget_amount'] = amount
@@ -93,7 +94,7 @@ class _WebOnlyRedirects(urllib.request.HTTPRedirectHandler):
         return self._follow(super().http_error_308, req, fp, code, msg, headers)
 
 
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _WebOnlyRedirects)
+_OPENER = urllib.request.build_opener(_WebOnlyRedirects)  # the system proxy settings apply, as for any tool here
 
 
 def _reason(reason) -> str:

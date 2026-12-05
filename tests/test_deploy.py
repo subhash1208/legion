@@ -1,7 +1,8 @@
-import io, json, tempfile, threading, unittest
+import io, json, os, socket, ssl, tempfile, threading, unittest, urllib.error
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from engine import deploy, state
 from installer import legion_cli
@@ -48,6 +49,9 @@ class Deploy(unittest.TestCase):
         self.config = base / 'claude config'
         self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(self.home),
                     'CLAUDE_CONFIG_DIR': str(self.config)}
+        patcher = mock.patch.dict(os.environ, {'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'})
+        patcher.start()  # the local test server must not go through a configured proxy
+        self.addCleanup(patcher.stop)
 
     def touch(self, rel, text=''):
         p = self.project / rel
@@ -72,9 +76,28 @@ class Deploy(unittest.TestCase):
         self.assertEqual(deploy.load(self.project), {})
 
     def test_load_drops_unreadable_budget(self):
-        for bad in ('-5', 'nan', 'inf', 'ten'):
+        for bad in ('-5', 'nan', 'inf', 'ten', '2000000'):
             self.touch('.legion/deploy.yaml', f'budget_amount: {bad}\nbudget_currency: EUR\n')
             self.assertNotIn('budget_amount', deploy.load(self.project), bad)
+        self.touch('.legion/deploy.yaml', 'budget_amount: 1000000\n')
+        self.assertEqual(deploy.load(self.project)['budget_amount'], 1000000)
+
+    def test_check_reasons_for_each_failure(self):
+        cases = {
+            'address not found': socket.gaierror(-2, 'Name or service not known'),
+            'could not connect': ConnectionRefusedError(111, 'Connection refused'),
+            'timed out': TimeoutError('timed out'),
+            'certificate problem': ssl.SSLCertVerificationError(1, 'certificate verify failed'),
+        }
+        for reason, error in cases.items():
+            with mock.patch.object(deploy._OPENER, 'open', side_effect=urllib.error.URLError(error)):
+                self.assertEqual(deploy.check_url('https://x.example'), (None, reason))
+        with mock.patch.object(deploy._OPENER, 'open', side_effect=urllib.error.URLError(RuntimeError('odd'))):
+            self.assertEqual(deploy.check_url('https://x.example'), (None, 'RuntimeError'))
+
+    def test_reads_env_skips_files_over_one_megabyte(self):
+        self.touch('src/big.py', 'os.environ' + 'x' * (1_000_000 - len('os.environ') + 1))
+        self.assertFalse(deploy.reads_env(self.project))
 
     def test_record_budget_zero_and_currency(self):
         self.assertEqual(self.cli('record', '--budget', '0')[0], 0)

@@ -4,7 +4,7 @@ import json, math, os, re, sys
 from engine import deploy, state
 from engine.cli_common import Quiet, utf8_console
 
-BUDGET_MAX = 1_000_000
+BUDGET_MAX = deploy.BUDGET_MAX
 
 
 def parser():
