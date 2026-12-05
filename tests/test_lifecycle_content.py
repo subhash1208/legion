@@ -168,10 +168,15 @@ class LifecycleContent(unittest.TestCase):
             self.assertCountEqual(s.requires_stage, requires, slug)
             self.assertCountEqual(s.scopes, scopes, slug)
 
-    def test_heavy_operation_stages_only_enterprise_infra_workshop(self):
+    def test_heavy_operation_stages_keep_only_their_heavy_scopes(self):
         stages = graph.load_stages(LIFE)
-        for slug in self.HEAVY:
+        for slug in self.HEAVY[:4]:  # infra keeps exactly the four it had before Plan 6
             self.assertEqual(set(stages[slug].scopes), {'enterprise', 'infra', 'workshop'}, slug)
+        for slug in self.HEAVY[4:]:
+            self.assertEqual(set(stages[slug].scopes), {'enterprise', 'workshop'}, slug)
+
+    def test_infra_work_type_does_not_claim_the_deploy_keyword(self):
+        self.assertNotIn('deploy', graph.load_work_types(LIFE)['infra']['keywords'])
 
     def test_go_live_offer_question_exact(self):
         text = self.light_text('go-live-offer')
@@ -244,7 +249,28 @@ class LifecycleContent(unittest.TestCase):
                 before = step[:m.start()]
                 self.assertIn('answer: skipped', before, f'step {n}')
                 self.assertIn('deploy-answer.md', before, f'step {n}')
-        self.assertEqual(skips, 3)
+        self.assertEqual(skips, 4)
+
+    def test_secrets_only_in_the_dashboard_and_no_value_printing(self):
+        step3 = self.step('go-live', 3)
+        self.assertIn("host's dashboard only", step3)
+        self.assertIn('Never tell them to type a value into a `!` command', step3)
+        for cmd in ('heroku config', 'railway variables', 'netlify env:list', 'vercel env pull'):
+            self.assertIn(cmd, step3)
+
+    def test_login_question_goes_to_a_terminal_window(self):
+        self.assertIn('open a terminal window', self.step('go-live', 2))
+
+    def test_old_hosting_decision_is_not_this_runs_price(self):
+        self.assertIn('hosting-choice did not run in this run', self.step('go-live', 4))
+
+    def test_retry_after_an_hour_asks_again(self):
+        self.assertIn('lasts 60 minutes', self.step('go-live', 7))
+
+    def test_redeploy_question_is_asked_alone(self):
+        step4 = self.step('go-live-offer', 4)
+        self.assertIn('exactly `Put these changes live at <url>?`', step4)
+        self.assertRegex(step4, r'(?s)said yes, ask the follow-up only now.*still right')
 
     def test_deploy_ready_has_no_double_blank_line(self):
         self.assertNotIn('\n\n\n', self.light_text('deploy-ready'))

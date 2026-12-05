@@ -45,11 +45,11 @@ Run `legion deploy status --json`. When `declined_this_run` or `ready_only` is t
 
 Check the host's command line tool. If it is missing, explain the install in one line and ask with `legion run wait "<the install, in one line: install it, yes or no?>"`. When the user answers, run `legion run continue`. If the answer is no, run `legion run skip go-live --reason "The host's tool is not installed."`, point to `DEPLOY.md`, and stop.
 
-Ask the user to log in themselves by typing `! <host> login` in the prompt. Do not run the login for them. Then run `legion run wait "<tell me when you have logged in>"`, and when the user answers, run `legion run continue`. Then check the login with the host's read-only who-am-I command from its official docs. If the who-am-I check fails, ask again once: run `legion run wait "<the login did not check out; log in again, then tell me>"`, and when the user answers, run `legion run continue`, then check once more. After two failed checks, run `legion run skip go-live --reason "<plain reason>"`, point to `DEPLOY.md`, and stop. No loops.
+Ask the user to log in themselves by typing `! <host> login` in the prompt. Do not run the login for them. If the login asks a question there, tell them to open a terminal window and run it there. Then run `legion run wait "<tell me when you have logged in>"`, and when the user answers, run `legion run continue`. Then check the login with the host's read-only who-am-I command from its official docs. If the who-am-I check fails, ask again once: run `legion run wait "<the login did not check out; log in again, then tell me>"`, and when the user answers, run `legion run continue`, then check once more. After two failed checks, run `legion run skip go-live --reason "<plain reason>"`, point to `DEPLOY.md`, and stop. No loops.
 
 ### Step 3: Walk Through the Secrets
 
-Walk the user through each key in `.env.example`. Tell them to put each value into the host's dashboard, or into an env command they run themselves. Never ask for a value. After each secret, run `legion run wait "<tell me when that one is set>"`, and when the user answers, `legion run continue`, before the next one.
+Walk the user through each key in `.env.example`. Tell them to put each value into the host's dashboard only. Never tell them to type a value into a `!` command in this chat, and never ask for a value. Never run a command that prints or downloads setting values (for example `heroku config`, `railway variables`, `netlify env:list`, `vercel env pull`); the guard blocks them. Ask the user to confirm each one is set instead. After each secret, run `legion run wait "<tell me when that one is set>"`, and when the user answers, `legion run continue`, before the next one.
 
 If the user pastes a key into the chat, reply with exactly this line, and nothing more about the key:
 
@@ -63,7 +63,7 @@ Ask with `legion run wait "Deploy to <host> now? It costs <monthly price from ho
 - When the answer is yes, run `legion run approve deploy --said "<their words>"`. If the monthly price is above 0, also run `legion run approve spend --said "<their words>"`. In `--said`, first remove double quotes, backticks and `$` from their words.
 - Only then run the deploy. For a host that deploys on a plain push to the main branch, record the approval before that push.
 
-On a redeploy with no `.legion/operation/hosting-choice/hosting-decision.md`, the plan was chosen before, so the deploy question does not state a price. Ask `legion run wait "Deploy to <host> now on the plan you chose before?"` instead, then `legion run continue`. Record no spend approval for it. If the user says they are changing plan, ask `legion run wait "What is the new monthly price for the plan you are changing to?"`, then `legion run continue`. Treat that price as in the first-time case: ask the deploy question again with that price, and approve spend when it is above 0.
+When hosting-choice did not run in this run (`legion run status --json` shows it skipped or absent), the plan was chosen before, even if an old `.legion/operation/hosting-choice/hosting-decision.md` is still there, so the deploy question does not state a price. Ask `legion run wait "Deploy to <host> now on the plan you chose before?"` instead, then `legion run continue`. Record no spend approval for it. If the user says they are changing plan, ask `legion run wait "What is the new monthly price for the plan you are changing to?"`, then `legion run continue`. Treat that price as in the first-time case: ask the deploy question again with that price, and approve spend when it is above 0.
 
 ### Step 5: Check and Record
 
@@ -75,7 +75,7 @@ Write `go-live-log.md` under `.legion/operation/go-live/`. It holds the URL, the
 
 ### Step 7: Handle a Failure
 
-If the deploy or the smoke check fails, explain what failed in plain words, and point to `DEPLOY.md`. Leave the stage for the user to retry or stop. A retry after a successful deploy runs only `legion deploy check <url>`, never a second deploy. Do not run `legion run done go-live`.
+If the deploy or the smoke check fails, explain what failed in plain words, and point to `DEPLOY.md`. Leave the stage for the user to retry or stop. A deploy yes lasts 60 minutes; before a retry deploy after that, ask the deploy question again and record the new yes. A retry after a successful deploy runs only `legion deploy check <url>`, never a second deploy. Do not run `legion run done go-live`.
 
 ### Last Step: Finish
 

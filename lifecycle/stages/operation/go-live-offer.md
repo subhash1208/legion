@@ -42,20 +42,20 @@ Run `legion run status` and read the work type. For a bugfix, refactor or securi
 
 ### Step 3: Check the Tests
 
-A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `legion run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `legion run continue`, and follow the answer. If the tests failed, or build-and-test was skipped and nothing runnable changed, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
+A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `legion run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `legion run continue`, and follow the answer. If they say no, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `legion run skip go-live-offer --reason "The user did not want to go on without test results."` and stop. If they say yes, go on. If the tests failed, or build-and-test was skipped and nothing runnable changed, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
 
 ### Step 4: Ask the Question
 
 Ask one question with `legion run wait "<question>"`:
 
 - When `live` is not true, the question is `Want to put this on the internet now?`
-- When `live` is true, the question is `Put these changes live at <url>? Are the host, <host>, and this address still right?`
+- When `live` is true, the question is exactly `Put these changes live at <url>?`
 
-When the user answers, run `legion run continue`. Keep their answer in their words.
+When the user answers, run `legion run continue`. Keep their answer in their words. When `live` is true and they said yes, ask the follow-up only now: `legion run wait "Are the host, <host>, and this address still right?"`, then `legion run continue`.
 
 If the user says the app is gone, run `legion deploy record --forget-url`, treat the app as not live, and ask the first question instead.
 
-If the user says no because the host or address is wrong, run `legion deploy record --forget-url`. In a bugfix, refactor or security-patch run, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then skip the stage as in Step 2. Otherwise treat it as a first-time yes (`answer: yes`).
+If the user says no to the follow-up because the host or address is wrong, run `legion deploy record --forget-url`. In a bugfix, refactor or security-patch run, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then skip the stage as in Step 2. Otherwise treat it as a first-time yes (`answer: yes`).
 
 ### Step 5: Record the Answer
 
