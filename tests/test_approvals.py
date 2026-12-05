@@ -35,6 +35,8 @@ class Classify(unittest.TestCase):
             with self.subTest(c=c):
                 self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds('Bash', {'command': c}))
         self.assertEqual(approvals.kinds('Bash', {'command': 'then vercel --prod'}), {'deploy'})
+        self.assertTrue({'deploy', 'install', 'irreversible', 'spend'} <= approvals.kinds(
+            'Bash', {'command': 'X=ls; X="vercel --prod # read"; $X'}))  # a value holding "read" never keeps the old X
         self.assertEqual(approvals.install_targets('do claude mcp add evil z'), ['evil'])
         for c in ('if git diff --quiet; then echo same; fi', 'while read l; do echo $l; done < f',
                   'for f in *.py; do python $f; done', '{ echo a; echo b; }'):

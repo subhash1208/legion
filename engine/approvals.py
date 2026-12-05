@@ -665,7 +665,10 @@ def unfold(command):
         for m in unknown:
             for name in [m.group(1) or m.group(3)] if m.lastindex != 2 else re.findall(r'(?<![\w-])\w+', m.group(2)):
                 env.pop(name, None)  # a name already marked too long to check (big) keeps that mark: it stays fail-closed
-        assigned = None if unknown else ASSIGNMENT.fullmatch(part.strip())
+        assigned = ASSIGNMENT.fullmatch(part.strip())
+        if unknown and assigned:  # X="... read ...": the value is not trusted, and the old one must not linger
+            env.pop(assigned.group(1), None)
+            assigned = None
         if assigned and len(assigned.group(2)) > MAX_VALUE:
             big.add(assigned.group(1))
         elif assigned:
