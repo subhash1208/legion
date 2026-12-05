@@ -123,6 +123,23 @@ class Classify(unittest.TestCase):
             with self.subTest(no_crash=command):
                 approvals.install_targets(command)
 
+    def test_round6_variables_languages_pipes_and_ansi_quotes(self):
+        nl = chr(10)
+        self.check('deploy', [
+            'X=surge; $X .', 'X=surge && $X .', 'export X=vercel; $X --prod', 'X=surge; ${X} .', 'X=surge' + nl + '$X .',
+            'declare X=surge; $X .', "X='surge'; $X .", "$x='surge'; & $x .", 'X=git; $X push heroku main',
+            'surge$IFS.', 'surge${IFS}.', 'surge${IFS%?}.',
+            """python -c "import os; os.system('surge .')" """, """python3 -c "import os; os.system('vercel --prod')" """,
+            """node -e "require('child_process').execSync('vercel --prod')" """, """ruby -e 'system("git push heroku main")'""",
+            """perl -e 'system "surge ."'""", """php -r 'system("surge .");'""", 'deno eval "surge ."',
+            'echo surge . | sh', "printf 'vercel --prod' | bash", "echo 'surge .' | iex", '"surge ." | Invoke-Expression',
+            'bash <<< "surge ."', 'sh <<EOF' + nl + 'surge .' + nl + 'EOF', 'echo vercel --prod | zsh -s',
+            "bash -c $'surge .'", r"$'\x73urge' .", r"$'\163urge' .", r"$'surge' .",
+            'Invoke-Expression "surge ."', 'iex "vercel --prod"', 'iex "git push heroku main"',
+            '& ([scriptblock]::Create("surge ."))', 'Start-Process surge -ArgumentList .'], [
+            'python -c "print(1)"', 'node -e "console.log(2)"', 'echo hello | sh', 'X=1; echo $X', r"echo $'a\tb'",
+            'npm test', 'git push origin main', 'X=ls; $X', 'echo hello | iex', "echo $'hi' | sh"])
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 

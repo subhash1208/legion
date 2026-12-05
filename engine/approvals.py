@@ -269,9 +269,7 @@ def _is_plain_use(words):
     return cmd in PLAIN_ARG_OF or runner_install or git_plain or package_plain or pip_plain
 
 
-# Not detectable by a command classifier, and not tried: a variable that builds the name (`X=surge; $X .`, `surge$IFS.`), code
-# run by another language (`python -c "os.system(...)"`, `node -e`), text piped into a shell (`echo surge | sh`) and ANSI-C
-# quoting ($'...'). This guard catches honest mistakes; it is a seatbelt, not a sandbox.
+# Known limit: a classifier cannot see a deploy done inside a script file (`./deploy.sh`).
 def strict_deploys(words):
     """surge or gh-pages named anywhere in the part deploys, except as the value of a text option (--title, --body) or with
     its own quiet word right after it and no deploy word later. A name inside a `name=value` word counts too."""
@@ -429,6 +427,41 @@ def install_target(command):
     return next((t for t in install_targets(command) if t), None)
 
 
+ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
+ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
+ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
+PIPED_TO_SHELL = re.compile(
+    r'(?:^|[;&\n(])\s*(?:(?:echo|printf|write-output|write-host)\s+)?([^\n;&]*?)\s*\|\s*'
+    r'(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|invoke-expression)(?:\.exe)?(?:\s+-s)?\s*(?=$|[;&|\n)])', re.I)
+
+
+def _ansi_c(body):
+    """The text of a $'...' string with \\xHH, \\NNN, \\uHHHH, \\n, \\t and the other escapes decoded."""
+    def one(m):
+        e = m.group(1)
+        if e[0] in 'xuU':
+            return chr(int(e[1:], 16))
+        return chr(int(e, 8) & 255) if e[0] in '01234567' else ESCAPES.get(e, e)
+    return re.sub(r'\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)', one, body)
+
+
+def unfold(command):
+    """(the command with $'...' decoded, $IFS read as a space and earlier NAME=value assignments filled in, the texts piped
+    into a shell). Each is classified as a command too, so `X=surge; $X .`, `surge$IFS.`, `$'\\x73urge' .` and
+    `echo surge . | sh` do not hide a deploy."""
+    text = ANSI_C.sub(lambda m: _ansi_c(m.group(1)), command)
+    text = re.sub(r'\$\{IFS[^}]*\}|\$IFS(?!\w)', ' ', text)
+    env, out = {}, []
+    for part in split_command(text):
+        part = re.sub(r'\$\{(\w+)\}|\$(\w+)', lambda m: env.get(m.group(1) or m.group(2), m.group(0)), part)
+        out.append(part)
+        assigned = ASSIGNMENT.fullmatch(part.strip())
+        if assigned:
+            env[assigned.group(1)] = assigned.group(2).strip('\'"')
+    piped = [re.sub('["\']', '', m.group(1)) for m in PIPED_TO_SHELL.finditer(text)]
+    return chr(10).join(out), piped
+
+
 def kinds(tool_name, tool_input):
     """Every kind of approval the call needs, as a set."""
     found = set()
@@ -441,7 +474,11 @@ def kinds(tool_name, tool_input):
         if words[0] in READ_WORDS and not ACTION_WORDS & set(words):
             found = set()
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
+        texts = []
         for command in readings(tool_input['command']):
+            text, piped = unfold(command)
+            texts += [command, text] + piped
+        for command in dict.fromkeys(texts):
             for part in parts(command):
                 found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
             if any(map(part_deploys, parts(command, slashed))):
