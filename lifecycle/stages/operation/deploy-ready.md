@@ -39,7 +39,6 @@ Run `legion deploy status --json`. When `declined_this_run` is true, run `legion
 
 Write these files in the project. If a Dockerfile, config file or workflow already exists, keep it and update it; never overwrite it.
 
-
 - The host's own config file and, when the host runs containers, a `Dockerfile`. Use the host's needs from `lifecycle/knowledge/hosts.md`.
 - `.github/workflows/test.yml` that runs the project's tests, when the project uses GitHub (it has a `.github/` folder or a github.com remote). Otherwise skip it and note the reason in `deploy-ready.md`.
 - `.env.example`: every setting the app reads, each with a placeholder value such as `your-key-here`, and a comment that says where the user gets the real value.

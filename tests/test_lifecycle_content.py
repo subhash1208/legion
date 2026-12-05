@@ -217,8 +217,37 @@ class LifecycleContent(unittest.TestCase):
         step2, step3 = self.step('go-live', 2), self.step('go-live', 3)
         self.assertIn('If the answer is no', step2)
         self.assertRegex(step2, r'(?s)! <host> login.*legion run wait.*legion run continue')
-        self.assertIn('at most two', step2)
         self.assertRegex(step3, r'(?s)legion run wait.*legion run continue')
+
+    def test_go_live_login_asks_again_once_then_skips_with_reason(self):
+        step2 = self.step('go-live', 2)
+        self.assertRegex(step2, r'(?s)who-am-I check fails.*legion run wait.*legion run continue.*two failed checks')
+        self.assertRegex(step2, r'(?s)two failed checks.*legion run skip go-live --reason "<plain reason>".*DEPLOY\.md')
+
+    def test_go_live_redeploy_without_hosting_decision_states_no_price(self):
+        step4 = self.step('go-live', 4)
+        self.assertIn('.legion/operation/hosting-choice/hosting-decision.md', step4)
+        self.assertIn('the deploy question does not state a price', step4)
+        self.assertIn('the plan was chosen before', step4)
+        self.assertIn('Record no spend approval', step4)
+        self.assertIn('changing plan', step4)
+        self.assertRegex(step4, r'(?s)changing plan.*legion run wait "What is the new monthly price.*legion run continue')
+
+    def test_offer_rewrites_answer_before_every_skip(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('always rewritten in this run', text)
+        skips = 0
+        for n in (2, 3, 4):
+            step = self.step('go-live-offer', n)
+            for m in re.finditer(r'legion run skip go-live-offer|skip the stage', step):
+                skips += 1
+                before = step[:m.start()]
+                self.assertIn('answer: skipped', before, f'step {n}')
+                self.assertIn('deploy-answer.md', before, f'step {n}')
+        self.assertEqual(skips, 3)
+
+    def test_deploy_ready_has_no_double_blank_line(self):
+        self.assertNotIn('\n\n\n', self.light_text('deploy-ready'))
 
     def test_go_live_records_url_before_check_and_never_deploys_twice(self):
         text = self.light_text('go-live')

@@ -28,7 +28,7 @@ outputs: "deploy-answer.md under .legion/operation/go-live-offer/"
 
 # Go-Live Offer
 
-Lead: `pipeline-deploy`. Ask the user once whether to put this project on the internet, or to put a change live if the app already is. This stage runs inline: the conductor asks the question and records the answer in the user's own words. Keep the questions plain. Point to `/legion:explain` when the user seems unsure what a word means.
+Lead: `pipeline-deploy`. Ask the user once whether to put this project on the internet, or to put a change live if the app already is. This stage runs inline: the conductor asks the question and records the answer in the user's own words. Keep the questions plain. Point to `/legion:explain` when the user seems unsure what a word means. The answer file is always rewritten in this run, so a `yes` or `redeploy` left by an earlier run is never read.
 
 ## Steps
 
@@ -38,11 +38,11 @@ Run `legion deploy status --json`. It reports `budget_amount`, `budget_currency`
 
 ### Step 2: Check the Work Type
 
-Run `legion run status` and read the work type. For a bugfix, refactor or security-patch run, when `live` is not true, run `legion run skip go-live-offer --reason "This app is not live yet, so there is nothing to update."` and stop.
+Run `legion run status` and read the work type. For a bugfix, refactor or security-patch run, when `live` is not true, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `legion run skip go-live-offer --reason "This app is not live yet, so there is nothing to update."` and stop.
 
 ### Step 3: Check the Tests
 
-A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `legion run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `legion run continue`, and follow the answer. If the tests failed, or build-and-test was skipped and nothing runnable changed, run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
+A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `legion run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `legion run continue`, and follow the answer. If the tests failed, or build-and-test was skipped and nothing runnable changed, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
 
 ### Step 4: Ask the Question
 
@@ -55,7 +55,7 @@ When the user answers, run `legion run continue`. Keep their answer in their wor
 
 If the user says the app is gone, run `legion deploy record --forget-url`, treat the app as not live, and ask the first question instead.
 
-If the user says no because the host or address is wrong, run `legion deploy record --forget-url`. In a bugfix, refactor or security-patch run, skip the stage as in Step 2. Otherwise treat it as a first-time yes (`answer: yes`).
+If the user says no because the host or address is wrong, run `legion deploy record --forget-url`. In a bugfix, refactor or security-patch run, write `answer: skipped` to `.legion/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then skip the stage as in Step 2. Otherwise treat it as a first-time yes (`answer: yes`).
 
 ### Step 5: Record the Answer
 

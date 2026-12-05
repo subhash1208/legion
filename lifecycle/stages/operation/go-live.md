@@ -45,7 +45,7 @@ Run `legion deploy status --json`. When `declined_this_run` or `ready_only` is t
 
 Check the host's command line tool. If it is missing, explain the install in one line and ask with `legion run wait "<the install, in one line: install it, yes or no?>"`. When the user answers, run `legion run continue`. If the answer is no, run `legion run skip go-live --reason "The host's tool is not installed."`, point to `DEPLOY.md`, and stop.
 
-Ask the user to log in themselves by typing `! <host> login` in the prompt. Do not run the login for them. Then run `legion run wait "<tell me when you have logged in>"`, and when the user answers, run `legion run continue`. Then check the login with the host's read-only who-am-I command from its official docs. If the who-am-I check fails, ask again once. After at most two failed checks, stop the stage plainly and point to `DEPLOY.md`. No loops.
+Ask the user to log in themselves by typing `! <host> login` in the prompt. Do not run the login for them. Then run `legion run wait "<tell me when you have logged in>"`, and when the user answers, run `legion run continue`. Then check the login with the host's read-only who-am-I command from its official docs. If the who-am-I check fails, ask again once: run `legion run wait "<the login did not check out; log in again, then tell me>"`, and when the user answers, run `legion run continue`, then check once more. After two failed checks, run `legion run skip go-live --reason "<plain reason>"`, point to `DEPLOY.md`, and stop. No loops.
 
 ### Step 3: Walk Through the Secrets
 
@@ -62,6 +62,8 @@ Ask with `legion run wait "Deploy to <host> now? It costs <monthly price from ho
 - When the answer is no, run `legion deploy record --declined`, then `legion run skip go-live --reason "The user did not say yes to the deploy."` and stop.
 - When the answer is yes, run `legion run approve deploy --said "<their words>"`. If the monthly price is above 0, also run `legion run approve spend --said "<their words>"`. In `--said`, first remove double quotes, backticks and `$` from their words.
 - Only then run the deploy. For a host that deploys on a plain push to the main branch, record the approval before that push.
+
+On a redeploy with no `.legion/operation/hosting-choice/hosting-decision.md`, the plan was chosen before, so the deploy question does not state a price. Ask `legion run wait "Deploy to <host> now on the plan you chose before?"` instead, then `legion run continue`. Record no spend approval for it. If the user says they are changing plan, ask `legion run wait "What is the new monthly price for the plan you are changing to?"`, then `legion run continue`. Treat that price as in the first-time case: ask the deploy question again with that price, and approve spend when it is above 0.
 
 ### Step 5: Check and Record
 
