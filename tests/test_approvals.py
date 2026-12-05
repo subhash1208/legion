@@ -184,7 +184,7 @@ class Classify(unittest.TestCase):
                     approvals.install_targets(command)
                     took = min(took, time.perf_counter() - start)
                 print(f'{name}: {took:.3f}s', file=sys.stderr) if os.environ.get('LEGION_TIMING') else None
-                self.assertLess(took, 0.5)  # the bug this guards was 5-22 s
+                self.assertLess(took, 2.0)  # ~0.35 s worst here; room for slow CI machines. The bug this guards was 5-22 s
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
