@@ -41,8 +41,9 @@ PATTERNS = {
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 # a redirect that writes no file (2>&1, > /dev/null)
 SAFE_REDIRECT = r'\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])'
-# the MCP config files, as one path segment: after a slash or space, optional NTFS stream and trailing dots/spaces
-MCP_FILE = r'(?:^|[/\s])\.(?:mcp|claude)\.json(?::\S*)?[. ]*(?=\s|$)'
+# the MCP config files as one path segment: not part of a longer name, optional NTFS stream, trailing dots
+MCP_FILE = r'(?<![\w.-])\.(?:mcp|claude)\.json(?![\w-])(?!\.\w)'
+CONFIG = 'config'  # the install target that approves an install whose tool cannot be named
 CLAUDE_NAMES = {'claude', 'claude-code'}
 VALUE_FLAGS = {'-s', '--scope', '-t', '--transport', '-e', '--env', '-H', '--header'}
 MCP = {
@@ -102,7 +103,8 @@ def split_command(command):
     return out + [''.join(cur)]
 
 
-READERS = {'grep', 'rg', 'cat', 'less', 'head', 'tail', 'ls', 'echo', 'printf'}
+READERS = {'grep', 'rg', 'cat', 'less', 'more', 'head', 'tail', 'ls', 'echo', 'printf', 'type', 'get-content', 'gc',
+           'findstr', 'select-string', 'jq', 'wc', 'diff'}
 GIT_QUIET = {'commit', 'log', 'show', 'diff', 'grep', 'status'}
 
 
@@ -136,44 +138,32 @@ def parts(command, norm=flat):
     return [norm(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
 
 
-def _writes_mcp_config(raw):
-    """True when one command part writes .mcp.json or .claude.json: a redirect into it, or tee, sed -i, cp/mv/copy/move
-    with it as the target, Set-Content, Out-File, Add-Content. A reader that only names it is not a write."""
-    # shortcut: python/node one-liners and variable-built names are not seen; the sandbox is the wall there.
+def _names_mcp_config(raw):
+    """True when one command part names .mcp.json or .claude.json other than as a plain reader would (cat, grep, git diff ...):
+    a redirect into it, or any other command that has it among its words. Such a command may write the config."""
     text = re.sub(SAFE_REDIRECT, ' ', slashed(raw), flags=re.I)
-    hit = lambda w: bool(re.search(MCP_FILE, ' ' + w, re.I))
-    if any(hit(target) for target in re.findall(r'>>?([^<>|&;]*)', text)):
-        return True
-    words = text.split()
-    while words and words[0].casefold() in ('sudo', 'command', 'env'):
-        words = words[1:]
-    if not words:
-        return False
-    first = words[0].split('/')[-1].casefold().removesuffix('.exe')
-    args = words[1:]
-    if first in ('tee', 'set-content', 'out-file', 'add-content', 'sc', 'ac'):
-        return any(hit(w) for w in args if not w.startswith('-') or ':' in w)
-    if first == 'sed':
-        return any(w == '-i' or w.startswith('-i') and not w.startswith('--') or w == '--in-place' or w.startswith('--in-place=')
-                   for w in args) and any(hit(w) for w in args)
-    if first in ('cp', 'mv', 'copy', 'move', 'copy-item', 'move-item', 'cpi', 'mi'):
-        lowered = [w.casefold() for w in args]
-        for flag in ('-destination', '-dest'):
-            if flag in lowered and lowered.index(flag) + 1 < len(args):
-                return hit(args[lowered.index(flag) + 1])
-        positional = [w for w in args if not w.startswith('-')]
-        return bool(positional) and hit(positional[-1])
-    return False
+    if any(re.search(MCP_FILE, ' ' + target, re.I) for target in re.findall(r'>>?([^<>|&;]*)', text)):
+        return True  # a reader redirected into the file still writes it
+    return not is_reader(raw) and bool(re.search(MCP_FILE, text, re.I))
+
+
+def _scope_skipped(rest):
+    """The words after an optional -s/--scope value (the only flag allowed before a name)."""
+    if rest[:1] and rest[0] in ('-s', '--scope'):
+        return rest[2:]
+    return rest[1:] if rest[:1] and rest[0].startswith('--scope=') else rest
 
 
 def _install_part_target(raw):
-    """(is an install, its target or None) for one command part."""
+    """(is an install, its target or None) for one command part. The target is known only when the part has one claude word,
+    no quote, backtick or substitution, and the name comes right after `mcp add`, `mcp add-json`, `plugin install` or
+    `plugin marketplace add` (a -s/--scope value may sit between). Anything else is an install of an unknown tool."""
     words = slashed(raw).split()
-    for i, w in enumerate(words):
-        if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') not in CLAUDE_NAMES:
-            continue
+    at = [i for i, w in enumerate(words) if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES]
+    installs, target = False, None
+    for i in at:
         pos, j, rest = [], 0, words[i + 1:]
-        while j < len(rest):
+        while j < len(rest):  # the first words that are not flags, for telling what the command is
             t = rest[j]
             if t == '--':
                 break
@@ -182,21 +172,27 @@ def _install_part_target(raw):
                 continue
             pos.append(t)
             j += 1
-        for lead, at in ((['mcp', 'add'], 2), (['mcp', 'add-json'], 2), (['plugin', 'install'], 2),
-                         (['plugin', 'marketplace', 'add'], 3)):
-            if [x.casefold() for x in pos[:at]] == lead:
-                return True, pos[at] if len(pos) > at else None
-    return False, None
+        lead = [x.casefold() for x in pos[:3]]
+        if lead[:2] in (['mcp', 'add'], ['mcp', 'add-json'], ['mcp', 'add-from-claude-desktop'], ['plugin', 'install']) or \
+                lead == ['plugin', 'marketplace', 'add']:
+            installs = True
+            verbs = 3 if lead == ['plugin', 'marketplace', 'add'] else 2
+            after = _scope_skipped(rest[verbs:]) if [x.casefold() for x in rest[:verbs]] == lead[:verbs] else []
+            if lead[1] != 'add-from-claude-desktop' and after and not after[0].startswith('-'):
+                target = after[0]
+    plain = not re.search(r'''["'`]|\$\(''', raw)
+    return installs, target if installs and len(at) == 1 and plain else None
 
 
 def install_targets(command):
-    """One entry per install part of the command: the tool it installs, or None when no name can be read from it."""
+    """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
+    (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config)."""
     out = []
     for raw in split_command(command):
         if is_legion_run(raw):
             continue
-        is_install, target = _install_part_target(raw)
-        if is_install or _writes_mcp_config(raw):
+        is_install, target = _install_part_target(raw) if not is_reader(raw) else (False, None)
+        if is_install or _names_mcp_config(raw):
             out.append(target)
     return out
 
@@ -238,20 +234,22 @@ def classify(tool_name, tool_input):
 
 
 def _same_target(approved, target):
-    """An approval for `name` covers `name@marketplace`; names compare case-insensitively."""
-    if not isinstance(approved, str):
+    """An approval for `name` covers `name@marketplace`; names compare case-insensitively. A scoped npm name (@scope/pkg)
+    compares whole."""
+    if not isinstance(approved, str) or not approved or not target:
         return False
     want, got = target.casefold(), approved.casefold()
-    return got == want or got == want.split('@')[0]
+    return got == want or not want.startswith('@') and got == want.split('@')[0]
 
 
 def allowed(state, kind, now, target=None):
     """True when a recorded approval of this kind still holds: its stage is still current, or it is under 60 minutes old.
-    An install with a known target needs an approval for that target; an unknown target takes any install approval."""
+    An install with a known target needs an approval for that target; an unknown one needs an approval for `config`."""
     for a in (state or {}).get('approvals') or []:
         if not isinstance(a, dict) or a.get('kind') != kind:
             continue
-        if kind == 'install' and target and not _same_target(a.get('target'), target):
+        if kind == 'install' and not (_same_target(a.get('target'), target) if target else
+                                      str(a.get('target')).casefold() == CONFIG):
             continue
         if a.get('stage'):
             if a['stage'] == state.get('current'):

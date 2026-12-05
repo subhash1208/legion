@@ -14,6 +14,9 @@ STATE_MESSAGE = ("The run state (.legion/state.yaml) is written only by `legion 
                  "Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
 WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone",
         "install": "install a plugin or MCP server"}
+UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name right after `mcp add` (or `plugin install`), "
+                   "before any flags and without quotes, or ask the user and record "
+                   '`legion run approve install --target config --said "..."`.')
 PROTECTED = r"state\.yaml"
 # The commands that can neither write nor run another program.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo", "cd", "pwd",
@@ -73,14 +76,17 @@ def check(tool, args, data):
     for kind in approvals.KINDS:
         if kind not in needed:
             continue
-        # an install is approved per tool; a file edit or an unreadable command has no name, so any install yes holds
+        # an install is approved per tool; one whose tool cannot be named needs an approval for `config`
         shell = tool in ("Bash", "PowerShell", "Monitor")
         targets = (approvals.install_targets(shell_command(tool, args)) if kind == "install" and shell else []) or [None]
         for target in targets:
-            if not approvals.allowed(run, kind, now, target):
-                extra = f" --target {target or '<name>'}" if kind == "install" else ""
-                return (f"This would {WHAT[kind]}. Ask the user first, in plain words with the cost if any; when they say yes, "
-                        f'record it with `legion run approve {kind} --said "<their words>"{extra}`.')
+            if approvals.allowed(run, kind, now, target):
+                continue
+            if kind == "install" and not target:
+                return UNKNOWN_INSTALL
+            extra = f" --target {target}" if kind == "install" else ""
+            return (f"This would {WHAT[kind]}. Ask the user first, in plain words with the cost if any; when they say yes, "
+                    f'record it with `legion run approve {kind} --said "<their words>"{extra}`.')
     return None
 
 
