@@ -105,8 +105,8 @@ def hosting_decision_problems(text: str) -> list[str]:
             current = None
         elif line.strip().startswith('Recommended:'):
             current = None  # the recommendation's own links and dates do not count for the last option
-        elif in_options and line.startswith('### '):
-            current = (line[4:].strip() or str(len(options) + 1), [])
+        elif in_options and (line.startswith('### ') or line.rstrip() == '###'):
+            current = (line[3:].strip() or str(len(options) + 1), [])
             options.append(current)
         elif current is not None:
             current[1].append(line)
@@ -148,7 +148,7 @@ def deploy_ready_problems(project: Path) -> list[str]:
             if not m:
                 continue
             value = INLINE_COMMENT.sub('', m.group(2)).strip().strip('"\'')
-            if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(value):
+            if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(m.group(2)):  # a key in a comment is still a key
                 problems.append(f'.env.example line {n} holds what looks like a real value; use a placeholder.')
     if not (project / 'DEPLOY.md').is_file():
         problems.append('DEPLOY.md is missing.')

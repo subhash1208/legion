@@ -325,6 +325,15 @@ class DeployRules(unittest.TestCase):
         out = gate.hosting_decision_problems(text)
         self.assertTrue(any(p.startswith('Option 2 has no price line') for p in out), out)
 
+    def test_env_example_key_hidden_in_comment_flagged(self):
+        out = self.env_problems('API_KEY=   # sk-' + 'a' * 24 + '\n')
+        self.assertEqual(len(out), 1, out)
+
+    def test_hosting_decision_bare_heading_counts_as_option(self):
+        text = HOSTING_OK.replace('### Beta host', '###').replace('Price: free for small apps\n', '')
+        out = gate.hosting_decision_problems(text)
+        self.assertTrue(any(p.startswith('Option 2 has no price line') for p in out), out)
+
     def test_go_live_log_ok(self):
         text = 'Live at https://app.example.com\nSmoke check: 200\n'
         self.assertEqual(gate.go_live_log_problems(text), [])
@@ -372,7 +381,7 @@ class DeployRules(unittest.TestCase):
         self.assertEqual(len(self.env_problems('C=' + 'sk-' + 'a' * 24 + '  # secret\n')), 1)
 
     def test_env_example_secret_shapes_inside_placeholders_flagged(self):
-        out = self.env_problems('B=<xoxb-' + 'a' * 12 + '>\nC=your-' + 'A' * 45 + '\nK=-----BEGIN ' + 'PRIVATE KEY-----\n')
+        out = self.env_problems('B=<xoxb-' + 'a' * 12 + '>\nC=your-' + 'A' * 45 + '\nK=<-----BEGIN ' + 'PRIVATE KEY----->\n')
         self.assertEqual([p.split(' holds')[0] for p in out],
                          ['.env.example line 1', '.env.example line 2', '.env.example line 3'])
 
