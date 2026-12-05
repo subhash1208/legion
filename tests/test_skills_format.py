@@ -19,7 +19,7 @@ class SkillsFormat(unittest.TestCase):
         return text
 
     def test_commands_exist(self):
-        for name in ('start', 'settings', 'setup-project'):
+        for name in ('start', 'settings', 'setup-project', 'deploy'):
             text = self.read(name)
             subs = set(re.findall(r'`legion (\w+)', text))
             self.assertTrue(subs, name)
@@ -51,6 +51,18 @@ class SkillsFormat(unittest.TestCase):
                   'except `setup`', 'This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes.',
                   '`/legion:setup-project`'):
             self.assertIn(s, text)
+
+    def test_deploy_skill(self):
+        text = self.read('deploy')
+        for s in ('`legion run status`', '`legion run start --work-type deploy', '`/legion:run`', '`/legion:explain`'):
+            self.assertIn(s, text)
+        self.assertNotIn('legion run approve', text)  # the stages own approvals
+
+    def test_run_summary_mentions_live_url_and_deploy(self):
+        text = self.read('run')
+        summary = text[text.find('## 8.'):]
+        self.assertIn('`legion deploy status`', summary)
+        self.assertIn('`/legion:deploy`', summary)
 
     def test_setup_project_leaves_install_to_its_stage(self):
         self.assertNotIn('install-skills', self.read('setup-project'))

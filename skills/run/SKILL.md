@@ -75,3 +75,8 @@ After a pause, a usage-limit auto-continue, or a new session, run `legion run st
 - Stuck: tell the user plainly what stopped, and run `legion run continue` when they say so.
 
 See `lifecycle/protocols/recovery.md`.
+
+## 8. Final summary
+When the run is done, end with one short summary. Run `legion deploy status` to see whether the project is live.
+- Live: show the URL from `legion deploy status` as a plain line.
+- Declined this run: one line that `/legion:deploy` is there whenever they want to go live.

@@ -33,6 +33,17 @@ style the team already follows, the rules it has written down, and safety practi
 - If your team has changed a skill, Legion leaves your version alone and puts the new draft beside it.
 - Run `/legion:setup-project` again whenever the project changes: it studies the project afresh and refreshes the skills. Your edits are kept.
 
+## Going live
+Legion asks you once whether to put the project on the internet. Say no and nothing happens; you can ask later with `/legion:deploy`.
+
+- Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
+- It looks up current hosts and their prices, and recommends one that fits the project and your budget.
+- You log in to the host yourself, and you type the secret keys into the host's dashboard. Legion never asks for them.
+- Nothing goes live without your yes. Each deploy and each spend is asked first, in your own words.
+- After the deploy, Legion checks the address answers, and turns on the host's free alerts and logs.
+- If you have no account yet, or a login fails, Legion writes `DEPLOY.md` with the steps and stops there.
+- To go live later, or to put changes live, run `/legion:deploy`.
+
 ## How a run works
 Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,
 then walks it stage by stage: requirements, design, code, tests, and a deploy plan. Each stage must write real files
