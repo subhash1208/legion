@@ -64,7 +64,8 @@ ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subsc
                 'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
-BUDGET = 20_000  # work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
+BUDGET = 20_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
+PER_CHAR = 2  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
 MAX_PART = 10_000  # a longer part is not matched against the patterns (a regex may backtrack on it)
 MAX_VALUE = 1_000  # a variable longer than this fails closed (it also bounds what `$x$x$x` can grow to)
 
@@ -189,7 +190,7 @@ def parts(command, norm=flat):
     if any(len(p) > MAX_PART for p in ps):
         raise _Spent
     ps = [p for p in ps if not is_legion_run(p) and not is_reader(p)]
-    _charge(sum(1 + len(p) // 20 for p in ps))  # the patterns run on each
+    _charge(sum(20 + len(p) // 20 for p in ps))  # the patterns run on each; a part costs about 20 word-steps of time
     return [norm(p) for p in ps]
 
 
@@ -436,7 +437,7 @@ def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
-    _left[0] = BUDGET
+    _left[0] = BUDGET + PER_CHAR * len(command)
     try:
         return _install_targets(command, depth)
     except _Spent:
@@ -461,6 +462,7 @@ def _targets(command):
     for raw in split_command(command):
         if not raw.strip() or is_legion_run(raw):
             continue
+        _charge(20)  # each part costs about 20 word-steps of time, as in kinds
         is_install, target = (False, None) if is_reader(raw) else _install_part_target(raw)
         if is_install or _names_mcp_config(raw):
             out.append(target)
@@ -584,7 +586,7 @@ def kinds(tool_name, tool_input):
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
         if len(tool_input['command']) > MAX_COMMAND:
             return {'deploy'}
-        _left[0] = BUDGET
+        _left[0] = BUDGET + PER_CHAR * len(tool_input['command'])
         try:
             found |= _command_kinds(tool_input['command'])
             if _install_targets(tool_input['command'], 0):  # also a full path to claude, and a shell write to the MCP config
