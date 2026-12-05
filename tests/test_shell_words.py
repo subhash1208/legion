@@ -69,3 +69,22 @@ class Substitutions(unittest.TestCase):
                     self.assertIn('deploy', self.kinds(c, tool))
         self.assertEqual(self.kinds('echo hi # it' + chr(39) + 's fine'), set())
         self.assertIn('deploy', self.kinds('echo <# never closed; vercel deploy'))
+
+    def test_carriage_returns_and_fancy_quotes(self):
+        cr = chr(13)
+        for c in ('echo hi #x' + cr + 'vercel deploy', 'a' + cr + '#x;vercel deploy', 'echo ‘a’;vercel deploy',
+                  'echo “a”;vercel deploy'):
+            for tool in ('Bash', 'PowerShell'):
+                with self.subTest(c=c, tool=tool):
+                    self.assertIn('deploy', self.kinds(c, tool))
+        self.assertIsInstance(approvals.kinds('PowerShell', {'command': 'echo “a; vercel deploy'}), approvals.Unchecked)
+
+
+class Timing(unittest.TestCase):
+    def test_many_substitutions_stay_fast(self):
+        import time
+        for c in (';'.join(['echo $(echo $(echo x))'] * 4000), ';'.join(['echo $(a)'] * 9000)):
+            for tool in ('Bash', 'PowerShell'):
+                t = time.perf_counter()
+                approvals.kinds(tool, {'command': c})
+                self.assertLess(time.perf_counter() - t, 1.0, (len(c), tool))

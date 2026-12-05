@@ -8,7 +8,8 @@ DIALECTS = (BASH, POWERSHELL)
 ANSI_C_STRING = 'A'  # stack entry for a $'...' string: it closes at ', and a backslash escapes inside it
 OPENERS = {'$(': ')', '<(': ')', '>(': ')', '${': '}', "$'": ANSI_C_STRING}
 QUOTED_BRACE = 'Q'  # stack entry for a ${...} inside "...": whether a " inside it opens a quote differs by shell, so it is Unclear
-WORD_START = ' \t\r\n;|&('  # a # after one of these (or at the start) begins a comment
+WORD_START = ' ' + chr(9) + chr(10) + ';|&('  # a # after one of these (or at the start) begins a comment; a CR is not a boundary to Bash
+FANCY_QUOTES = str.maketrans('‘’‚‛“”„', "'''''" + '""')  # PowerShell reads these as ' and "
 
 
 class Unclear(Exception):
@@ -18,6 +19,8 @@ class Unclear(Exception):
 def split(command, dialect=BASH):
     """(parts, separators): len(separators) == len(parts) - 1. Raises Unclear when something is left open."""
     bash = dialect == BASH
+    if not bash:
+        command = command.translate(FANCY_QUOTES)
     escape = chr(92) if bash else '`'
     openers = OPENERS if bash else {k: v for k, v in OPENERS.items() if k != "$'"}
     parts, seps, stack, start, i = [], [], [], 0, 0  # stack: the closer each open context waits for
@@ -55,9 +58,9 @@ def split(command, dialect=BASH):
                 raise Unclear('unclosed <#')
             i = end + 2
         elif ch == '#' and (i == 0 or command[i - 1] in WORD_START):  # a comment: to the end of the line
-            end = command.find(chr(10), i)
-            i = len(command) if end < 0 else end
-        elif ch in (';', chr(10)) or ch == '|' or ch == '&' and command[i - 1:i] not in ('>', '<') and command[i + 1:i + 2] != '>':
+            ends = [e for e in (command.find(chr(10), i), None if bash else command.find(chr(13), i)) if e is not None and e >= 0]
+            i = min(ends, default=len(command))
+        elif ch in (';', chr(10)) or ch == chr(13) and not bash and command[i + 1:i + 2] != chr(10) or ch == '|' or ch == '&' and command[i - 1:i] not in ('>', '<') and command[i + 1:i + 2] != '>':
             sep = two if two in ('||', '|&', '&&') else ch
             parts.append(command[start:i])
             seps.append(sep)

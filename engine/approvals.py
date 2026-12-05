@@ -76,6 +76,8 @@ MAX_VALUE = 1_000  # a variable longer than this is unknown: fail closed if it i
 
 MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
 PER_PART = 270  # plus this per command part (a line, or one side of ; & |), for up to MAX_PARTS parts: a 2,000-line heredoc fits
+SUB_COST = 4  # parts' worth of budget per substitution, for up to MAX_SUBS of them
+MAX_SUBS = 200
 MAX_PARTS = 900  # bounds the time one call may take (about 1 s per million units)
 
 # Readers: commands that only print or search, so the text they name is not a command. A reader with one of its options below
@@ -140,6 +142,7 @@ PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 # Patterns for reading the text of a command
 WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
 SUBSTITUTION = re.compile(r'[$<>]\(|`')
+SUBSTITUTION_PS = re.compile(r'[$<>]\(')
 SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
 QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
@@ -173,9 +176,9 @@ def _charge(units=1):
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
     try:
-        # lines count too (PowerShell reads a backtick-newline as one part); each substitution body is classified on its own
-        _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * (
-            min(len(_split_command(command)) + command.count(chr(10)), MAX_PARTS) + 3 * min(len(SUBSTITUTION.findall(command)), MAX_PARTS))
+        # one budget for the Bash and the PowerShell reading (so twice the per-reading terms); lines count too (PowerShell reads
+        # a backtick-newline as one part); each substitution body is classified on its own
+        _left[0] = BUDGET + 2 * (PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)) + command.count(chr(10)), MAX_PARTS))             + SUB_COST * PER_PART * min(len(SUBSTITUTION.findall(command)), MAX_SUBS)
         return work()
     except (_Spent, shell_words.Unclear):  # out of budget, or an unclosed quote: fail closed
         return spent
@@ -335,7 +338,7 @@ def _command_index(words):
 def _substitutions(text):
     """The bodies of the outermost $( ), <( ), >( ) and backticks in the text, parentheses matched (a nested one stays inside its body)."""
     out, pos = [], 0
-    while (m := SUBSTITUTION.search(text, pos)):
+    while (m := (SUBSTITUTION if _dialect[0] == shell_words.BASH else SUBSTITUTION_PS).search(text, pos)):  # PowerShell: a backtick is an escape
         if m.group() == '`':  # up to the next backtick (an unclosed one runs to the end)
             end = next((j for j in range(m.end(), len(text)) if text[j] == '`' and text[j - 1] != chr(92)), len(text))
             out.append(text[m.end():end])
@@ -541,8 +544,8 @@ def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
-    found = under_each_dialect(lambda: _within_budget(command, lambda: _install_targets(command, depth), [None]))
-    return list(dict.fromkeys(t for targets in found for t in targets))
+    found = _within_budget(command, lambda: under_each_dialect(lambda: _install_targets(command, depth)), None)
+    return [None] if found is None else list(dict.fromkeys(t for targets in found for t in targets))
 
 
 def _install_targets(command, depth):
@@ -733,8 +736,8 @@ def kinds(tool_name, tool_input):
 
         def work():
             return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
-        results = under_each_dialect(lambda: _within_budget(command, work, Unchecked(KINDS)))
-        found = Unchecked(KINDS) if any(isinstance(r, Unchecked) for r in results) else set().union(*results)
+        results = _within_budget(command, lambda: under_each_dialect(work), None)  # one budget for both readings
+        found = Unchecked(KINDS) if results is None else set().union(*results)
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
