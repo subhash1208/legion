@@ -72,6 +72,15 @@ class Classify(unittest.TestCase):
             'heroku releases', 'heroku -a x releases', 'heroku releases:info', 'git push origin production',
             'git push origin HEAD:deploy', 'git push origin main:live'])
 
+    def test_round2_a_wrapper_cannot_hide_a_deploy(self):
+        self.check('deploy', [
+            'bash -c "surge ."', 'sh -c "gh-pages -d b"', 'env X=1 surge .', 'env -i X=1 surge .', 'sudo surge .',
+            'sudo -u bob surge .', 'time surge .', 'cmd /c surge .', 'powershell -c "surge ."', 'pwsh -Command "surge ."',
+            '(surge .)', '{ surge .; }', 'exec surge .', 'nohup surge .', 'xargs surge', 'command surge .',
+            'nice -n 5 surge .', 'npx --yes gh-pages', 'bash -c "git push heroku main"', 'zsh -c "cd x; surge ."',
+            'bash -c "sudo vercel --prod"'], [
+            'bash -c "cd surge"', 'sudo npm i -g surge', 'env X=1 surge login', 'bash -c "surge --version"'])
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 

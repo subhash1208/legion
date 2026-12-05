@@ -182,16 +182,39 @@ def _tool(word):
     return re.sub(r'\.(?:cmd|ps1|exe|bat)$', '', name)
 
 
+PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
+SHELLS = {'bash', 'sh', 'zsh', 'dash', 'cmd', 'powershell', 'pwsh'}
+
+
 def _command_index(words):
-    """Where the command is: after VAR=x words, and after npx / bunx / pnpm dlx / yarn dlx and their flags."""
+    """Where the command is: after VAR=x words, env / sudo / time / nohup / exec / command / nice / xargs and their
+    options, and npx / bunx / pnpm dlx / yarn dlx and their flags."""
     i = 0
-    while i < len(words) and re.match(r'\w+=', words[i]):
-        i += 1
-    if _tool(words[i] if i < len(words) else '') in ('npx', 'bunx', 'pnpm', 'yarn'):
-        i += 1 + (words[i + 1:i + 2] in (['dlx'], ['exec']))
-        while i < len(words) and words[i].startswith('-'):
+    while i < len(words):
+        tool = _tool(words[i])
+        if re.match(r'\w+=', words[i]):
             i += 1
+        elif tool in PREFIXES:
+            i += 1
+            while i < len(words) and (words[i].startswith('-') or re.match(r'\w+=', words[i])):
+                i += 2 if words[i] in ('-u', '-n', '-g') else 1
+        elif tool in ('npx', 'bunx', 'pnpm', 'yarn'):
+            i += 1 + (words[i + 1:i + 2] in (['dlx'], ['exec']))
+            while i < len(words) and words[i].startswith('-'):
+                i += 1
+        else:
+            break
     return i
+
+
+def part_deploys(raw):
+    """host_deploys or push_deploys for one command part, after ( { and a shell runner's -c script are looked through
+    (bash -c "surge ." is read as the parts of its script)."""
+    words = raw.strip().lstrip('({ ').rstrip(')}; ').split()
+    i = _command_index(words)
+    if i + 1 < len(words) and _tool(words[i]) in SHELLS and words[i + 1].casefold() in ('-c', '/c', '-command'):
+        return any(part_deploys(p) for p in split_command(' '.join(words[i + 2:])))
+    return host_deploys(' '.join(words)) or push_deploys(' '.join(words))
 
 
 def host_deploys(raw):
@@ -336,7 +359,7 @@ def kinds(tool_name, tool_input):
         for command in readings(tool_input['command']):
             for part in parts(command):
                 found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
-            if any(host_deploys(p) or push_deploys(p) for p in parts(command, slashed)):
+            if any(map(part_deploys, parts(command, slashed))):
                 found.add('deploy')
         if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
             found.add('install')
