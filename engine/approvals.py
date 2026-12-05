@@ -1,5 +1,6 @@
 """What needs the user's yes (deploying, spending, undoing nothing) and whether a recorded yes still holds."""
 import datetime
+import fnmatch
 import hashlib
 import json
 import os
@@ -35,8 +36,8 @@ PATTERNS = {
         r'\bcargo@publish\b', r'\bgh@release@create\b', r'\b(npm|pnpm|yarn|bun)@run@deploy\S*', r'\bmake@deploy\S*',
         r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
     'install': [r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@mcp@add(?:-json|-from-claude-desktop)?\b',
-                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugin@install\b',
-                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugin@marketplace@add\b'],
+                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@(?:install|i)\b',
+                r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@marketplace@add\b'],
 }
 PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
 # a redirect that writes no file (2>&1, > /dev/null)
@@ -138,13 +139,32 @@ def parts(command, norm=flat):
     return [norm(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
 
 
+def _names_config_by_pattern(word):
+    """A glob that matches the MCP config's name, or a variable that may build a .json name."""
+    name = word.split('/')[-1].casefold()
+    if any(c in name for c in '*?[') and any(fnmatch.fnmatchcase(n, name) for n in ('.mcp.json', '.claude.json')):
+        return True
+    return bool(re.search(r'[$%]', word)) and word.rstrip('.: ').casefold().endswith('.json')
+
+
 def _names_mcp_config(raw):
     """True when one command part names .mcp.json or .claude.json other than as a plain reader would (cat, grep, git diff ...):
-    a redirect into it, or any other command that has it among its words. Such a command may write the config."""
+    a redirect into it, or any other command that has it among its words, by name, glob or variable. Such a command may
+    write the config."""
     text = re.sub(SAFE_REDIRECT, ' ', slashed(raw), flags=re.I)
-    if any(re.search(MCP_FILE, ' ' + target, re.I) for target in re.findall(r'>>?([^<>|&;]*)', text)):
+    targets = re.findall(r'>>?([^<>|&;]*)', text)
+    if any(re.search(MCP_FILE, ' ' + t, re.I) or any(map(_names_config_by_pattern, t.split())) for t in targets):
         return True  # a reader redirected into the file still writes it
-    return not is_reader(raw) and bool(re.search(MCP_FILE, text, re.I))
+    if is_reader(raw):
+        return False
+    return bool(re.search(MCP_FILE, text, re.I)) or any(map(_names_config_by_pattern, text.split()))
+
+
+def _canonical(words):
+    """plugins is plugin, and i is install, as `claude plugin --help` lists them."""
+    if words[:1] == ['plugins']:
+        words = ['plugin'] + words[1:]
+    return words[:1] + ['install'] + words[2:] if words[:2] == ['plugin', 'i'] else words
 
 
 def _scope_skipped(rest):
@@ -159,7 +179,9 @@ def _install_part_target(raw):
     no quote, backtick or substitution, and the name comes right after `mcp add`, `mcp add-json`, `plugin install` or
     `plugin marketplace add` (a -s/--scope value may sit between). Anything else is an install of an unknown tool."""
     words = slashed(raw).split()
-    at = [i for i, w in enumerate(words) if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES]
+    # `$(claude`, `(claude`, `{claude`, backtick and `x=$(claude` still start a claude command
+    bare = [re.split(r'[=(`{]', w)[-1].strip(')};`') for w in words]
+    at = [i for i, w in enumerate(bare) if w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES]
     installs, target = False, None
     for i in at:
         pos, j, rest = [], 0, words[i + 1:]
@@ -172,12 +194,12 @@ def _install_part_target(raw):
                 continue
             pos.append(t)
             j += 1
-        lead = [x.casefold() for x in pos[:3]]
+        lead = _canonical([x.casefold() for x in pos[:3]])
         if lead[:2] in (['mcp', 'add'], ['mcp', 'add-json'], ['mcp', 'add-from-claude-desktop'], ['plugin', 'install']) or \
                 lead == ['plugin', 'marketplace', 'add']:
             installs = True
             verbs = 3 if lead == ['plugin', 'marketplace', 'add'] else 2
-            after = _scope_skipped(rest[verbs:]) if [x.casefold() for x in rest[:verbs]] == lead[:verbs] else []
+            after = _scope_skipped(rest[verbs:]) if _canonical([x.casefold() for x in rest[:verbs]]) == lead[:verbs] else []
             if lead[1] != 'add-from-claude-desktop' and after and not after[0].startswith('-'):
                 target = after[0]
     plain = not re.search(r'''["'`]|\$\(''', raw)
@@ -194,6 +216,11 @@ def install_targets(command):
         is_install, target = _install_part_target(raw) if not is_reader(raw) else (False, None)
         if is_install or _names_mcp_config(raw):
             out.append(target)
+    # backstop: more install commands in the text than names read from it (one hidden in `${...}` or a odd quoting)
+    texts = slashed(command)
+    seen = sum(len(re.findall(p, texts, re.I)) for p in PATTERNS['install'])
+    if out and seen > len(out):
+        out.append(None)
     return out
 
 

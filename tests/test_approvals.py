@@ -120,6 +120,37 @@ class Classify(unittest.TestCase):
         self.assertEqual(approvals.install_targets('claude mcp add-from-claude-desktop'), [None])
         self.assertEqual(approvals.install_targets('claude mcp list'), [])
 
+    def test_installs_hidden_in_substitutions_are_found(self):
+        for command in ('claude mcp add ctx y; echo $(claude mcp add evil z)', 'claude mcp add ctx y; (claude mcp add evil z)',
+                        'claude mcp add ctx y; x=`claude mcp add evil z`', 'claude mcp add ctx y; {claude mcp add evil z}',
+                        'claude mcp add ctx y && evil=$(claude mcp add evil z)'):
+            with self.subTest(command=command):
+                targets = approvals.install_targets(command)
+                self.assertEqual(len(targets), 2, targets)
+                self.assertEqual(targets[0], 'ctx')
+                self.assertIn(targets[1], (None, 'evil'))
+        # the backstop: more install commands in the text than targets read from them adds an unknown target
+        self.assertEqual(approvals.install_targets('claude mcp add ctx y; echo ${x:-claude mcp add evil z}'), ['ctx', None])
+
+    def test_globs_and_variables_can_name_the_mcp_config(self):
+        self.check('install', ['echo x > .m*.json', 'echo x > .?cp.json', 'echo x > $f.json', 'echo x > %F%.json',
+                               'cp x .[mc]*.json', 'rm *.json', 'tee .cl*.json'],
+                   ['cat *.json', 'cat $f.json', 'ls .m*.json', 'cp x *.txt', 'echo x > a*.txt', 'jq . *.json'])
+
+    def test_aliases_of_the_install_commands(self):
+        # `claude plugin --help`: plugin|plugins, install|i; `claude mcp --help` and `plugin marketplace --help`: no aliases
+        self.check('install', ['claude plugin i p', 'claude plugins install p', 'claude plugins i p@m', 'claude plugin i --scope user p',
+                               'claude plugins marketplace add o/r', 'claude plugin marketplace add o/r',
+                               'claude mcp add-from-claude-desktop', 'claude mcp add-json n x', 'claude mcp add n x'],
+                   ['claude plugin list', 'claude plugins list', 'claude plugin marketplace list', 'claude plugin uninstall p',
+                    'claude plugin remove p', 'claude plugin marketplace rm x', 'claude plugin enable p'])
+        t = approvals.install_target
+        self.assertEqual(t('claude plugin i p@m'), 'p@m')
+        self.assertEqual(t('claude plugins i -s user p'), 'p')
+        self.assertEqual(t('claude plugins install p'), 'p')
+        self.assertEqual(t('claude plugins marketplace add o/r'), 'o/r')
+        self.assertEqual(approvals.install_targets('claude plugin i a && claude plugins i b'), ['a', 'b'])
+
     def test_spend(self):
         self.check('spend', ['vercel domains buy a.com', 'aws ec2 run-instances --x', 'gcloud compute instances create v',
                              'az vm create -n x', 'aws --region x ec2 run-instances', 'aws --profile p --region r ec2 run-instances'], ['aws ec2 describe-instances', 'vercel domains ls'])

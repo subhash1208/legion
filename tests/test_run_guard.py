@@ -85,6 +85,22 @@ class RunGuard(unittest.TestCase):
                 self.blocked(self.run_('Bash', command=command), "I can't tell which tool this installs")
         self.allowed(self.run_('Bash', command='claude mcp add ctx -e A=1 -- npx x'))
 
+    def test_a_second_install_hidden_in_a_substitution_is_blocked(self):
+        self.approve_install('ctx')
+        for command in ('claude mcp add ctx y; echo $(claude mcp add evil z)', 'claude mcp add ctx y; (claude mcp add evil z)',
+                        'claude mcp add ctx y; x=`claude mcp add evil z`', 'claude mcp add ctx y; {claude mcp add evil z}',
+                        'claude mcp add ctx y && evil=$(claude mcp add evil z)', 'claude plugins i evil'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command))
+        self.allowed(self.run_('Bash', command='claude mcp add ctx y'))
+
+    def test_a_glob_or_variable_naming_the_mcp_config_is_blocked(self):
+        self.approve_install('ctx')
+        for command in ('echo x > .m*.json', 'echo x > .?cp.json', 'echo x > $f.json'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), "I can't tell")
+        self.allowed(self.run_('Bash', command='cat *.json'))
+
     def test_config_approval_covers_unnamed_installs(self):
         self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target config')
         self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
