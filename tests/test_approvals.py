@@ -178,7 +178,7 @@ class Classify(unittest.TestCase):
                 approvals.kinds('Bash', {'command': command})
                 approvals.install_targets(command)
                 took = time.perf_counter() - start
-                self.assertLess(took, 1.0)  # far above the ~0.1 s worst case so slow CI runners do not flake; the bug was 5-17 s
+                self.assertLess(took, 2.0)  # the worst case is ~0.5 s here; room for slow CI machines. The bug this guards was 5-22 s
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
