@@ -51,14 +51,20 @@ def _kill_tree(proc: subprocess.Popen) -> None:
 
 def _drain(stream, sink: list) -> None:
     """Collect output as it arrives, so a timeout keeps what was read (read1 returns what is there, not a full block)."""
-    for chunk in iter(lambda: stream.read1(4096), b''):
-        sink.append(chunk)
+    try:
+        for chunk in iter(lambda: stream.read1(4096), b''):
+            sink.append(chunk)
+    finally:
+        with contextlib.suppress(OSError):  # the reader closes its own pipe, even when a survivor ends it late
+            stream.close()
 
 
 def _feed(stream, data: bytes) -> None:
     with contextlib.suppress(OSError):  # claude may exit without reading its prompt
-        stream.write(data)
-        stream.close()
+        try:
+            stream.write(data)
+        finally:
+            stream.close()
 
 
 def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int, str, str, bool]:
@@ -76,11 +82,19 @@ def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int
     except subprocess.TimeoutExpired:
         timed_out = True
         _kill_tree(proc)
+        with contextlib.suppress(OSError):  # the direct child dies even if the tree kill missed it
+            proc.kill()
         with contextlib.suppress(subprocess.TimeoutExpired):  # bounded: a survivor must not hang the harness
             proc.wait(timeout=WAIT_S)
-    deadline = time.monotonic() + WAIT_S
-    for thread in readers:
-        thread.join(max(0.0, deadline - time.monotonic()))
+    try:
+        deadline = time.monotonic() + WAIT_S
+        for thread in readers:
+            thread.join(max(0.0, deadline - time.monotonic()))
+    finally:
+        for stream, thread in zip((proc.stdout, proc.stderr), readers):
+            if not thread.is_alive():  # a live reader still owns its pipe and closes it when it ends
+                with contextlib.suppress(OSError):
+                    stream.close()
     return proc.returncode, b''.join(out).decode('utf-8', 'replace'), b''.join(err).decode('utf-8', 'replace'), timed_out
 
 

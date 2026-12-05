@@ -1,5 +1,5 @@
 """trials/claude.py: one headless claude turn and the simulated user's reply. Tests use tests/fake_trial_claude.py, never the real claude."""
-import json, os, sys, tempfile, time, unittest
+import contextlib, json, os, signal, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -18,22 +18,30 @@ def shape(line):
 
 class FakeClaudeCase(unittest.TestCase):
     def setUp(self):
-        # a survivor test leaves a grandchild in this folder for a few seconds; Windows cannot delete it until it exits
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         self.script = self.dir / 'steps.json'
         self.args_log = self.dir / 'args.log'
+        self.pids = self.dir / 'pids.txt'
         patch = mock.patch.dict(os.environ, {
-            'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"',
+            'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"', 'FAKE_TRIAL_PIDS': str(self.pids),
             'FAKE_TRIAL_SCRIPT': str(self.script), 'FAKE_TRIAL_ARGS': str(self.args_log)})
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(self.kill_leftovers)  # runs before the folder is removed, so Windows can delete it
         self.work = self.dir / 'work'
         self.work.mkdir()
 
     def steps(self, *steps):
         self.script.write_text(json.dumps(list(steps)), encoding='utf-8')
+
+    def kill_leftovers(self):
+        """Kill the fake and any grandchild a timeout test left running, so their files can be removed."""
+        if self.pids.exists():
+            for pid in self.pids.read_text(encoding='utf-8').split():
+                with contextlib.suppress(OSError):
+                    os.kill(int(pid), signal.SIGTERM)
 
     def turn(self, prompt='hello', timeout_s=60, **kw):
         return claude.run_turn(self.work, prompt, env=dict(os.environ), plugin_dir=self.dir / 'plugin',

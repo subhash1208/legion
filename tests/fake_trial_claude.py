@@ -15,7 +15,15 @@ def emit(line):
     print(json.dumps(line), flush=True)
 
 
+def record_pid(pid) -> None:
+    """Tests read FAKE_TRIAL_PIDS to kill anything that outlived a timeout."""
+    if os.environ.get('FAKE_TRIAL_PIDS'):
+        with open(os.environ['FAKE_TRIAL_PIDS'], 'a', encoding='utf-8') as f:
+            f.write(f'{pid}\n')
+
+
 def main() -> int:
+    record_pid(os.getpid())
     argv = sys.argv[1:]
     prompt = sys.stdin.buffer.read().decode('utf-8') if '-p' in argv else ''
     if os.environ.get('FAKE_TRIAL_ARGS'):
@@ -48,7 +56,8 @@ def main() -> int:
             {'type': 'tool_result', 'tool_use_id': f'toolu_{i}', 'content': 'ok'}]}})
     if 'sleep' in step:
         if step.get('grandchild'):
-            subprocess.Popen([sys.executable, '-c', f'import time; time.sleep({step["grandchild"]})'])
+            child = subprocess.Popen([sys.executable, '-c', f'import time; time.sleep({step["grandchild"]})'])
+            record_pid(child.pid)
         time.sleep(step['sleep'])
         return 0
     emit({'type': 'result', 'subtype': 'success', 'is_error': step.get('is_error', False), 'result': step['text'],
