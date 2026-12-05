@@ -1,4 +1,5 @@
 """Drive one whole trial: real claude with Legion in a fresh folder, a Haiku 'simulated user' answering its questions.
+The project folder is kept after a trial (the scorer runs its tests there); the plugin copy is deleted.
 Usage: python -m trials.run [--preflight] [name ...]   (no names = all four projects)
 checks.md is the scorer's and is never read here, so it cannot leak into the trial."""
 import datetime, json, os, shutil, subprocess, sys, tempfile, time
@@ -26,14 +27,23 @@ def _git(folder, *args, raw=False):
     return r.stdout if raw else r.stdout.strip()
 
 
-def _plugin_copy(root: Path) -> Path:
-    """The plugin as git tracks it, minus trials/ and tests/: the trial claude must not be able to read checks.md."""
+SKIP = ('trials', 'tests')
+
+
+def _plugin_copy(root: Path, src: Path = ROOT) -> Path:
+    """The plugin as its working tree is (tracked and untracked, not ignored), minus trials/ and tests/:
+    the trial claude must not be able to read checks.md. copy2 keeps the executable bit of bin/legion."""
     dest = root / 'plugin'
-    for rel in _git(ROOT, 'ls-files', '-z', raw=True).split(chr(0)):
-        if rel and rel.split('/')[0] not in ('trials', 'tests') and (ROOT / rel).is_file():
+    for rel in _git(src, 'ls-files', '-co', '--exclude-standard', '-z', raw=True).split(chr(0)):
+        if rel and rel.split('/')[0] not in SKIP and (src / rel).is_file():
             (dest / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / rel, dest / rel)
+            shutil.copy2(src / rel, dest / rel)
     return dest
+
+
+def _dirty(src: Path = ROOT) -> bool:
+    """True when the plugin has uncommitted changes, so the report can say the trial ran uncommitted code."""
+    return bool(_git(src, 'status', '--porcelain', '--', '.', *[f':!{x}' for x in SKIP], raw=True).strip())
 
 
 def _words_logged(home: Path, needle: str | None = None) -> bool:
@@ -74,7 +84,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
     out = Path(results_root) / name
     out.mkdir(parents=True, exist_ok=True)
     now = lambda: datetime.datetime.now().astimezone().isoformat(timespec='seconds')  # noqa: E731
-    meta = {'project': name, 'folder': str(folder), 'plugin_dir': str(plugin), 'legion_home': str(home),
+    meta = {'project': name, 'folder': str(folder), 'plugin_dir': str(plugin), 'plugin_dirty': _dirty(), 'legion_home': str(home),
             'seed_commit': _git(folder, 'rev-parse', 'HEAD'), 'started': now(), 'ended': None, 'end_reason': None,
             'resume': {'tried': False, 'ok': None, 'why': ''}, 'turns': 0, 'cost_usd': 0.0, 'duration_s': 0.0}
     questions, resume = [], meta['resume']
@@ -117,7 +127,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                 last_done = max(last_done, count)
                 status = (state or {}).get('status')
                 if turn.is_error:
-                    reason = 'error'
+                    reason, meta['exception'] = 'error', turn.text[:500]
                 elif meta['turns'] == 1 and not _words_logged(home):
                     reason = 'hooks-not-firing'
                 elif status == 'done':
@@ -151,6 +161,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
         if legion_state.path(folder).exists():
             shutil.copyfile(legion_state.path(folder), out / 'state.yaml')
         (out / 'meta.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
+        shutil.rmtree(plugin, ignore_errors=True)
     return out
 
 

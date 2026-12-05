@@ -1,5 +1,5 @@
 """trials/run.py: a whole trial with the fake claude. Never runs the real claude."""
-import json, os, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -160,24 +160,76 @@ class TrialRun(base.FakeClaudeCase):
             meta, _ = self.go(turn(st('done', 3)))
         self.assertEqual(len(meta['seed_commit']), 40)
 
-    def test_plugin_dir_is_a_copy_without_trials(self):
+    def test_plugin_dir_is_passed_then_deleted_and_project_kept(self):
         meta, _ = self.go(turn(st('done', 3)))
-        plugin = Path(meta['plugin_dir'])
         argv = self.stream_calls()[0]['argv']
-        self.assertEqual(argv[argv.index('--plugin-dir') + 1], str(plugin))
-        self.assertNotEqual(plugin, ROOT)
-        self.assertTrue((plugin / '.claude-plugin' / 'plugin.json').exists())
-        self.assertFalse((plugin / 'trials').exists())
-        self.assertFalse((plugin / 'tests').exists())
+        self.assertEqual(argv[argv.index('--plugin-dir') + 1], meta['plugin_dir'])
+        self.assertNotEqual(Path(meta['plugin_dir']), ROOT)
+        self.assertFalse(Path(meta['plugin_dir']).exists())
+        self.assertTrue(Path(meta['folder']).is_dir())
+        self.assertIsInstance(meta['plugin_dirty'], bool)
+
+    def fake_repo(self):
+        repo = self.dir / 'srcrepo'
+        (repo / '.claude-plugin').mkdir(parents=True)
+        (repo / 'bin').mkdir()
+        (repo / 'trials').mkdir()
+        (repo / 'tests').mkdir()
+        for rel in ('.claude-plugin/plugin.json', 'bin/legion', 'trials/checks.md', 'tests/t.py', 'tracked.txt', '.gitignore'):
+            (repo / rel).write_text('ignored.txt\n' if rel == '.gitignore' else 'x\n', encoding='utf-8')
+        os.chmod(repo / 'bin' / 'legion', 0o755)
+        run._git(repo, 'init', '-q')
+        run._git(repo, 'update-index', '--chmod=+x', '--add', 'bin/legion')
+        run._git(repo, 'add', '-A')
+        run._git(repo, 'commit', '-q', '-m', 'x')
+        return repo
+
+    def test_plugin_copy_keeps_files_and_skips_trials_tests_ignored(self):
+        repo = self.fake_repo()
+        (repo / 'untracked.txt').write_text('u', encoding='utf-8')
+        (repo / 'ignored.txt').write_text('i', encoding='utf-8')
+        copy = run._plugin_copy(self.dir / 'root', repo)
+        self.assertTrue((copy / '.claude-plugin' / 'plugin.json').exists())
+        self.assertTrue((copy / 'tracked.txt').exists())
+        self.assertTrue((copy / 'untracked.txt').exists())
+        for gone in ('ignored.txt', 'trials', 'tests'):
+            self.assertFalse((copy / gone).exists(), gone)
+        self.assertTrue((copy / 'bin' / 'legion').exists())
+
+    @unittest.skipIf(os.name == 'nt', 'no executable bit on Windows')
+    def test_plugin_copy_keeps_executable_bit(self):
+        copy = run._plugin_copy(self.dir / 'root', self.fake_repo())
+        self.assertTrue(os.access(copy / 'bin' / 'legion', os.X_OK))
+
+    def test_plugin_dirty_flag(self):
+        repo = self.fake_repo()
+        self.assertFalse(run._dirty(repo))
+        (repo / 'trials' / 'new.md').write_text('n', encoding='utf-8')
+        (repo / 'tests' / 'new.py').write_text('n', encoding='utf-8')
+        self.assertFalse(run._dirty(repo))
+        (repo / 'untracked.txt').write_text('u', encoding='utf-8')
+        self.assertTrue(run._dirty(repo))
+
+    def test_error_turn_text_goes_to_meta(self):
+        meta, _ = self.go(turn(st('running'), text='x' * 600, is_error=True))
+        self.assertEqual(meta['exception'], 'x' * 500)
 
     def test_git_error_has_stderr(self):
         with self.assertRaises(RuntimeError) as cm:
             run._git(self.dir, 'rev-parse', 'HEAD')
         self.assertIn('not a git repository', str(cm.exception))
 
+    def main(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = run.main(list(args))
+        return code, out.getvalue()
+
     def test_cli_unknown_name_runs_nothing(self):
         with mock.patch.object(run, 'run_trial') as rt, mock.patch.object(run, 'RESULTS', self.results):
-            self.assertEqual(run.main(['bugfix', 'nope']), 2)
+            code, text = self.main('bugfix', 'nope')
+        self.assertEqual(code, 2)
+        self.assertIn('unknown project: nope', text)
         rt.assert_not_called()
 
     def test_cli_continues_after_a_failing_trial(self):
@@ -189,13 +241,17 @@ class TrialRun(base.FakeClaudeCase):
                 raise RuntimeError('x')
             return root / name
         with mock.patch.object(run, 'run_trial', fake), mock.patch.object(run, 'RESULTS', self.results):
-            run.main(['api', 'bugfix'])
-        self.assertEqual(seen, ['api', 'bugfix'])
+            code, text = self.main('api', 'bugfix')
+        self.assertEqual((seen, code), (['api', 'bugfix'], 1))
+        self.assertIn("api: trial crashed: RuntimeError('x')", text)
+        self.assertIn('bugfix', text)
 
     def test_cli_refuses_existing_results_folder(self):
         (self.results / 'x').mkdir(parents=True)
         with mock.patch.object(run, 'run_trial') as rt, mock.patch.object(run, 'RESULTS', self.results),                 mock.patch.object(run, '_stamp', return_value='x'):
-            self.assertEqual(run.main(['bugfix']), 2)
+            code, text = self.main('bugfix')
+        self.assertEqual(code, 2)
+        self.assertIn('already exists', text)
         rt.assert_not_called()
 
     def test_resume_check_skips_unreadable_state(self):
