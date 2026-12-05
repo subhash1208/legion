@@ -93,6 +93,64 @@ class ExportTest(unittest.TestCase):
         self.assertTrue((target / 'readme.md').exists())
         self.assertFalse((target / '.public-check.local').exists())
 
+    def test_export_leaves_out_tracked_symlink(self):
+        (self.base / 'outside.txt').write_text('SECRET', encoding='utf-8')
+        sha = subprocess.run([*GIT, 'hash-object', '-w', '--stdin'], cwd=self.root, input=b'../outside.txt',
+                             capture_output=True, check=True).stdout.decode('ascii').strip()
+        self.git('update-index', '--add', '--cacheinfo', f'120000,{sha},link')
+        (self.root / 'link').write_bytes(b'../outside.txt')  # matches the recorded link, so the tree stays clean
+        self.write('README.md', 'hello')
+        self.commit()
+        target = self.base / 'out'
+        left = export(target, root=self.root)
+        self.assertFalse((target / 'link').exists())
+        self.assertIn('link (symlink)', left)
+        self.assertTrue((target / 'README.md').exists())
+
+    def test_export_refuses_tracked_private_word_list(self):
+        self.write('.public-check.local', 'projectnova\n', track=False)
+        self.git('update-index', '--add', '--', '.public-check.local')
+        self.write('README.md', 'hello')
+        self.commit()
+        target = self.base / 'out'
+        with self.assertRaises(ValueError) as caught:
+            export(target, root=self.root)
+        self.assertIn('the private word list .public-check.local is tracked; untrack it first', str(caught.exception))
+        self.assertFalse(target.exists())
+
+    def test_export_refuses_uncommitted_edits(self):
+        self.write('README.md', 'hello')
+        self.commit()
+        (self.root / 'README.md').write_bytes(b'edited but not committed')
+        target = self.base / 'out'
+        with self.assertRaises(ValueError) as caught:
+            export(target, root=self.root)
+        self.assertIn('commit or discard your changes first', str(caught.exception))
+        self.assertFalse(target.exists())
+
+    def test_export_refuses_root_that_is_not_a_repo(self):
+        plain = self.base / 'plain'
+        plain.mkdir()
+        (plain / 'a.txt').write_text('x', encoding='utf-8')
+        target = self.base / 'out'
+        with self.assertRaises(ValueError):
+            export(target, root=plain)
+        self.assertFalse(target.exists())
+
+    def test_export_into_folder_inside_repo(self):
+        self.write('README.md', 'hello')
+        self.commit()
+        target = self.root / 'out'
+        left = export(target, root=self.root)
+        self.assertEqual([p.relative_to(target).as_posix() for p in target.rglob('*') if p.is_file()], ['README.md'])
+        self.assertEqual(left, [])
+
+    def test_export_refuses_target_equal_to_root(self):
+        self.write('README.md', 'hello')
+        self.commit()
+        with self.assertRaises(ValueError):
+            export(self.root, root=self.root)
+
     def test_cli_reports_private_content_and_exit_code(self):
         self.write('notes.md', f'Config lives in {WINDOWS_USER_PATH}')
         self.commit()
@@ -120,15 +178,17 @@ class ChecklistTest(unittest.TestCase):
     def test_checklist_order(self):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
-        keys = ['Trials report passed', 'LICENSE-EXCEPTION.md', 'tools/export_public.py', 'GitHub repo',
-                'Protect `main`', 'CLA Assistant', 'Push the', 'Make the repo public', 'Tag `v0.1.0`']
-        self.assertEqual(len(items), 9)
+        keys = ['Trials report passed', 'LICENSE-EXCEPTION.md', 'tools/export_public.py', 'CODEOWNERS',
+                'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
+                'CLA Assistant', 'Make the repo public', 'Tag `v0.1.0`']
+        self.assertEqual(len(items), 11)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
         self.assertIn('python -m trials.score', items[0])
-        self.assertIn('.github/workflows/pr-checks.yml', items[4])
-        self.assertIn('.github/CODEOWNERS', items[4])
+        self.assertIn('@OWNER', items[3])
+        self.assertIn('.github/workflows/pr-checks.yml', items[7])
+        self.assertIn('.github/CODEOWNERS', items[7])
 
 
 if __name__ == '__main__':

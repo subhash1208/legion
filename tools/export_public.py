@@ -1,9 +1,10 @@
-"""Copy the tracked files into an empty folder, ready to become the public repo.
+"""Copy the committed tracked files into an empty folder, ready to become the public repo.
 
 Usage: python tools/export_public.py <empty-folder>
-Only files git tracks are copied. trials/results/ and .superpowers/ are left out, and so is any file git lists but
-is missing on disk. The copy is then checked with check_public, using this repo's private terms and allow lines.
-It never runs git init, gh or a push.
+Only files git tracks are copied, and the tree must have no uncommitted edits. Left out: trials/results/, .superpowers/,
+symlinks, submodules, files git lists but that are missing on disk, and anything that resolves outside the repo.
+The copy is then checked with check_public, using this repo's private terms. The allow: lines in the private list are
+the owner's own and can mask terms by design. Nothing here runs git init, gh or a push.
 """
 import shutil, subprocess, sys
 from pathlib import Path, PurePosixPath
@@ -15,29 +16,51 @@ from tools import check_public  # noqa: E402
 LOCAL = check_public.LOCAL
 
 
+def _git(root, *args):
+    r = subprocess.run(['git', '-c', 'core.quotepath=off', *args], cwd=root, capture_output=True)
+    if r.returncode:
+        raise ValueError(f'{root} is not a git repository: {r.stderr.decode("utf-8", "replace").strip()}')
+    return r.stdout.decode('utf-8')
+
+
 def export(target, root=ROOT):
-    target = Path(target)
+    target, root = Path(target), Path(root)
     if target.exists():
         if not target.is_dir():
             raise ValueError(f'{target} is not a folder')
         if any(target.iterdir()):
             raise ValueError(f'{target} is not empty')
-    else:
-        target.mkdir(parents=True)
-    listed = subprocess.run(['git', '-c', 'core.quotepath=off', 'ls-files', '-z'], cwd=root, check=True,
-                            capture_output=True).stdout
-    left_out = []
-    for rel in filter(None, listed.decode('utf-8').split('\0')):
-        if rel.startswith('trials/results/'):
+    # Everything that can refuse runs before the target is created, so a refusal leaves nothing behind.
+    if _git(root, 'status', '--porcelain', '--untracked-files=no').strip():
+        raise ValueError('commit or discard your changes first')
+    records = [r for r in _git(root, 'ls-files', '-s', '-z').split('\0') if r]
+    tracked = {r.split('\t', 1)[1] for r in records}
+    if LOCAL in tracked:
+        raise ValueError(f'the private word list {LOCAL} is tracked; untrack it first')
+    repo = root.resolve()
+    to_copy, left_out = [], []
+    for record in records:
+        meta, rel = record.split('\t', 1)
+        mode, src = meta.split()[0], root / rel
+        if mode == '120000' or src.is_symlink():
+            left_out.append(f'{rel} (symlink)')
+        elif mode == '160000':
+            left_out.append(f'{rel} (submodule)')
+        elif not src.resolve().is_relative_to(repo):
+            left_out.append(f'{rel} (points outside the repo)')
+        elif rel.startswith('trials/results/'):
             left_out.append(f'{rel} (trial results)')
         elif '.superpowers' in PurePosixPath(rel).parts:
             left_out.append(f'{rel} (local plan workspace)')
-        elif not (root / rel).is_file():
+        elif not src.is_file():
             left_out.append(f'{rel} (missing on disk)')
         else:
-            dst = target / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(root / rel, dst)
+            to_copy.append(rel)
+    target.mkdir(parents=True, exist_ok=True)
+    for rel in to_copy:
+        dst = target / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / rel, dst)
     # The allow lines live in the source root only, so give the copy an allow-only file while checking it.
     allow = [line for line in check_public.local_lines(root) if line.startswith('allow:')]
     if allow:
