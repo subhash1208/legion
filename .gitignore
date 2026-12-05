@@ -8,3 +8,4 @@ settings.local.json
 .claude/logs/
 tests/_hooks_*/
 .superpowers/
+trials/results/
