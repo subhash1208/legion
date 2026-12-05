@@ -164,27 +164,28 @@ def parts(command, norm=flat):
     return [norm(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
 
 
-# host CLIs that deploy: the words or flags that deploy (None: any run does), and the ones that never do. A tool's name is its
-# basename without .cmd/.ps1/.exe/.bat or @version. surge and gh-pages count only as the command word (or after npx, pnpm dlx).
+# host CLIs that deploy: the words or flags that deploy, and the help flags that quiet a run. A tool's name is its basename
+# without .cmd/.ps1/.exe/.bat or @version (see _tool). surge and gh-pages are in STRICT below, and fail closed.
 _HELP = {'--help', '-h'}
 HOSTS = {
-    'vercel': ('deploy --prod', _HELP), 'netlify': ('deploy', _HELP), 'fly': ('deploy --deploy', _HELP),
-    'flyctl': ('deploy --deploy', _HELP), 'railway': ('up redeploy', _HELP), 'wrangler': ('deploy publish', _HELP),
+    'vercel': ('deploy --prod promote redeploy', _HELP), 'netlify': ('deploy', _HELP), 'fly': ('deploy --deploy launch', _HELP),
+    'flyctl': ('deploy --deploy launch', _HELP), 'railway': ('up redeploy', _HELP), 'wrangler': ('deploy publish', _HELP),
     'firebase': ('deploy', _HELP), 'heroku': ('deploy container:release container:push', _HELP),
 }
 # surge and gh-pages fail closed: any whole word naming them in a part deploys, unless the tool's own quiet word is the only
 # thing after it, or it is only an argument (cd surge, npm i surge, --title surge)
 STRICT = {'surge': _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'},
           'gh-pages': _HELP | {'--version', '-V'}}
-PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat'}
-GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone'}
+PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat', 'rm', 'cp', 'mv', 'touch', 'code', 'test', '['}
+GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone', 'add', 'rm', 'mv'}
 PKG_PLAIN = {'install', 'i', 'add', 'remove', 'uninstall', 'rm'}
-TEXT_OPTIONS = {'--title', '-t', '-m', '--message'}
+TEXT_OPTIONS = {'--title', '-t', '-m', '--message', '--body', '-b'}
 SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'busybox', 'cmd', 'powershell', 'pwsh', 'script'}
 DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
 
 
-ALIASES = {'netlify-cli': 'netlify', '@netlify/cli': 'netlify', 'firebase-tools': 'firebase', '@railway/cli': 'railway'}
+ALIASES = {'netlify-cli': 'netlify', '@netlify/cli': 'netlify', 'firebase-tools': 'firebase', '@railway/cli': 'railway',
+           '@vercel/cli': 'vercel'}
 
 
 def _tool(word):
@@ -198,8 +199,8 @@ PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 
 
 def _command_index(words):
-    """Where the command is: after VAR=x words, env / sudo / time / nohup / exec / command / nice / xargs and their
-    options, and npx / bunx / pnpm dlx / yarn dlx and their flags."""
+    """Where the command is: after VAR=x words; env / sudo / time / nohup / exec / command / nice / xargs and their options;
+    npx / bunx / yarn / pnpm (dlx, exec) / npm exec|x and their flags, including a bare `--`."""
     i = 0
     while i < len(words):
         tool = _tool(words[i])
@@ -218,47 +219,79 @@ def _command_index(words):
     return i
 
 
+def _substitutions(text):
+    """The bodies of every $( ), <( ) and >( ) in the text, parentheses matched (a body may hold a nested one)."""
+    out = []
+    for m in re.finditer(r'[$<>]\(', text):
+        depth, end = 1, m.end()
+        while end < len(text) and depth:
+            depth += {'(': 1, ')': -1}.get(text[end], 0)
+            end += 1
+        out.append(text[m.end():end - (depth == 0)])
+    return out
+
+
 def part_deploys(raw, depth=0):
-    """host_deploys or push_deploys for one command part, after ( { and a shell runner's -c script are looked through
-    (bash -c "surge ." is read as the parts of its script; scripts nest up to 5 deep, a deeper one counts as a deploy)."""
-    words = raw.strip().lstrip('({ ').rstrip(')}; ').split()
-    j = next((n for n, w in enumerate(words) if any(_tool(x) in SHELLISH for x in words[:n]) and re.fullmatch(
-        r'-[a-z]*c|/[a-z]*[ck]|-co\w*|-e|-ec|-enc\w*', w, re.I)), None)
+    """host_deploys, strict_deploys or push_deploys for one command part. Substitutions ($( ), <( ), >( ), backticks,
+    ${x:-$( )}) are classified as commands of their own, and `$ ( ) < > { }` split words so `x=$(surge` shows surge.
+    A shell runner's -c script is read as the parts of the script; scripts nest up to 5 deep, a deeper one counts as a deploy."""
+    if depth >= 5:
+        return True
+    if any(part_deploys(p, depth + 1) for body in _substitutions(raw) for p in split_command(body)):
+        return True
+    words = re.sub(r'[$()<>{}]', ' ', raw).strip().rstrip(';').split()
+    powershell = lambda n: any(_tool(x) in ('powershell', 'pwsh') for x in words[:n])
+    j = next((n for n, w in enumerate(words) if any(_tool(x) in SHELLISH for x in words[:n]) and (
+        re.fullmatch(r'-[a-z]*c|/[a-z]*[ck]|-co\w*', w, re.I) or powershell(n) and re.fullmatch(r'-e|-ec|-enc\w*', w, re.I))), None)
     if j is not None:  # a shell runner's script (bash -lc, cmd /k, powershell -Co, -enc <base64>): read its parts
-        if depth >= 5:
-            return True
         script = ' '.join(words[j + 1:])
-        if re.fullmatch(r'-e(?:c|nc\w*)?', words[j], re.I):
+        if powershell(j) and re.fullmatch(r'-e|-ec|-enc\w*', words[j], re.I):
             try:
                 script = base64.b64decode(words[j + 1], validate=True).decode('utf-16-le')
             except (IndexError, ValueError):
                 return True  # cannot be read: fail closed
         return any(part_deploys(p, depth + 1) for p in split_command(script))
+    if _is_plain_use(words):
+        return False
     text = ' '.join(words)
     return strict_deploys(words) or host_deploys(text) or push_deploys(text)
 
 
-def strict_deploys(words):
-    """surge or gh-pages named anywhere in the part deploys, except as a plain argument or with only a quiet word after it."""
+def _is_plain_use(words):
+    """True when the part only names a tool as an argument: cd, mkdir, rm, git checkout, npm install, pip install ..."""
     i = _command_index(words)
     cmd = _tool(words[i]) if i < len(words) else ''
     second = words[i + 1].casefold() if i + 1 < len(words) else ''
-    plain = i > 0 and _tool(words[i - 1]) in ('yarn', 'pnpm', 'bun') and cmd in PKG_PLAIN or cmd in PLAIN_ARG_OF or cmd == 'git' and second in GIT_PLAIN or cmd in ('npm', 'pnpm', 'yarn', 'bun') and second in PKG_PLAIN \
-        or cmd in ('pip', 'pip3') and second == 'install'
+    runner_install = i > 0 and _tool(words[i - 1]) in ('yarn', 'pnpm', 'bun') and cmd in PKG_PLAIN
+    git_plain = cmd == 'git' and second in GIT_PLAIN
+    package_plain = cmd in ('npm', 'pnpm', 'yarn', 'bun') and second in PKG_PLAIN
+    pip_plain = cmd in ('pip', 'pip3') and second == 'install'
+    return cmd in PLAIN_ARG_OF or runner_install or git_plain or package_plain or pip_plain
+
+
+# Not detectable by a command classifier, and not tried: a variable that builds the name (`X=surge; $X .`, `surge$IFS.`), code
+# run by another language (`python -c "os.system(...)"`, `node -e`), text piped into a shell (`echo surge | sh`) and ANSI-C
+# quoting ($'...'). This guard catches honest mistakes; it is a seatbelt, not a sandbox.
+def strict_deploys(words):
+    """surge or gh-pages named anywhere in the part deploys, except as the value of a text option (--title, --body) or with
+    its own quiet word right after it and no deploy word later. A name inside a `name=value` word counts too."""
     for k, w in enumerate(words):
-        quiet = STRICT.get(_tool(w))
+        name = w.split('=')[-1]
+        quiet = STRICT.get(_tool(name))
         if quiet is None:
             continue
-        in_text = next((x for x in reversed(words[:k]) if x.startswith('-')), None) in TEXT_OPTIONS
-        only_quiet = len(words) == k + 2 and words[k + 1] in quiet
-        if not (k > i and plain or in_text or only_quiet):
+        option = next((x.split('=')[0] for x in reversed(words[:k + 1]) if x.startswith('-')), None)
+        in_text = option in TEXT_OPTIONS
+        quiet_word = k + 1 < len(words) and words[k + 1] in quiet
+        deploy_later = bool({'deploy', '--prod'} & set(words[k + 2:]))
+        if not (in_text or quiet_word and not deploy_later):
             return True
     return False
 
 
 def host_deploys(raw):
-    """True when one command part (slashed) runs a host CLI so that it deploys: a deploy word after it. A help or version
-    flag as the last word, or a read word, means no deploy."""
+    """True when one command part runs a host CLI so that it deploys: a deploy word after it. A help or version flag as the
+    last word means no deploy."""
     words = raw.split()
     at = next((i for i, w in enumerate(words) if _tool(w) in HOSTS), None)
     if at is None:
@@ -270,7 +303,9 @@ def host_deploys(raw):
     if (args and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])) \
             or tool == 'vercel' and {'logs', 'inspect'} & set(args):
         return False
-    return any(a in deploy.split() or a.endswith(':deploy') or tool == 'vercel' and a.startswith('--prod=') for a in args)
+    alias_set = tool == 'vercel' and 'alias set' in ' '.join(args)
+    return alias_set or any(a in deploy.split() or a.endswith((':deploy', ':promote')) or tool == 'vercel' and a.startswith('--prod=')
+                            for a in args)
 
 
 def push_deploys(raw):
@@ -280,19 +315,16 @@ def push_deploys(raw):
     if git is None or 'push' not in words[git:]:
         return False
     args = words[words.index('push', git) + 1:]
-    remote, skip = '', False
-    for n, a in enumerate(args):  # the first word that is not an option or an option's value; --repo names the remote itself
+    repo = next((a[7:] if a.startswith('--repo=') else args[n + 1] for n, a in enumerate(args)
+                 if a.startswith('--repo=') or a == '--repo' and n + 1 < len(args)), None)  # --repo wins wherever it is
+    remote, skip = (repo or '').casefold(), False
+    for a in args if repo is None else ():  # else the first word that is not an option or an option's value
         if skip:
             skip = False
-        elif a.startswith('--repo='):
-            remote = a[7:].casefold()
-        elif a == '--repo':
-            remote = ''.join(args[n + 1:n + 2]).casefold()
         elif a in ('-o', '--push-option', '--receive-pack', '--exec'):
             skip = True
         elif not a.startswith('-'):
             remote = a.casefold()
-        if remote:
             break
     return not {'--dry-run', '-n'} & set(args) and (remote in DEPLOY_REMOTES or remote.startswith('heroku-')
                                                     or bool(re.search(r'git\.heroku\.com|(?:^|//)dokku@|^dokku@', remote)))
@@ -340,7 +372,7 @@ def _install_part_target(raw):
     words = slashed(raw).split()
     # `$(claude`, `(claude`, `{claude`, backtick and `x=$(claude` still start a claude command
     bare = [re.split(r'[=(`{]', w)[-1].strip(')};`') for w in words]
-    plain_words = [re.split(r'[=(`{]', w)[-1].strip(')};`') for w in re.sub(r'''["'`\\]''', '', raw).split()]  # backslashes gone
+    plain_words = [re.split(r'[=(`{]', w.replace(chr(92), ''))[-1].strip(')};`') for w in re.sub(r'''["'`]''', '', raw).split()]  # backslashes gone
     named = lambda w: w.split('/')[-1].casefold().removesuffix('.exe').removesuffix('.cmd') in CLAUDE_NAMES
     at = [i for i, w in enumerate(bare) if named(w) or named(plain_words[i])]
     installs, target = False, None

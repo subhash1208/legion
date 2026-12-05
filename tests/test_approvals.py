@@ -108,6 +108,21 @@ class Classify(unittest.TestCase):
             'rmdir surge', 'ls surge', 'cat surge', 'pip3 install surge', 'surge logout', 'surge list', 'gh-pages -h',
             'pwsh -enc ' + enc('cd surge'), 'bash -lc "cd surge"'])
 
+    def test_round5_substitutions_flags_noise_and_new_deploys(self):
+        self.check('deploy', [
+            'x=$(surge .)', 'echo "$(surge .)"', 'echo $(vercel --prod)', 'echo $(git push heroku main)', 'diff <(surge .) x',
+            'cd $(surge .)', 'VAR=`surge .`', 'bash -c "echo $(surge .)"', 'echo ${x:-$(surge .)}', 'x=surge .',
+            'echo $(echo $(surge .))', 'cat >(surge .)', 'sh -ec "surge ."', 'git push origin --repo=heroku',
+            'vercel promote x', 'vercel redeploy x', 'vercel alias set a b', 'heroku pipelines:promote', 'fly launch',
+            'npx @vercel/cli --prod', 'find . -exec surge {} ' + chr(92) + ';', 'surge list --prod deploy'], [
+            'bash -e build.sh', 'bash -e deploy.sh', 'sh -ec "make test"', 'echo $(date)', 'cd $(git rev-parse --show-toplevel)',
+            'npm i vercel --prod', 'cd fly deploy', 'npm i -D netlify-cli', 'rm -rf surge', 'git add surge', 'touch surge',
+            'gh pr create --body surge', 'cp surge x', 'mv surge x', 'git rm surge', 'git mv surge x', 'code surge',
+            'test -d surge', '[ -d surge ]', 'gh pr create -b surge', 'surge list x', 'surge token x', 'vercel alias ls'])
+        for command in ('find . -exec surge {} ' + chr(92) + ';', 'find . -exec ls {} ' + chr(92) + ';'):
+            with self.subTest(no_crash=command):
+                approvals.install_targets(command)
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 
