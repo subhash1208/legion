@@ -72,11 +72,11 @@ class Substitutions(unittest.TestCase):
 
     def test_carriage_returns_and_fancy_quotes(self):
         cr = chr(13)
+        # kinds() reads every command as both Bash and PowerShell, whatever the tool name, so one tool name is enough
         for c in ('echo hi #x' + cr + 'vercel deploy', 'a' + cr + '#x;vercel deploy', 'echo ‘a’;vercel deploy',
-                  'echo “a”;vercel deploy'):
-            for tool in ('Bash', 'PowerShell'):
-                with self.subTest(c=c, tool=tool):
-                    self.assertIn('deploy', self.kinds(c, tool))
+                  'echo “a”;vercel deploy', 'echo "“;vercel deploy;“"'):
+            with self.subTest(c=c):
+                self.assertEqual(self.kinds(c, 'PowerShell'), {'deploy'})  # exactly: Unchecked would also hold deploy
         self.assertIsInstance(approvals.kinds('PowerShell', {'command': 'echo “a; vercel deploy'}), approvals.Unchecked)
 
 

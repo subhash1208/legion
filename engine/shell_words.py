@@ -9,7 +9,7 @@ ANSI_C_STRING = 'A'  # stack entry for a $'...' string: it closes at ', and a ba
 OPENERS = {'$(': ')', '<(': ')', '>(': ')', '${': '}', "$'": ANSI_C_STRING}
 QUOTED_BRACE = 'Q'  # stack entry for a ${...} inside "...": whether a " inside it opens a quote differs by shell, so it is Unclear
 WORD_START = ' ' + chr(9) + chr(10) + ';|&('  # a # after one of these (or at the start) begins a comment; a CR is not a boundary to Bash
-FANCY_QUOTES = str.maketrans('‘’‚‛“”„', "'''''" + '""')  # PowerShell reads these as ' and "
+FANCY_QUOTES = str.maketrans('‘’‚‛“”„', "''''" + '"""')  # PowerShell reads these as ' and "
 
 
 class Unclear(Exception):
