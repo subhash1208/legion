@@ -26,23 +26,23 @@ def start(folder: Path, port: int, log: Path | None = None) -> subprocess.Popen:
         raise ValueError('the README has no Run command')
     kwargs = {'start_new_session': True} if os.name != 'nt' else {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
     env = {**os.environ, 'PORT': str(port)}
-    if log is None:
-        return subprocess.Popen(command, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
-    with open(log, 'w', encoding='utf-8') as out:  # the child keeps its own copy of the handle
+    with open(log or os.devnull, 'w', encoding='utf-8') as out:  # the child keeps its own copy of the handle
         return subprocess.Popen(command, shell=True, cwd=folder, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT, **kwargs)
 
 
-def wait_up(port: int, timeout_s: int = 60) -> bool:
+def wait_up(port: int, timeout_s: int = 60, proc: subprocess.Popen | None = None) -> bool:
+    """True once http://localhost:<port>/ answers below 400. An app that exits first is not coming up."""
     deadline = time.monotonic() + timeout_s
     while True:
+        if proc is not None and proc.poll() is not None:
+            return False
         try:
-            with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=2) as response:
+            with urllib.request.urlopen(f'http://localhost:{port}/', timeout=2) as response:
                 if response.status < 400:
                     return True
         except urllib.error.HTTPError:
-            pass  # an error status: the app is up but not ready yet
+            pass  # a 4xx or 5xx: keep waiting until the timeout, the app may still be starting
         except OSError:
             pass  # refused or timed out: not up yet
         if time.monotonic() >= deadline:
@@ -51,7 +51,7 @@ def wait_up(port: int, timeout_s: int = 60) -> bool:
 
 
 def stop(proc: subprocess.Popen) -> None:
-    claude._kill_tree(proc)
+    claude._kill_tree(proc)  # on Windows the tree is taken from the cmd shell, so it must still be alive
     try:
         proc.wait(timeout=claude.WAIT_S)
     except subprocess.TimeoutExpired:
@@ -60,7 +60,11 @@ def stop(proc: subprocess.Popen) -> None:
 
 def main(argv: list[str]) -> int:
     results = Path(argv[1])
-    folder = Path(json.loads((results / 'meta.json').read_text(encoding='utf-8'))['folder'])
+    try:
+        folder = Path(json.loads((results / 'meta.json').read_text(encoding='utf-8'))['folder'])
+    except (OSError, ValueError, KeyError, TypeError):
+        print('This results folder has no usable meta.json.')
+        return 2
     if readme_command(folder, 'Run') is None:
         print('This project has no Run command in its README.')
         return 2
@@ -68,7 +72,7 @@ def main(argv: list[str]) -> int:
     log = results / 'serve.log'
     proc = start(folder, port, log)
     try:
-        if not wait_up(port, WAIT_UP_S):
+        if not wait_up(port, WAIT_UP_S, proc):
             tail = log.read_text(encoding='utf-8', errors='replace').splitlines()[-LOG_TAIL:]
             print('\n'.join(tail))
             return 1

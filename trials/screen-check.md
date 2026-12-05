@@ -36,4 +36,6 @@ app the way its owner would, whether each action in the checklist works. You rep
 - `console_errors` is `[]` when there were none.
 - `screenshots` lists the file names, relative to the results folder, in the order you took them.
 
+If the app cannot be reached, or an action cannot be tried, still write `screens.json`, with `works` false and the reason in `evidence` for each action. Always write `screens.json`, even when nothing else worked.
+
 Write valid JSON only. Do not add other keys. Do not write any other file in the results folder.
