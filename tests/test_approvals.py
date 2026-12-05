@@ -71,7 +71,7 @@ class Classify(unittest.TestCase):
 
     def test_install_with_full_path_to_claude(self):
         self.check('install', [
-            r'C:\Users\x\AppData\Roaming\npm\claude.exe mcp add ctx -- npx x',
+            r'C:\tools\x\AppData\Roaming\npm\claude.exe mcp add ctx -- npx x',
             '"C:/Program Files/Claude/claude.cmd" plugin install x', '/usr/local/bin/claude mcp add x',
             r'"C:\Program Files\Claude\claude-code.exe" plugin marketplace add o/r', './node_modules/.bin/claude mcp add x',
             r'.\claude.exe plugin install p'], [r'C:\tools\notclaude.exe mcp add x'])

@@ -1,4 +1,5 @@
-import unittest
+import io, re, unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from engine import graph
@@ -10,12 +11,9 @@ BANNED = ('bun ', '{{HARNESS_DIR}}', '{{INVOKE}}', 'aidlc-utility', 'aidlc-orche
 
 
 def skill_cli_names():
-    from installer import legion_cli
-    import io
-    from contextlib import redirect_stdout, redirect_stderr
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert legion_cli.main(['setup', 'clear-drafts', '--help'], env={}) == 0
-    return 'clear-drafts'
+    """Every `legion setup <sub>` that skill-generation.md names."""
+    text = (LIFE / 'stages' / 'inception' / 'skill-generation.md').read_text(encoding='utf-8')
+    return sorted(set(re.findall(r'legion setup ([a-z][a-z-]*)', text)))
 
 
 class LifecycleContent(unittest.TestCase):
@@ -70,6 +68,24 @@ class LifecycleContent(unittest.TestCase):
         self.assertIn('legion setup clear-drafts', text)
         self.assertLess(text.index('legion setup clear-drafts'), text.index('skill-generation/drafts/legion-'))
         self.assertIn('clear-drafts', skill_cli_names())
+
+    def test_every_setup_command_the_stage_names_exists(self):
+        from installer import legion_cli
+        names = skill_cli_names()
+        self.assertEqual(names, ['clear-drafts', 'install-skills'])
+        for name in names:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(legion_cli.main(['setup', name, '--help'], env={}), 0, name)
+
+    def test_brownfield_installs_after_the_question_and_greenfield_never_asks(self):
+        # the engine does not know which stage is asking, so the order is pinned in the stage text
+        text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')
+        step4 = text[text.index('### Step 4'):text.index('### Step 5')]
+        step5 = text[text.index('### Step 5'):text.index('### Step 6')]
+        self.assertLess(step4.index('legion run wait'), step4.index('legion run continue'))
+        self.assertLess(step4.index('legion run continue'), step4.index('install-skills --answer yes'))
+        self.assertIn('install-skills --answer yes', step5)
+        self.assertNotIn('legion run wait', step5)
 
     def test_skill_generation_says_written_only_on_yes(self):
         text = graph.load_stages(LIFE)['skill-generation'].path.read_text(encoding='utf-8')

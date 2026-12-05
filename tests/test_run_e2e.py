@@ -77,9 +77,11 @@ class RunEndToEnd(unittest.TestCase):
         self.assertEqual(self.cli('start', '--work-type', 'setup', '--request', 'study this project')[0], 0)
         while True:
             code, text = self.cli('next', '--json')
+            self.assertEqual(code, 0, text)
             try:
                 info = json.loads(text)
             except ValueError:
+                self.assertEqual(state.load(self.project)['status'], 'done', f'next printed text before the run was done: {text!r}')
                 break
             slug = info['stage']
             if slug in skip:
@@ -113,6 +115,8 @@ class RunEndToEnd(unittest.TestCase):
     def test_setup_run_greenfield(self):
         self.drive_setup('greenfield', skip={'reverse-engineering', 'tool-suggestions'}, brownfield=False)
 
+        self.assertEqual(state.load(self.project)['status'], 'done')
+        self.assertTrue(list(self.project.glob('.claude/skills/legion-*/SKILL.md')))
         code, text = self.setup_cmd('status', '--json')
         info = json.loads(text)
         self.assertEqual((info['set_up'], info['kind']), (True, 'greenfield'))
