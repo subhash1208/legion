@@ -99,8 +99,8 @@ class TrialRun(base.FakeClaudeCase):
         meta, _ = self.go(cap_s=0)
         self.assertEqual((meta['end_reason'], meta['turns']), ('time-cap', 0))
 
-    def resume_run(self, resumed):
-        return self.go(turn(st('running', 1)), reply(), turn(st('waiting', 2, waiting_for='ok?')), reply('carry on'), resumed)
+    def resume_run(self, *resumed):
+        return self.go(turn(st('running', 1)), reply(), turn(st('waiting', 2, waiting_for='ok?')), reply('carry on'), *resumed)
 
     def test_resume_check_new_session_ok(self):
         meta, _ = self.resume_run(turn(st('done', 3), session_id='s2'))
@@ -133,6 +133,85 @@ class TrialRun(base.FakeClaudeCase):
         self.assertFalse(run.preflight(self.results)[0])
         self.steps({'text': 'fine'})
         self.assertFalse(run.preflight(self.results)[0])
+
+    def test_exception_still_writes_meta(self):
+        with mock.patch.object(run.claude, 'reply_as_user', side_effect=RuntimeError('boom')):
+            meta, out = self.go(turn(st('running')))
+        self.assertEqual(meta['end_reason'], 'error')
+        self.assertIn('boom', meta['exception'])
+        self.assertTrue((out / 'questions.json').exists())
+        self.assertTrue((out / 'state.yaml').exists())
+
+    def test_failed_first_turn_is_error_not_hooks(self):
+        meta, _ = self.go({'text': 'bad', 'is_error': True})
+        self.assertEqual(meta['end_reason'], 'error')
+
+    def test_waiting_for_only_when_waiting(self):
+        _, out = self.go(turn(st('running', waiting_for='stale')), reply(), turn(st('done', 3)))
+        self.assertIsNone(json.loads((out / 'questions.json').read_text(encoding='utf-8'))[0]['waiting_for'])
+
+    def test_seed_commit_ignores_global_git_hooks(self):
+        hooks = self.dir / 'hooks'
+        hooks.mkdir()
+        (hooks / 'pre-commit').write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+        cfg = self.dir / 'gitconfig'
+        cfg.write_text(f'[core]\n\thooksPath = {hooks.as_posix()}\n', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(cfg)}):
+            meta, _ = self.go(turn(st('done', 3)))
+        self.assertEqual(len(meta['seed_commit']), 40)
+
+    def test_plugin_dir_is_a_copy_without_trials(self):
+        meta, _ = self.go(turn(st('done', 3)))
+        plugin = Path(meta['plugin_dir'])
+        argv = self.stream_calls()[0]['argv']
+        self.assertEqual(argv[argv.index('--plugin-dir') + 1], str(plugin))
+        self.assertNotEqual(plugin, ROOT)
+        self.assertTrue((plugin / '.claude-plugin' / 'plugin.json').exists())
+        self.assertFalse((plugin / 'trials').exists())
+        self.assertFalse((plugin / 'tests').exists())
+
+    def test_git_error_has_stderr(self):
+        with self.assertRaises(RuntimeError) as cm:
+            run._git(self.dir, 'rev-parse', 'HEAD')
+        self.assertIn('not a git repository', str(cm.exception))
+
+    def test_cli_unknown_name_runs_nothing(self):
+        with mock.patch.object(run, 'run_trial') as rt, mock.patch.object(run, 'RESULTS', self.results):
+            self.assertEqual(run.main(['bugfix', 'nope']), 2)
+        rt.assert_not_called()
+
+    def test_cli_continues_after_a_failing_trial(self):
+        seen = []
+
+        def fake(name, root, **kw):
+            seen.append(name)
+            if name == 'api':
+                raise RuntimeError('x')
+            return root / name
+        with mock.patch.object(run, 'run_trial', fake), mock.patch.object(run, 'RESULTS', self.results):
+            run.main(['api', 'bugfix'])
+        self.assertEqual(seen, ['api', 'bugfix'])
+
+    def test_cli_refuses_existing_results_folder(self):
+        (self.results / 'x').mkdir(parents=True)
+        with mock.patch.object(run, 'run_trial') as rt, mock.patch.object(run, 'RESULTS', self.results),                 mock.patch.object(run, '_stamp', return_value='x'):
+            self.assertEqual(run.main(['bugfix']), 2)
+        rt.assert_not_called()
+
+    def test_resume_check_skips_unreadable_state(self):
+        real, calls = run._load, []
+
+        def flaky(folder):
+            calls.append(1)
+            return None if len(calls) == 3 else real(folder)
+        with mock.patch.object(run, '_load', flaky):
+            meta, _ = self.resume_run(turn(), reply(), turn(st('done', 3), session_id='s2'))
+        self.assertTrue(meta['resume']['ok'], meta['resume'])
+
+    def test_resume_without_session_id_is_error(self):
+        meta, _ = self.resume_run(turn(st('running', 2), session_id=''))
+        self.assertEqual(meta['end_reason'], 'error')
+        self.assertIn('session', meta['exception'])
 
 
 class ReadmeCommand(unittest.TestCase):

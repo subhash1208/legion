@@ -14,11 +14,26 @@ PROJECTS = ROOT / 'trials' / 'projects'
 TURN_MAX_S = 1800
 RESUME_WINDOW = 5
 PREFLIGHT_PROMPT = 'Run the command legion run status and reply with only what it printed.'
-GIT = ['git', '-c', 'user.name=trial', '-c', 'user.email=trial', '-c', 'commit.gpgsign=false']
+# insulate git from the user's own config: hooks, signing, line endings, templates
+GIT = ['git', '-c', 'user.name=trial', '-c', 'user.email=trial', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false',
+       '-c', f'core.hooksPath={os.devnull}', '-c', 'core.autocrlf=false', '-c', 'init.templateDir=']
 
 
-def _git(folder, *args):
-    return subprocess.run([*GIT, *args], cwd=folder, capture_output=True, text=True, check=True).stdout.strip()
+def _git(folder, *args, raw=False):
+    r = subprocess.run([*(['git'] if raw else GIT), *args], cwd=folder, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f'git {" ".join(args)} failed: {r.stderr.strip()}')
+    return r.stdout if raw else r.stdout.strip()
+
+
+def _plugin_copy(root: Path) -> Path:
+    """The plugin as git tracks it, minus trials/ and tests/: the trial claude must not be able to read checks.md."""
+    dest = root / 'plugin'
+    for rel in _git(ROOT, 'ls-files', '-z', raw=True).split(chr(0)):
+        if rel and rel.split('/')[0] not in ('trials', 'tests') and (ROOT / rel).is_file():
+            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / rel, dest / rel)
+    return dest
 
 
 def _words_logged(home: Path, needle: str | None = None) -> bool:
@@ -34,6 +49,7 @@ def _load(folder):
 
 
 def _make_folder(name, seed: Path | None) -> tuple[Path, Path]:
+    """Returns (project folder, trial root)."""
     base = Path(tempfile.gettempdir()) / 'legion-trials'
     base.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix=f'{datetime.datetime.now():%Y%m%d-%H%M%S}-{name}-', dir=base))
@@ -45,86 +61,96 @@ def _make_folder(name, seed: Path | None) -> tuple[Path, Path]:
     _git(folder, 'init', '-q')
     _git(folder, 'add', '-A')
     _git(folder, 'commit', '-q', '--allow-empty', '-m', 'seed')
-    return folder, root / 'legion-home'
+    return folder, root
 
 
 def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: int = 15) -> Path:
     src = PROJECTS / name
     prompt = (src / 'prompt.md').read_text(encoding='utf-8')
     persona = (src / 'persona.md').read_text(encoding='utf-8')
-    folder, home = _make_folder(name, src / 'seed')
+    folder, troot = _make_folder(name, src / 'seed')
+    home, plugin = troot / 'legion-home', _plugin_copy(troot)
     env = {**os.environ, 'LEGION_HOME': str(home)}
     out = Path(results_root) / name
     out.mkdir(parents=True, exist_ok=True)
-    meta = {'project': name, 'folder': str(folder), 'legion_home': str(home), 'seed_commit': _git(folder, 'rev-parse', 'HEAD'),
-            'started': datetime.datetime.now().astimezone().isoformat(timespec='seconds'), 'ended': None, 'end_reason': None,
+    now = lambda: datetime.datetime.now().astimezone().isoformat(timespec='seconds')  # noqa: E731
+    meta = {'project': name, 'folder': str(folder), 'plugin_dir': str(plugin), 'legion_home': str(home),
+            'seed_commit': _git(folder, 'rev-parse', 'HEAD'), 'started': now(), 'ended': None, 'end_reason': None,
             'resume': {'tried': False, 'ok': None, 'why': ''}, 'turns': 0, 'cost_usd': 0.0, 'duration_s': 0.0}
     questions, resume = [], meta['resume']
     start = time.monotonic()
     session, send = None, prompt
     last_done, stale, stuck_seen, check = 0, 0, set(), None  # check: {'at', 'base', 'stages'} while a resume check runs
     reason = None
-    with open(out / 'turns.jsonl', 'w', encoding='utf-8') as log:
-        while reason is None:
-            remaining = cap_s - (time.monotonic() - start)
-            if remaining <= 0:
-                reason = 'time-cap'
-                break
-            turn = claude.run_turn(folder, send, env=env, session=session, plugin_dir=ROOT, timeout_s=max(1, int(min(remaining, TURN_MAX_S))))
-            meta['turns'] += 1
-            meta['cost_usd'] += turn.cost_usd
-            session = turn.session_id or session
-            for line in turn.lines:
-                log.write(json.dumps({'turn': meta['turns'], 'session': turn.session_id, 'line': line}) + '\n')
-            log.flush()
-            state = _load(folder)
-            count = done_count(state)
-            if check:  # the resume check: progress, and nothing finished before was redone
-                lost = [s for s in check['stages'] if s not in {x['slug'] for x in (state or {}).get('stages', []) if x['status'] == 'done'}]
-                if lost:
-                    resume.update(ok=False, why=f'stage {lost[0]} was no longer done after the new session')
-                    check = None
-                elif count > check['base']:
-                    resume.update(ok=True, why='the new session carried on and finished more stages')
-                    check = None
-                elif meta['turns'] - check['at'] + 1 >= RESUME_WINDOW:
-                    resume.update(ok=False, why=f'no new stage finished within {RESUME_WINDOW} turns of the new session')
-                    check = None
-            stale = 0 if count > last_done else stale + 1
-            last_done = max(last_done, count)
-            status = (state or {}).get('status')
-            if meta['turns'] == 1 and not _words_logged(home):
-                reason = 'hooks-not-firing'
-            elif turn.is_error:
-                reason = 'error'
-            elif status == 'done':
-                reason = 'done'
-            elif status == 'paused':
-                reason = 'paused'
-            elif status == 'stuck' and (state.get('current') in stuck_seen):
-                reason = 'stuck-twice'
-            elif stale >= no_progress:
-                reason = 'no-progress'
-            elif status == 'stuck':
-                stuck_seen.add(state.get('current'))
-                send = 'continue'
-            else:
-                answer = claude.reply_as_user(persona, turn.text)
-                questions.append({'turn': meta['turns'], 'waiting_for': (state or {}).get('waiting_for'), 'message': turn.text, 'reply': answer})
-                send = answer
-                if status == 'waiting' and count >= 2 and not resume['tried']:
-                    resume['tried'] = True
-                    check = {'at': meta['turns'] + 1, 'base': count,
-                             'stages': [s['slug'] for s in state['stages'] if s['status'] == 'done']}
-                    session, send = None, f'continue my Legion run. {answer}'
-    if check and resume['ok'] is None:
-        resume.update(ok=False, why=f'the trial ended ({reason}) before the new session finished a stage')
-    meta.update(ended=datetime.datetime.now().astimezone().isoformat(timespec='seconds'), end_reason=reason,
-                duration_s=round(time.monotonic() - start, 1))
-    (out / 'questions.json').write_text(json.dumps(questions, indent=2), encoding='utf-8')
-    if legion_state.path(folder).exists():
-        shutil.copyfile(legion_state.path(folder), out / 'state.yaml')
-    (out / 'meta.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
+    try:
+        with open(out / 'turns.jsonl', 'w', encoding='utf-8') as log:
+            while reason is None:
+                remaining = cap_s - (time.monotonic() - start)
+                if remaining <= 0:
+                    reason = 'time-cap'
+                    break
+                turn = claude.run_turn(folder, send, env=env, session=session, plugin_dir=plugin,
+                                       timeout_s=max(1, int(min(remaining, TURN_MAX_S))))
+                meta['turns'] += 1
+                meta['cost_usd'] += turn.cost_usd
+                for line in turn.lines:
+                    log.write(json.dumps({'turn': meta['turns'], 'session': turn.session_id, 'line': line}) + '\n')
+                log.flush()
+                if check and meta['turns'] == check['at'] and not turn.session_id and not turn.is_error:
+                    raise RuntimeError('the new session for the resume check gave no session id')
+                session = turn.session_id or session
+                state = _load(folder)
+                count = done_count(state)
+                if check:  # the resume check: progress, and nothing finished before was redone
+                    done_now = {x['slug'] for x in (state or {}).get('stages', []) if x['status'] == 'done'}
+                    lost = [x for x in check['stages'] if x not in done_now] if state else []  # an unreadable state proves nothing
+                    if lost:
+                        resume.update(ok=False, why=f'stage {lost[0]} was no longer done after the new session')
+                        check = None
+                    elif count > check['base']:
+                        resume.update(ok=True, why='the new session carried on and finished more stages')
+                        check = None
+                    elif meta['turns'] - check['at'] + 1 >= RESUME_WINDOW:
+                        resume.update(ok=False, why=f'no new stage finished within {RESUME_WINDOW} turns of the new session')
+                        check = None
+                stale = 0 if count > last_done else stale + 1
+                last_done = max(last_done, count)
+                status = (state or {}).get('status')
+                if turn.is_error:
+                    reason = 'error'
+                elif meta['turns'] == 1 and not _words_logged(home):
+                    reason = 'hooks-not-firing'
+                elif status == 'done':
+                    reason = 'done'
+                elif status == 'paused':
+                    reason = 'paused'
+                elif status == 'stuck' and (state.get('current') in stuck_seen):
+                    reason = 'stuck-twice'
+                elif stale >= no_progress:
+                    reason = 'no-progress'
+                elif status == 'stuck':
+                    stuck_seen.add(state.get('current'))
+                    send = 'continue'
+                else:
+                    answer = claude.reply_as_user(persona, turn.text)
+                    questions.append({'turn': meta['turns'], 'waiting_for': state.get('waiting_for') if status == 'waiting' else None,
+                                      'message': turn.text, 'reply': answer})
+                    send = answer
+                    if status == 'waiting' and count >= 2 and not resume['tried']:
+                        resume['tried'] = True
+                        check = {'at': meta['turns'] + 1, 'base': count,
+                                 'stages': [x['slug'] for x in state['stages'] if x['status'] == 'done']}
+                        session, send = None, f'continue my Legion run. {answer}'
+    except Exception as e:  # keep what the trial recorded, whatever broke
+        reason, meta['exception'] = 'error', repr(e)
+    finally:
+        if check and resume['ok'] is None:
+            resume.update(ok=False, why=f'the trial ended ({reason}) before the new session finished a stage')
+        meta.update(ended=now(), end_reason=reason or 'error', duration_s=round(time.monotonic() - start, 1))
+        (out / 'questions.json').write_text(json.dumps(questions, indent=2), encoding='utf-8')
+        if legion_state.path(folder).exists():
+            shutil.copyfile(legion_state.path(folder), out / 'state.yaml')
+        (out / 'meta.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
     return out
 
 
@@ -134,7 +160,7 @@ def preflight(results_root: Path) -> tuple[bool, str]:
         home = Path(d) / 'legion-home'
         work = Path(d) / 'project'
         work.mkdir()
-        turn = claude.run_turn(work, PREFLIGHT_PROMPT, env={**os.environ, 'LEGION_HOME': str(home)}, plugin_dir=ROOT, timeout_s=300)
+        turn = claude.run_turn(work, PREFLIGHT_PROMPT, env={**os.environ, 'LEGION_HOME': str(home)}, plugin_dir=_plugin_copy(Path(d)), timeout_s=300)
         if turn.is_error:
             return False, f'the turn failed: {turn.text}'
         if 'not found' in turn.text or 'not recognized' in turn.text:
@@ -144,19 +170,36 @@ def preflight(results_root: Path) -> tuple[bool, str]:
         return True, 'ok'
 
 
+def _stamp() -> str:
+    return f'{datetime.datetime.now():%Y-%m-%d-%H%M%S}'
+
+
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     pre = '--preflight' in args
-    names = [a for a in args if a != '--preflight'] or sorted(p.name for p in PROJECTS.iterdir() if p.is_dir())
-    root = RESULTS / f'{datetime.datetime.now():%Y-%m-%d-%H%M}'
+    known = sorted(p.name for p in PROJECTS.iterdir() if p.is_dir())
+    names = [a for a in args if a != '--preflight'] or known
+    bad = [n for n in names if n not in known]
+    if bad:
+        print(f'unknown project: {", ".join(bad)} (known: {", ".join(known)})')
+        return 2
+    root = RESULTS / _stamp()
+    if root.exists():
+        print(f'{root} already exists; wait a second and run again')
+        return 2
     if pre:
         ok, why = preflight(root)
-        print(('preflight ok' if ok else f'preflight FAILED: {why}'))
+        print('preflight ok' if ok else f'preflight FAILED: {why}')
         if not ok:
             return 1
+    failed = False
     for name in names:
-        print(run_trial(name, root))
-    return 0
+        try:
+            print(run_trial(name, root))
+        except Exception as e:  # one broken trial must not stop the others
+            failed = True
+            print(f'{name}: trial crashed: {e!r}')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
