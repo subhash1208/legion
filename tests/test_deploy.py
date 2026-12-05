@@ -2,10 +2,11 @@ import io, json, tempfile, threading, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
 
 from engine import deploy, state
 from installer import legion_cli
+
+BUDGET_MSG = 'The budget must be a number, 0 or more, up to 1,000,000.'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -13,6 +14,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/old':
             self.send_response(302)
             self.send_header('Location', '/')
+            self.end_headers()
+            return
+        if self.path == '/leave':
+            self.send_response(302)
+            self.send_header('Location', 'file:///etc/passwd')
             self.end_headers()
             return
         self.send_response(500 if self.path == '/boom' else 200)
@@ -65,6 +71,11 @@ class Deploy(unittest.TestCase):
         self.touch('.legion/deploy.yaml', ': : [')
         self.assertEqual(deploy.load(self.project), {})
 
+    def test_load_drops_unreadable_budget(self):
+        for bad in ('-5', 'nan', 'inf', 'ten'):
+            self.touch('.legion/deploy.yaml', f'budget_amount: {bad}\nbudget_currency: EUR\n')
+            self.assertNotIn('budget_amount', deploy.load(self.project), bad)
+
     def test_record_budget_zero_and_currency(self):
         self.assertEqual(self.cli('record', '--budget', '0')[0], 0)
         data = deploy.load(self.project)
@@ -78,24 +89,74 @@ class Deploy(unittest.TestCase):
     def test_record_budget_rejects_bad_values(self):
         self.assertEqual(self.cli('record', '--budget', '3')[0], 0)
         before = deploy.path(self.project).read_text(encoding='utf-8')
-        for bad in ('-5', '', 'ten', 'nan', 'inf'):
+        for bad in ('-5', '', 'ten', 'nan', 'inf', '1_000', '1000001'):
             code, _, err = self.cli('record', '--budget', bad)
             self.assertEqual(code, 2, bad)
-            self.assertIn('The budget must be a number, 0 or more.', err)
+            self.assertIn(BUDGET_MSG, err)
         self.assertEqual(deploy.path(self.project).read_text(encoding='utf-8'), before)
 
-    def test_record_url_sets_live_and_clears_decline(self):
-        self.assertEqual(self.cli('record', '--declined')[0], 0)
+    def test_currency_alone_keeps_the_budget(self):
+        self.cli('record', '--budget', '40')
+        self.assertEqual(self.cli('record', '--currency', 'gbp')[0], 0)
+        data = deploy.load(self.project)
+        self.assertEqual((data['budget_amount'], data['budget_currency']), (40, 'GBP'))
+
+    def test_currency_must_be_three_letters(self):
+        code, _, err = self.cli('record', '--currency', 'usd1')
+        self.assertEqual(code, 2)
+        self.assertIn('three letters', err)
+
+    def test_url_clears_decline_from_this_run(self):
+        self.write_run('r1')
+        self.cli('record', '--declined')
+        self.assertTrue(deploy.status(self.project)['declined_this_run'])
         self.assertEqual(self.cli('record', '--url', 'https://x.example', '--host', 'vercel')[0], 0)
         s = deploy.status(self.project)
         self.assertTrue(s['live'])
         self.assertFalse(s['declined_this_run'])
         self.assertFalse(s['ready_only'])
         self.assertTrue(deploy.load(self.project)['deployed_at'])
+        data = deploy.load(self.project)
+        self.assertNotIn('declined_at', data)
+        self.assertNotIn('declined_run', data)
+
+    def test_budget_alone_clears_decline(self):
+        self.write_run('r1')
+        self.cli('record', '--declined')
+        self.cli('record', '--budget', '5')
+        data = deploy.load(self.project)
+        self.assertNotIn('declined_at', data)
+        self.assertNotIn('declined_run', data)
+        self.assertFalse(deploy.status(self.project)['declined_this_run'])
+
+    def test_host_alone_clears_decline(self):
+        self.write_run('r1')
+        self.cli('record', '--declined')
+        self.cli('record', '--host', 'netlify')
+        data = deploy.load(self.project)
+        self.assertNotIn('declined_at', data)
+        self.assertNotIn('declined_run', data)
+        self.assertFalse(deploy.status(self.project)['declined_this_run'])
+
+    def test_host_clears_ready_only_and_ready_only_sets_it(self):
+        self.cli('record', '--ready-only')
+        self.assertTrue(deploy.status(self.project)['ready_only'])
+        self.cli('record', '--host', 'vercel')
+        self.assertFalse(deploy.status(self.project)['ready_only'])
+        self.cli('record', '--ready-only')
+        self.assertTrue(deploy.status(self.project)['ready_only'])
+        self.cli('record', '--url', 'https://x.example')
+        self.assertFalse(deploy.status(self.project)['ready_only'])
 
     def test_record_rejects_non_http_url(self):
-        code, _, err = self.cli('record', '--url', 'ftp://x')
+        code, _, _ = self.cli('record', '--url', 'ftp://x')
         self.assertEqual(code, 2)
+        self.assertFalse(deploy.path(self.project).exists())
+
+    def test_url_and_forget_url_conflict(self):
+        code, _, err = self.cli('record', '--url', 'https://x.example', '--forget-url')
+        self.assertEqual(code, 2)
+        self.assertIn('cannot be used together', err)
         self.assertFalse(deploy.path(self.project).exists())
 
     def test_forget_url(self):
@@ -112,6 +173,16 @@ class Deploy(unittest.TestCase):
         self.write_run('r2')
         self.assertFalse(deploy.status(self.project)['declined_this_run'])
 
+    def test_broken_run_state_does_not_crash_decline_or_status(self):
+        self.touch('.legion/state.yaml', 'run_id: [\n')
+        code, _, err = self.cli('record', '--declined')
+        self.assertEqual(code, 0)
+        self.assertNotIn('Traceback', err)
+        self.assertEqual(deploy.load(self.project)['declined_run'], '')
+        code, out, _ = self.cli('status', '--json')
+        self.assertEqual(code, 0)
+        self.assertFalse(json.loads(out)['declined_this_run'])
+
     def test_record_needs_a_flag(self):
         self.assertEqual(self.cli('record')[0], 2)
 
@@ -126,11 +197,23 @@ class Deploy(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('Smoke check: failed (500)', out)
 
+    def test_check_redirect_to_non_web_address_fails(self):
+        code, out, _ = self.cli('check', self.base + '/leave')
+        self.assertEqual(code, 1)
+        self.assertIn('redirected to a non-web address', out)
+
     def test_check_unreachable(self):
         code, out, err = self.cli('check', 'http://127.0.0.1:9/')
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith('Smoke check: failed ('), out)
         self.assertNotIn('Traceback', err)
+
+    def test_check_malformed_urls_do_not_traceback(self):
+        for url in ('http://exa mple', 'http://[x'):
+            code, out, err = self.cli('check', url)
+            self.assertEqual(code, 1, url)
+            self.assertTrue(out.startswith('Smoke check: failed ('), out)
+            self.assertNotIn('Traceback', err)
 
     def test_check_refuses_non_http(self):
         code, out, _ = self.cli('check', 'file:///etc/passwd')
@@ -161,6 +244,10 @@ class Deploy(unittest.TestCase):
         out = self.cli('status')[1]
         self.assertIn('Live at https://x.example on vercel.', out)
         self.assertIn('Budget: 12.5 EUR a month.', out)
+
+    def test_status_plain_budget_defaults_to_usd(self):
+        self.touch('.legion/deploy.yaml', 'budget_amount: 7\n')
+        self.assertIn('Budget: 7 USD a month.', self.cli('status')[1])
 
     def test_legion_cli_dispatches_deploy(self):
         out = io.StringIO()

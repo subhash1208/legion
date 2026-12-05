@@ -1,14 +1,8 @@
 """`legion setup`: shows and records how this project was set up for Legion. Exit codes: 0 ok, 2 bad input."""
-import argparse, json, os, sys
+import json, os, sys
 
 from engine import setup, skill_install, state
-
-
-class Quiet(argparse.ArgumentParser):
-    def error(self, message):
-        self.print_usage(sys.stderr)
-        print(f'{self.prog}: {message}', file=sys.stderr)
-        raise SystemExit(2)
+from engine.cli_common import Quiet, utf8_console
 
 
 def parser():
@@ -78,9 +72,7 @@ def clear_drafts(project) -> int:
 
 
 def main(argv, *, env=None) -> int:
-    for stream in (sys.stdout, sys.stderr):  # a project name with an emoji must not crash a cp1252 console
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8', errors='replace')
+    utf8_console()
     env = os.environ if env is None else env
     try:
         args = parser().parse_args(argv)

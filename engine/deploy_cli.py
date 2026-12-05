@@ -1,14 +1,10 @@
 """`legion deploy`: records where this project is live, its budget and whether the user declined. Exit codes: 0 ok, 1 check failed, 2 bad input."""
-import argparse, json, math, os, re, sys
+import json, math, os, re, sys
 
 from engine import deploy, state
+from engine.cli_common import Quiet, utf8_console
 
-
-class Quiet(argparse.ArgumentParser):
-    def error(self, message):
-        self.print_usage(sys.stderr)
-        print(f'{self.prog}: {message}', file=sys.stderr)
-        raise SystemExit(2)
+BUDGET_MAX = 1_000_000
 
 
 def parser():
@@ -44,27 +40,38 @@ def status(project, as_json) -> int:
     else:
         print('Not deployed yet.')
     if info['budget_amount'] is not None:
-        print(f'Budget: {info["budget_amount"]} {info["budget_currency"]} a month.')
+        print(f'Budget: {info["budget_amount"]} {info["budget_currency"] or "USD"} a month.')
     return 0
+
+
+def parse_budget(text):
+    """The budget as a number, or None when it is not one. Underscores and huge values are refused."""
+    if '_' in text:
+        return None
+    try:
+        amount = float(text)
+    except ValueError:
+        return None
+    return amount if math.isfinite(amount) and 0 <= amount <= BUDGET_MAX else None
 
 
 def record(project, args) -> int:
     flags = (args.budget, args.currency, args.host, args.url, args.declined, args.ready_only, args.forget_url)
     if all(f in (None, False) for f in flags):
         return bad('record needs at least one flag, such as --url or --declined')
-    data = deploy.load(project)
+    if args.url is not None and args.forget_url:
+        return bad('--url and --forget-url cannot be used together.')
+    amount = None
     if args.budget is not None:
-        try:
-            amount = float(args.budget)
-        except ValueError:
-            return bad('The budget must be a number, 0 or more.')
-        if not math.isfinite(amount) or amount < 0:
-            return bad('The budget must be a number, 0 or more.')
+        amount = parse_budget(args.budget)
+        if amount is None:
+            return bad(f'The budget must be a number, 0 or more, up to {BUDGET_MAX:,}.')
     if args.currency is not None and not re.fullmatch(r'[A-Za-z]{3}', args.currency):
         return bad('The currency must be three letters, such as USD or EUR.')
     if args.url is not None and not re.match(r'https?://', args.url):
         return bad('The URL must start with http:// or https://.')
 
+    data = deploy.load(project)
     if args.budget is not None or args.host is not None or args.url is not None:
         data.pop('declined_at', None)
         data.pop('declined_run', None)
@@ -81,8 +88,7 @@ def record(project, args) -> int:
     if args.url is not None:
         data.update(url=args.url, deployed_at=state.now(), ready_only=False)
     if args.declined:
-        run = state.load(project)
-        data.update(declined_at=state.now(), declined_run=run['run_id'] if run else '')
+        data.update(declined_at=state.now(), declined_run=deploy.current_run_id(project))
     if args.ready_only:
         data['ready_only'] = True
     deploy.save(project, data)
@@ -100,9 +106,7 @@ def check(url) -> int:
 
 
 def main(argv, env=None) -> int:
-    for stream in (sys.stdout, sys.stderr):  # a project name with an emoji must not crash a cp1252 console
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8', errors='replace')
+    utf8_console()
     env = os.environ if env is None else env
     try:
         args = parser().parse_args(argv)

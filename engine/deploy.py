@@ -1,5 +1,5 @@
 """The deploy record: <project>/.legion/deploy.yaml. Where this project is live, its budget and whether the user declined."""
-import re, urllib.error, urllib.parse, urllib.request
+import http.client, math, re, socket, ssl, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 from engine import miniyaml, setup, state
@@ -8,8 +8,9 @@ from installer.floor import write_atomic
 SCHEMA = 1
 FIELDS = {'schema', 'budget_amount', 'budget_currency', 'host', 'url', 'deployed_at', 'declined_at', 'declined_run',
           'ready_only'}
-ENV_PATTERNS = (r'process\.env', r'import\.meta\.env', r'os\.environ', r'os\.getenv', r'\bENV\[', r'System\.getenv',
-                r'Deno\.env')
+ENV_RE = re.compile('|'.join((r'process\.env', r'import\.meta\.env', r'os\.environ', r'os\.getenv', r'\bENV\[',
+                              r'System\.getenv', r'Deno\.env')))
+MAX_SCAN = 1_000_000  # bytes: larger files are not read for env use
 
 
 def path(project) -> Path:
@@ -30,11 +31,15 @@ def load(project) -> dict:
     if not isinstance(data, dict):
         return {}
     data = {k: v for k, v in data.items() if k in FIELDS}
-    try:
-        if 'budget_amount' in data:
-            data['budget_amount'] = parse_amount(data['budget_amount'])
-    except (TypeError, ValueError):
-        del data['budget_amount']
+    if 'budget_amount' in data:
+        try:
+            amount = parse_amount(data['budget_amount'])
+        except (TypeError, ValueError):
+            amount = None
+        if amount is None or not math.isfinite(amount) or amount < 0:
+            del data['budget_amount']  # a budget we cannot read counts as unset
+        else:
+            data['budget_amount'] = amount
     return data
 
 
@@ -45,35 +50,86 @@ def save(project, data: dict) -> None:
     write_atomic(path(project), miniyaml.dump(data))
 
 
-def status(project) -> dict:
-    data = load(project)
+def current_run_id(project) -> str:
+    """The run a decline belongs to: its run_id, or '' when there is no readable run."""
     try:
         run = state.load(project)
     except state.StateError:
-        run = None  # a broken run state cannot match a decline; the decline reads as not for this run
+        return ''  # a broken run state cannot match a decline
+    return run['run_id'] if run else ''
+
+
+def status(project) -> dict:
+    data = load(project)
+    run = current_run_id(project)
     return {'budget_amount': data.get('budget_amount'), 'budget_currency': data.get('budget_currency'),
             'host': data.get('host'), 'url': data.get('url'), 'deployed_at': data.get('deployed_at'),
             'ready_only': bool(data.get('ready_only')), 'live': bool(data.get('url')),
-            'declined_this_run': bool(run) and data.get('declined_run') == run['run_id']}
+            'declined_this_run': bool(run) and data.get('declined_run') == run}
 
 
-def check_url(url: str, timeout: float = 20):
-    if urllib.parse.urlsplit(url).scheme.lower() not in ('http', 'https'):
-        return None, 'only http and https addresses can be checked'
+class _WebOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    # the stdlib refuses some non-web Locations with a 3xx HTTPError before redirect_request runs, so hook each code
+    def _follow(self, step, req, fp, code, msg, headers):
+        location = headers.get('Location') or headers.get('URI') or ''
+        if location and urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, location)).scheme.lower() not in (
+                'http', 'https'):
+            raise urllib.error.URLError('redirected to a non-web address')
+        return step(req, fp, code, msg, headers)
+
+    def http_error_301(self, req, fp, code, msg, headers):
+        return self._follow(super().http_error_301, req, fp, code, msg, headers)
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        return self._follow(super().http_error_302, req, fp, code, msg, headers)
+
+    def http_error_303(self, req, fp, code, msg, headers):
+        return self._follow(super().http_error_303, req, fp, code, msg, headers)
+
+    def http_error_307(self, req, fp, code, msg, headers):
+        return self._follow(super().http_error_307, req, fp, code, msg, headers)
+
+    def http_error_308(self, req, fp, code, msg, headers):
+        return self._follow(super().http_error_308, req, fp, code, msg, headers)
+
+
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _WebOnlyRedirects)
+
+
+def _reason(reason) -> str:
+    if isinstance(reason, str):
+        return reason
+    if isinstance(reason, socket.gaierror):
+        return 'address not found'
+    if isinstance(reason, ssl.SSLError):
+        return 'certificate problem'
+    if isinstance(reason, TimeoutError):
+        return 'timed out'
+    if isinstance(reason, OSError):
+        return 'could not connect'
+    return type(reason).__name__
+
+
+def check_url(url: str, timeout: float = 20) -> tuple[int | None, str]:
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        if urllib.parse.urlsplit(url).scheme.lower() not in ('http', 'https'):
+            return None, 'only http and https addresses can be checked'
+        with _OPENER.open(url, timeout=timeout) as r:
             return r.status, ''
     except urllib.error.HTTPError as exc:
         return exc.code, ''
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        return None, str(getattr(exc, 'reason', exc))
+    except urllib.error.URLError as exc:
+        return None, _reason(exc.reason)
+    except http.client.HTTPException as exc:
+        return None, type(exc).__name__
+    except (OSError, ValueError) as exc:
+        return None, _reason(exc)
 
 
 def reads_env(project) -> bool:
-    pattern = re.compile('|'.join(ENV_PATTERNS))
     for f in setup.code_files(project):
         try:
-            if pattern.search(f.read_text(encoding='utf-8', errors='ignore')):
+            if f.stat().st_size <= MAX_SCAN and ENV_RE.search(f.read_text(encoding='utf-8', errors='ignore')):
                 return True
         except OSError:
             continue
