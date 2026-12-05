@@ -17,8 +17,6 @@ VALID_MINUTES = 60
 # "@" stands for the gap between a tool and its verb: any option tokens, each with an optional value
 # (kubectl -n prod delete, terraform -chdir=x apply, aws --profile p s3 rb, git -C x push).
 GAP = r'(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+'
-# after a host CLI's name: its login, status and read words are never a deploy (vercel login --prod, netlify status)
-HOST = r'(?!\s+(?:login|logout|whoami|link|env|logs|inspect|status|list|ls|open|--help|-h)(?![\w-]))'
 PATTERNS = {
     'irreversible': [
         r'\bterraform@destroy', r'\bpulumi@destroy', r'\bkubectl@delete', r'\baws@s3@rb\b',
@@ -29,14 +27,11 @@ PATTERNS = {
         r'\bvercel@domains@buy\b', r'\baws@ec2@run-instances\b', r'\bgcloud@compute@instances@create\b',
         r'\baz@vm@create\b'],
     'deploy': [
-        r'\bvercel\b' + HOST + r'.*(\bdeploy\b|--prod\b)', r'\bnetlify\b' + HOST + r'.*\bdeploy\b',
-        r'\bfly(ctl)?' + HOST + r'@deploy\b', r'\brailway' + HOST + r'@up\b',
-        r'\bheroku\b' + HOST + r'(?!.*rollback).*\b(deploy|releases)\b', r'\bgit@push@(heroku|dokku|render|deploy|production|prod|live)\b',
-        r'(?<![\w./-])surge(?![\w./-])' + HOST, r'(?<![\w./-])gh-pages(?![\w./-]).*\s-d\b', r'\brender@deploys@create\b',
-        r'\bdokku\b.*\b(deploy|apps:create|git:sync)\b', r'\bgcloud\b.*\bdeploy\b',
+        r'\brender@deploys@create\b',  # host CLIs, git push to a host: see host_deploys, push_deploys
+        r'\bdokku\b.*\b(deploy|apps:create|git:sync|git:from-image|ps:rebuild)\b', r'\bgcloud\b.*\bdeploy\b',
         r'\b(cdk|sam|serverless|sls)@deploy\b', r'\baws@cloudformation@(deploy|create-stack|update-stack)\b',
         r'\bterraform@apply\b', r'\bpulumi@up\b', r'\bkubectl@(apply|create|rollout@(?!undo\b)|set@image)',
-        r'\bhelm@(install|upgrade)\b', r'\bwrangler@(deploy|publish)\b', r'\bfirebase@deploy\b',
+        r'\bhelm@(install|upgrade)\b',
         r'\baz\b.*\b(deploy|up)\b', r'\bdocker@push\b', r'\b(npm|pnpm|yarn)@publish\b', r'\btwine@upload\b',
         r'\bcargo@publish\b', r'\bgh@release@create\b', r'\b(npm|pnpm|yarn|bun)@run@deploy\S*', r'\bmake@deploy\S*',
         r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
@@ -168,6 +163,65 @@ def parts(command, norm=flat):
     return [norm(p) for p in split_command(command) if not is_legion_run(p) and not is_reader(p)]
 
 
+# host CLIs that deploy: the words or flags that deploy (None: any run does), and the ones that never do. A tool's name is its
+# basename without .cmd/.ps1/.exe/.bat or @version. surge and gh-pages count only as the command word (or after npx, pnpm dlx).
+_HELP = {'--help', '-h'}
+HOSTS = {
+    'vercel': ('deploy --prod', _HELP), 'netlify': ('deploy', _HELP), 'fly': ('deploy --deploy', _HELP),
+    'flyctl': ('deploy --deploy', _HELP), 'railway': ('up redeploy', _HELP), 'wrangler': ('deploy publish', _HELP),
+    'firebase': ('deploy', _HELP), 'heroku': ('deploy container:release container:push', _HELP),
+    'surge': (None, _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'}),
+    'gh-pages': (None, _HELP | {'--version', '-V'}),
+}
+STRICT = {'surge', 'gh-pages'}
+DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
+
+
+def _tool(word):
+    name = re.sub(r'@[^@]*$', '', word.split('/')[-1].casefold())
+    return re.sub(r'\.(?:cmd|ps1|exe|bat)$', '', name)
+
+
+def _command_index(words):
+    """Where the command is: after VAR=x words, and after npx / bunx / pnpm dlx / yarn dlx and their flags."""
+    i = 0
+    while i < len(words) and re.match(r'\w+=', words[i]):
+        i += 1
+    if _tool(words[i] if i < len(words) else '') in ('npx', 'bunx', 'pnpm', 'yarn'):
+        i += 1 + (words[i + 1:i + 2] in (['dlx'], ['exec']))
+        while i < len(words) and words[i].startswith('-'):
+            i += 1
+    return i
+
+
+def host_deploys(raw):
+    """True when one command part (slashed) runs a host CLI so that it deploys: a deploy word after it, or for surge and
+    gh-pages any run except --help, --version and surge's login and read words. --help or -h anywhere means no deploy."""
+    words = raw.split()
+    at = next((i for i, w in enumerate(words) if _tool(w) in HOSTS), None)
+    if at is None:
+        return False
+    tool = _tool(words[at])
+    deploy, quiet = HOSTS[tool]
+    args = words[at + 1:]
+    if tool in STRICT and at != _command_index(words) or quiet & set(args) or tool == 'vercel' and {'logs', 'inspect'} & set(args):
+        return False
+    return deploy is None or any(a in deploy.split() or a.endswith(':deploy') or tool == 'vercel' and a.startswith('--prod=')
+                                 for a in args)
+
+
+def push_deploys(raw):
+    """True for `git push <remote>` where the remote is named for a host (heroku-staging counts) or is a heroku or dokku URL."""
+    words = raw.split()
+    git = next((i for i, w in enumerate(words) if _tool(w) == 'git'), None)
+    if git is None or 'push' not in words[git:]:
+        return False
+    args = words[words.index('push', git) + 1:]
+    remote = next((a.casefold() for a in args if not a.startswith('-')), '')
+    return not {'--dry-run', '-n'} & set(args) and (remote in DEPLOY_REMOTES or remote.startswith('heroku-')
+                                                    or bool(re.search(r'git\.heroku\.com|(?:^|//)dokku@|^dokku@', remote)))
+
+
 def _names_config_by_pattern(word):
     """A glob that matches the MCP config's name, or a variable that may build a .json name."""
     name = word.split('/')[-1].casefold()
@@ -282,6 +336,8 @@ def kinds(tool_name, tool_input):
         for command in readings(tool_input['command']):
             for part in parts(command):
                 found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+            if any(host_deploys(p) or push_deploys(p) for p in parts(command, slashed)):
+                found.add('deploy')
         if install_targets(tool_input['command']):  # also a full path to claude, and a shell write to the MCP config
             found.add('install')
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):

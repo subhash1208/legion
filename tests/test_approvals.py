@@ -21,7 +21,7 @@ class Classify(unittest.TestCase):
     def test_deploy(self):
         self.check('deploy', [
             'vercel deploy', 'vercel --prod', 'netlify deploy --prod', 'flyctl deploy', 'fly deploy', 'railway up',
-            'heroku releases', 'git push heroku main', 'gcloud run deploy x', 'cdk deploy', 'sam deploy', 'sls deploy',
+            'heroku container:release web', 'git push heroku main', 'gcloud run deploy x', 'cdk deploy', 'sam deploy', 'sls deploy',
             'serverless deploy', 'aws cloudformation create-stack --x', 'terraform apply', 'pulumi up',
             'kubectl apply -f x.yaml', 'kubectl rollout restart deploy/x', 'kubectl set image d/x c=i', 'helm upgrade a b',
             'wrangler publish', 'firebase deploy', 'az webapp up', 'docker push img', 'npm publish', 'pnpm publish',
@@ -42,9 +42,35 @@ class Classify(unittest.TestCase):
                 self.assertEqual(approvals.classify('PowerShell', {'command': command}), 'deploy')
 
     def test_host_logins_are_not_deploys(self):
-        self.check(None, [], ['vercel login', 'vercel login --prod', 'vercel whoami', 'netlify status', 'fly auth login',
+        self.check(None, [], ['vercel login', 'vercel whoami', 'netlify status', 'fly auth login',
                               'flyctl status', 'railway login', 'wrangler whoami', 'firebase login', 'heroku login',
                               'surge login', 'gh auth login', 'vercel --help', 'surge whoami', 'render deploys list'])
+
+    def test_round1_deploys_by_path_and_host_words(self):
+        self.check('deploy', [
+            './node_modules/.bin/surge dist', 'node_modules/.bin/surge', '/usr/local/bin/surge x', 'surge.cmd ./dist',
+            'surge.ps1 x', 'node_modules/.bin/gh-pages -d build', r'C:\x\gh-pages.cmd -d b',
+            './node_modules/.bin/vercel --prod', 'node_modules/.bin/netlify.cmd deploy', '/usr/bin/flyctl deploy',
+            'railway.exe up', r'C:\x\heroku.cmd container:push web', './wrangler deploy', 'firebase.cmd deploy',
+            'npx gh-pages', 'gh-pages', 'gh-pages --dist build', 'npx gh-pages --dist dist', 'npx -y surge@0.23 .',
+            'pnpm dlx surge .', 'yarn dlx gh-pages', 'bunx --yes surge dist', 'FOO=1 surge dist',
+            'vercel ls --prod', 'vercel ls/ --prod', 'vercel status --prod', 'vercel login --prod', 'vercel --token x --prod',
+            'fly launch --deploy', 'wrangler pages deploy dist', 'wrangler versions deploy', 'dokku git:from-image x img',
+            'dokku ps:rebuild x', 'heroku container:release web', 'heroku container:push web', 'railway redeploy',
+            'firebase hosting:channel:deploy x', 'surge teardown x',
+            'git push https://git.heroku.com/app.git main', 'git push ssh://dokku@h/app main', 'git push dokku@host:app main',
+            'git push heroku-staging main'], [])
+        self.assertEqual(approvals.kinds('Bash', {'command': 'git push --force heroku main'}), {'deploy', 'irreversible'})
+
+    def test_round1_plain_words_are_not_deploys(self):
+        self.check(None, [], [
+            'cd surge', 'mkdir surge && cd surge', 'git checkout surge', 'npm install surge', 'npm i -g surge',
+            'pip install surge', 'gh pr create --title surge', 'npm i gh-pages', 'cd gh-pages',
+            'surge --version', 'surge -v', 'surge token', 'surge plan', 'surge account', 'gh-pages --help', 'gh-pages -V',
+            'fly deploy --help', 'fly deploy -h', 'netlify deploy -h', 'railway up -h', 'firebase deploy --help',
+            'vercel --token x login', 'git push production-backup main', 'git push --dry-run production main',
+            'heroku releases', 'heroku -a x releases', 'heroku releases:info', 'git push origin production',
+            'git push origin HEAD:deploy', 'git push origin main:live'])
 
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
