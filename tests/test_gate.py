@@ -255,5 +255,96 @@ class Done(unittest.TestCase):
         self.assertEqual(state.path(self.project).read_bytes(), before)
 
 
+HOSTING_OK = """# Hosting decision
+
+## Options
+
+### Alpha host
+Price: $5 per month
+Source: https://alpha.example/pricing (checked 2026-12-04)
+
+### Beta host
+Price: free for small apps
+Source: https://beta.example/pricing (checked 2026-12-04)
+
+Recommended: Alpha host, because it has the least setup.
+"""
+
+
+class DeployRules(unittest.TestCase):
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.project, self.lifecycle = base / 'proj', base / 'lifecycle'
+        self.project.mkdir()
+        (self.lifecycle / 'templates').mkdir(parents=True)
+        self.stage = graph.Stage(slug='go-live', phase='deploy', path=Path('x'), lead=None, mode=None,
+                                 reviewer=None, produces=['go-live-log'], optional_produces=[], consumes=[],
+                                 requires_stage=[], scopes=[], execution=None, summary_confirmation=False)
+
+    def test_hosting_decision_ok(self):
+        self.assertEqual(gate.hosting_decision_problems(HOSTING_OK), [])
+
+    def test_hosting_decision_needs_two_options(self):
+        one = HOSTING_OK.split('### Beta host')[0] + 'Recommended: Alpha host.\n'
+        out = gate.hosting_decision_problems(one)
+        self.assertTrue(any('two options' in p for p in out), out)
+
+    def test_hosting_decision_option_missing_source(self):
+        text = HOSTING_OK.replace('Source: https://beta.example/pricing (checked 2026-12-04)', 'Source: beta pricing page (checked 2026-12-04)')
+        out = gate.hosting_decision_problems(text)
+        self.assertEqual(len(out), 1)
+        self.assertIn('Beta host', out[0])
+
+    def test_hosting_decision_free_counts_as_price(self):
+        self.assertIn('Beta host', ' '.join(gate.hosting_decision_problems(HOSTING_OK.replace('free for small apps', 'nothing'))))
+        self.assertEqual(gate.hosting_decision_problems(HOSTING_OK), [])
+
+    def test_hosting_decision_needs_one_recommendation(self):
+        none = HOSTING_OK.replace('Recommended: Alpha host, because it has the least setup.\n', '')
+        twice = HOSTING_OK + 'Recommended: Beta host.\n'
+        self.assertTrue(gate.hosting_decision_problems(none))
+        self.assertTrue(gate.hosting_decision_problems(twice))
+
+    def test_go_live_log_ok(self):
+        text = 'Live at https://app.example.com\nSmoke check: 200\n'
+        self.assertEqual(gate.go_live_log_problems(text), [])
+        self.assertEqual(gate.go_live_log_problems('Live at https://app.example.com\nSmoke check: failed\n'), [])
+
+    def test_go_live_log_needs_smoke_line(self):
+        out = gate.go_live_log_problems('Live at https://app.example.com\n')
+        self.assertEqual(len(out), 1)
+        self.assertIn('Smoke check', out[0])
+
+    def test_env_example_required_when_app_reads_env(self):
+        (self.project / 'app.js').write_text('const k = process.env.API_KEY;\n', encoding='utf-8')
+        (self.project / 'DEPLOY.md').write_text('# Deploy\n', encoding='utf-8')
+        out = gate.deploy_ready_problems(self.project)
+        self.assertEqual(out, ['The app reads settings from the environment, so .env.example must list them.'])
+
+    def test_env_example_with_real_key_fails(self):
+        (self.project / 'DEPLOY.md').write_text('# Deploy\n', encoding='utf-8')
+        (self.project / '.env.example').write_text('# settings\nAPI_KEY=' + 'sk-' + 'a' * 24 + '\n'
+                                                   'TOKEN=' + 'ghp_' + 'A' * 36 + '\n', encoding='utf-8')
+        out = gate.deploy_ready_problems(self.project)
+        self.assertEqual(out, ['.env.example line 2 holds what looks like a real value; use a placeholder.',
+                               '.env.example line 3 holds what looks like a real value; use a placeholder.'])
+
+    def test_env_example_placeholders_pass(self):
+        (self.project / 'DEPLOY.md').write_text('# Deploy\n', encoding='utf-8')
+        (self.project / '.env.example').write_text('A=\nB=<your key>\nC=your-token\n', encoding='utf-8')
+        self.assertEqual(gate.deploy_ready_problems(self.project), [])
+
+    def test_deploy_md_required(self):
+        out = gate.deploy_ready_problems(self.project)
+        self.assertEqual(out, ['DEPLOY.md is missing.'])
+
+    def test_check_runs_deploy_rules(self):
+        d = self.project / '.legion' / 'deploy' / 'go-live'
+        d.mkdir(parents=True)
+        (d / 'go-live-log.md').write_text('Live at https://app.example.com\n', encoding='utf-8')
+        out = gate.check(self.project, self.stage, self.lifecycle)
+        self.assertTrue(any('Smoke check' in p for p in out), out)
+
+
 if __name__ == '__main__':
     unittest.main()
