@@ -31,7 +31,7 @@ Lead: `operations`. Turn on the free alerts and log views the host already gives
 
 ### Step 1: Check the Deploy Status
 
-Run `legion deploy status --json`. When `live` is not true, run `legion run skip watch-setup --reason "This app is not live, so there is nothing to watch."` and stop.
+Run `legion deploy status --json`. When `declined_this_run` is true, run `legion run skip watch-setup --reason "The user said not now."` and stop. Read `.legion/operation/go-live-offer/deploy-answer.md`. Unless it says `answer: yes` or `answer: redeploy`, run `legion run skip watch-setup --reason "The user did not ask to go live."` and stop (this holds in a deploy run too). When `live` is not true, run `legion run skip watch-setup --reason "This app is not live, so there is nothing to watch."` and stop.
 
 ### Step 2: Turn On the Free Watching
 

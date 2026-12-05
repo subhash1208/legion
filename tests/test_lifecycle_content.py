@@ -194,11 +194,58 @@ class LifecycleContent(unittest.TestCase):
                 if re.search(r'\.env(?!\.example)', line):
                     self.assertIn('Never', line, slug)
 
+    def step(self, slug, n):
+        text = self.light_text(slug)
+        m = re.search(rf'### Step {n}:.*?(?=\n### |\Z)', text, re.S)
+        self.assertTrue(m, f'{slug} step {n}')
+        return m.group(0)
+
     def test_go_live_records_approval_before_deploy(self):
+        step4 = self.step('go-live', 4)
+        approve = step4.index('legion run approve deploy')
+        self.assertLess(approve, step4.index('Only then run the deploy'))
+        self.assertLess(self.light_text('go-live').index('### Step 4'), self.light_text('go-live').index('legion deploy check'))
+
+    def test_later_stages_read_the_deploy_answer(self):
+        for slug in ('hosting-choice', 'deploy-ready', 'go-live', 'watch-setup'):
+            step1 = self.step(slug, 1)
+            self.assertIn('.legion/operation/go-live-offer/deploy-answer.md', step1, slug)
+            self.assertIn('answer: yes', step1, slug)
+            self.assertIn('answer: redeploy', step1, slug)
+
+    def test_go_live_login_secrets_and_limits(self):
+        step2, step3 = self.step('go-live', 2), self.step('go-live', 3)
+        self.assertIn('If the answer is no', step2)
+        self.assertRegex(step2, r'(?s)! <host> login.*legion run wait.*legion run continue')
+        self.assertIn('at most two', step2)
+        self.assertRegex(step3, r'(?s)legion run wait.*legion run continue')
+
+    def test_go_live_records_url_before_check_and_never_deploys_twice(self):
         text = self.light_text('go-live')
-        approve = text.index('legion run approve deploy')
-        self.assertLess(approve, text.index('Only then run the deploy'))
-        self.assertLess(approve, text.index('legion deploy check'))
+        step5 = self.step('go-live', 5)
+        self.assertLess(step5.index('legion deploy record --url <url> --host <host>'), step5.index('legion deploy check <url>'))
+        self.assertIn("deploy command's output", text)
+        self.assertIn('never a second deploy', text)
+
+    def test_go_live_records_decline_spend_and_cleans_words(self):
+        step4 = self.step('go-live', 4)
+        self.assertIn('legion deploy record --declined', step4)
+        self.assertIn('monthly price', step4)
+        self.assertIn('above 0', step4)
+        self.assertIn('double quotes, backticks and `$`', step4)
+
+    def test_offer_forgets_wrong_url_and_asks_on_missing_results(self):
+        text = self.light_text('go-live-offer')
+        self.assertIn('host or address is wrong', text)
+        self.assertRegex(text, r'(?s)wrong.*legion deploy record --forget-url.*first-time yes')
+        self.assertIn('double quotes, backticks and `$`', text)
+
+    def test_watch_setup_skips_when_declined(self):
+        self.assertIn('declined_this_run', self.step('watch-setup', 1))
+
+    def test_deploy_work_type_depth_standard(self):
+        text = (LIFE / 'work-types' / 'deploy.md').read_text(encoding='utf-8')
+        self.assertIn('depth: Standard', text)
 
     def test_hosts_knowledge_dated(self):
         text = (LIFE / 'knowledge' / 'hosts.md').read_text(encoding='utf-8')

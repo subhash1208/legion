@@ -1,6 +1,6 @@
 ---
 name: deploy
-depth: Minimal
+depth: Standard
 keywords:
   - deploy
   - go-live

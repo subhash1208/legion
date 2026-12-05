@@ -42,7 +42,7 @@ Run `legion run status` and read the work type. For a bugfix, refactor or securi
 
 ### Step 3: Check the Tests
 
-A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If the tests failed, or build-and-test was skipped and nothing runnable changed, run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
+A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.legion/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `legion run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `legion run continue`, and follow the answer. If the tests failed, or build-and-test was skipped and nothing runnable changed, run `legion run skip go-live-offer --reason "<plain reason>"` and stop.
 
 ### Step 4: Ask the Question
 
@@ -55,13 +55,15 @@ When the user answers, run `legion run continue`. Keep their answer in their wor
 
 If the user says the app is gone, run `legion deploy record --forget-url`, treat the app as not live, and ask the first question instead.
 
+If the user says no because the host or address is wrong, run `legion deploy record --forget-url`. In a bugfix, refactor or security-patch run, skip the stage as in Step 2. Otherwise treat it as a first-time yes (`answer: yes`).
+
 ### Step 5: Record the Answer
 
 - **Not now:** run `legion deploy record --declined`. Write `deploy-answer.md` with `answer: not now`. Tell the user they can run `/legion:deploy` any time they want to put this on the internet. Run `legion run done go-live-offer`. Never ask again in this run.
 - **Yes, first time:** write `answer: yes`.
 - **Yes, to put changes live:** write `answer: redeploy`.
 
-Write the user's words under `## Their Words` in `deploy-answer.md`.
+Write the user's words under `## Their Words` in `deploy-answer.md`. Where their words go in a `--said "..."`, first remove double quotes, backticks and `$` from them.
 
 ### Last Step: Finish
 
