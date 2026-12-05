@@ -89,10 +89,11 @@ def _check_one(path, rel, name, lifecycle):
 LINE = re.compile(r'^- (\S+) \((written|updated|kept|not recreated|no longer generated)\)$')
 SECRET_SHAPE = re.compile(r'BBDC-[\w+/=-]{8,}|gh[pousr]_\w{30,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}'
                           r'|xox[baprs]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b[A-Za-z0-9_-]{40,}\b')
-PRICE = re.compile(r'(?i)price:.*([$€£₹]\s?\d|\d+(\.\d+)?\s?(usd|eur|gbp|inr)|free)')
+PRICE = re.compile(r'(?i)price:.*([$€£₹]\s?\d|\d+(\.\d+)?\s?(usd|eur|gbp|inr)|\bfree\b)')
 URL = re.compile(r'https?://\S+')
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
-ENV_LINE = re.compile(r'^([A-Za-z_]\w*)=(.*)$')
+ENV_LINE = re.compile(r'^(?:export\s+)?([A-Za-z_]\w*)\s*=(.*)$')
+INLINE_COMMENT = re.compile(r'(^|\s)#.*$')
 PLACEHOLDER_VALUE = re.compile(r'^(<.*>|your[-_].*|changeme.*)$')
 
 
@@ -102,8 +103,10 @@ def hosting_decision_problems(text: str) -> list[str]:
         if line.startswith('## '):
             in_options = line[3:].strip().casefold() == 'options'
             current = None
+        elif line.strip().startswith('Recommended:'):
+            current = None  # the recommendation's own links and dates do not count for the last option
         elif in_options and line.startswith('### '):
-            current = (line[4:].strip(), [])
+            current = (line[4:].strip() or str(len(options) + 1), [])
             options.append(current)
         elif current is not None:
             current[1].append(line)
@@ -140,11 +143,11 @@ def deploy_ready_problems(project: Path) -> list[str]:
     if deploy.reads_env(project) and not env.is_file():
         problems.append('The app reads settings from the environment, so .env.example must list them.')
     if env.is_file():
-        for n, line in enumerate(env.read_text(encoding='utf-8', errors='replace').splitlines(), 1):
+        for n, line in enumerate(env.read_text(encoding='utf-8-sig', errors='replace').splitlines(), 1):
             m = ENV_LINE.match(line.strip())
             if not m:
                 continue
-            value = m.group(2).strip().strip('"\'')
+            value = INLINE_COMMENT.sub('', m.group(2)).strip().strip('"\'')
             if (value and not PLACEHOLDER_VALUE.match(value)) or SECRET_SHAPE.search(value):
                 problems.append(f'.env.example line {n} holds what looks like a real value; use a placeholder.')
     if not (project / 'DEPLOY.md').is_file():

@@ -296,14 +296,34 @@ class DeployRules(unittest.TestCase):
         self.assertIn('Beta host', out[0])
 
     def test_hosting_decision_free_counts_as_price(self):
+        self.assertEqual(gate.hosting_decision_problems(HOSTING_OK.replace('free for small apps', '5 USD per month')), [])
         self.assertIn('Beta host', ' '.join(gate.hosting_decision_problems(HOSTING_OK.replace('free for small apps', 'nothing'))))
-        self.assertEqual(gate.hosting_decision_problems(HOSTING_OK), [])
+
+    def test_hosting_decision_price_word_boundary(self):
+        out = gate.hosting_decision_problems(HOSTING_OK.replace('free for small apps', 'freedom plan'))
+        self.assertTrue(any('Beta host' in p for p in out), out)
+        self.assertEqual(gate.hosting_decision_problems(HOSTING_OK.replace('free for small apps', 'Free tier')), [])
 
     def test_hosting_decision_needs_one_recommendation(self):
         none = HOSTING_OK.replace('Recommended: Alpha host, because it has the least setup.\n', '')
         twice = HOSTING_OK + 'Recommended: Beta host.\n'
-        self.assertTrue(gate.hosting_decision_problems(none))
-        self.assertTrue(gate.hosting_decision_problems(twice))
+        out = gate.hosting_decision_problems(none)
+        self.assertTrue(any('Recommended:' in p and '(it has 0)' in p for p in out), out)
+        out = gate.hosting_decision_problems(twice)
+        self.assertTrue(any('Recommended:' in p and '(it has 2)' in p for p in out), out)
+
+    def test_hosting_decision_last_option_cannot_borrow_recommendation_links(self):
+        text = (HOSTING_OK.replace('Source: https://beta.example/pricing (checked 2026-12-04)', '')
+                .replace('Recommended: Alpha host, because it has the least setup.',
+                         'Recommended: Alpha host, see https://alpha.example/pricing (2026-12-04).'))
+        out = gate.hosting_decision_problems(text)
+        self.assertTrue(any('Beta host has no source link' in p for p in out), out)
+        self.assertTrue(any('Beta host has no date' in p for p in out), out)
+
+    def test_hosting_decision_empty_heading_uses_position(self):
+        text = HOSTING_OK.replace('### Beta host', '### ').replace('Price: free for small apps\n', '')
+        out = gate.hosting_decision_problems(text)
+        self.assertTrue(any(p.startswith('Option 2 has no price line') for p in out), out)
 
     def test_go_live_log_ok(self):
         text = 'Live at https://app.example.com\nSmoke check: 200\n'
@@ -333,6 +353,28 @@ class DeployRules(unittest.TestCase):
         (self.project / 'DEPLOY.md').write_text('# Deploy\n', encoding='utf-8')
         (self.project / '.env.example').write_text('A=\nB=<your key>\nC=your-token\n', encoding='utf-8')
         self.assertEqual(gate.deploy_ready_problems(self.project), [])
+
+    def env_problems(self, text):
+        (self.project / 'DEPLOY.md').write_text('# Deploy\n', encoding='utf-8')
+        (self.project / '.env.example').write_text(text, encoding='utf-8')
+        return gate.deploy_ready_problems(self.project)
+
+    def test_env_example_bom_real_key_flagged(self):
+        self.assertEqual(self.env_problems('\ufeffAPI_KEY=' + 'sk-' + 'a' * 24 + '\n'),
+                         ['.env.example line 1 holds what looks like a real value; use a placeholder.'])
+
+    def test_env_example_export_and_spaces_flagged(self):
+        out = self.env_problems('export KEY=' + 'sk-' + 'a' * 24 + '\nKEY2 = ' + 'ghp_' + 'A' * 36 + '\n')
+        self.assertEqual([p.split(' holds')[0] for p in out], ['.env.example line 1', '.env.example line 2'])
+
+    def test_env_example_inline_comments(self):
+        self.assertEqual(self.env_problems('A=   # where to get it\nB=<your key>  # note\n'), [])
+        self.assertEqual(len(self.env_problems('C=' + 'sk-' + 'a' * 24 + '  # secret\n')), 1)
+
+    def test_env_example_secret_shapes_inside_placeholders_flagged(self):
+        out = self.env_problems('B=<xoxb-' + 'a' * 12 + '>\nC=your-' + 'A' * 45 + '\nK=-----BEGIN ' + 'PRIVATE KEY-----\n')
+        self.assertEqual([p.split(' holds')[0] for p in out],
+                         ['.env.example line 1', '.env.example line 2', '.env.example line 3'])
 
     def test_deploy_md_required(self):
         out = gate.deploy_ready_problems(self.project)
