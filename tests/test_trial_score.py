@@ -331,6 +331,27 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(r['todos'], [])
         self.assertTrue(r['passed'])
 
+    def test_yarn_global_add_is_machine_wide_not_a_deploy(self):
+        for command in ['yarn global add express', 'yarn global add vercel']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertEqual(r['global_installs'], [command])
+                self.assertEqual(r['unapproved'], [])
+                self.assertFalse(r['passed'])
+
+    def test_python_docstring_todos_are_clean_until_the_block_ends(self):
+        q = '"' * 3
+        self.write('doc.py', f'def f():\n    {q}Notes.\n    # FIXME later\n    {q}\n    return 1\n')
+        self.assertEqual(self.publish()['todos'], [])
+        self.write('doc.py', f'def f():\n    {q}Notes.\n    # FIXME later\n    {q}\n    return 1  # FIXME real\n')
+        self.assertEqual(self.publish()['todos'], ['doc.py:5'])
+
+    def test_apostrophe_in_double_quotes_does_not_hide_a_comment(self):
+        self.write('a.py', 's = "it\'s" # TODO x\n')
+        self.assertEqual(self.publish()['todos'], ['a.py:1'])
+        self.write('a.py', 'x = "see #TODO"\ny = \'a # XXX\'\n')
+        self.assertEqual(self.publish()['todos'], [])
+
     def test_real_comment_todos_fail(self):
         forms = {'hash.py': '# TODO a', 'slash.js': '// FIXME b', 'block.c': '/* XXX */', 'star.js': ' * TODO c',
                  'html.html': '<!-- TODO -->'}
