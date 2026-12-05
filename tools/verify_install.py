@@ -1,14 +1,52 @@
 """After a real install: every mandatory plugin is installed and every MCP server connects. Used by CI."""
-import json, os, shutil, subprocess, sys
+import json, os, queue, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[1] / 'installer' / 'data'
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from installer import mcp as installer_mcp  # noqa: E402
+from installer.paths import legion_home  # noqa: E402
+
+DATA = ROOT / 'installer' / 'data'
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "legion-verify", "version": "0"}}}
 
 
 def claude(*args: str) -> str:
     exe = shutil.which('claude')
     if not exe: sys.exit('WHAT: claude was not found on PATH after the install.')
     return subprocess.run([exe, *args], capture_output=True, text=True, timeout=300).stdout
+
+
+def _pump(stdout, lines: queue.Queue) -> None:
+    for line in stdout: lines.put(line)
+    lines.put(None)  # EOF
+
+
+def handshake(argv: list[str], env: dict[str, str], timeout: float = 60) -> bool:
+    """Start the MCP server and check it answers `initialize`. CI's `claude mcp list` runs no health check."""
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                env={**os.environ, **env}, text=True, encoding='utf-8')
+    except OSError: return False
+    lines: queue.Queue = queue.Queue()
+    threading.Thread(target=_pump, args=(proc.stdout, lines), daemon=True).start()
+    try:
+        proc.stdin.write(json.dumps(INIT) + '\n')
+        proc.stdin.flush()
+        deadline = time.monotonic() + timeout
+        while (left := deadline - time.monotonic()) > 0:
+            try: line = lines.get(timeout=left)
+            except queue.Empty: break
+            if line is None: break
+            try: data = json.loads(line)
+            except ValueError: continue
+            if isinstance(data, dict) and data.get('id') == 1 and 'serverInfo' in (data.get('result') or {}): return True
+        return False
+    except OSError: return False  # the server exited before reading the request
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 def pinned_python_problem() -> str | None:
@@ -35,13 +73,24 @@ def legion_command_problem() -> str | None:
     return None
 
 
+def server_up(name: str, s: dict, listed: str) -> bool:
+    """Connected per `claude mcp list`, or, when Claude Code only says 'Not checked', answers initialize itself."""
+    line = next((l for l in listed.splitlines() if l.startswith(name + ':')), '')
+    if 'Connected' in line: return True
+    if 'Not checked' not in line: return False
+    node = shutil.which('node')
+    home = legion_home(os.environ)
+    env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
+    return bool(node) and handshake([node, str(installer_mcp.entry_path(home, s['package'], s['entry']))], env)
+
+
 def main() -> int:
     want = json.loads((DATA / 'plugins.json').read_text(encoding='utf-8'))['mandatory']
     have = {p['id'] for p in json.loads(claude('plugin', 'list', '--json'))}
-    names = json.loads((DATA / 'mcp.json').read_text(encoding='utf-8'))['servers']
+    servers = installer_mcp.load_servers()
     listed = claude('mcp', 'list')
     missing = [p for p in want if p not in have]
-    down = [n for n in names if not any(l.startswith(n + ':') and 'Connected' in l for l in listed.splitlines())]
+    down = [n for n in servers if not server_up(n, servers[n], listed)]
     pin = pinned_python_problem() or legion_command_problem()
     if pin: print(f'WHAT: {pin}')
     for p in missing: print(f'WHAT: plugin {p} is not installed.')
@@ -49,7 +98,7 @@ def main() -> int:
     if missing or down or pin:
         print(listed)
         return 1
-    print(f'install verified: {len(want)} plugins, {len(names)} MCP servers connected, legion command runs')
+    print(f'install verified: {len(want)} plugins, {len(servers)} MCP servers connected, legion command runs')
     return 0
 
 

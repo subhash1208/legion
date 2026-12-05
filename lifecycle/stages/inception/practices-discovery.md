@@ -16,6 +16,9 @@ produces:
   - evidence
   - practices-discovery-timestamp
 consumes:
+  - artifact: stack-decision
+    required: false
+    conditional_on: greenfield
   - artifact: code-structure
     required: false
     conditional_on: brownfield
@@ -37,6 +40,7 @@ consumes:
 requires_stage:
   - state-init
   - reverse-engineering
+  - stack-selection
 scopes:
   - enterprise
   - feature
@@ -44,6 +48,7 @@ scopes:
   - infra
   - classic
   - workshop
+  - setup
 inputs: Existing project memory (.legion/memory/project.md) and, for brownfield, the reverse-engineering evidence
 outputs: "team-practices.md, discovered-rules.md, evidence.md, practices-discovery-timestamp.md, plus one contribution file per support agent, under .legion/inception/practices-discovery/. The practices are also written into .legion/memory/project.md."
 ---
@@ -69,7 +74,7 @@ Do not skip this stage because of the project type. If the stage truly does not 
 The lead (the conductor, in the `legion-pipeline-deploy` role) drafts all four artifacts under `.legion/inception/practices-discovery/`:
 
 - **Brownfield:** inspect git history, CI and deployment configuration, and the reverse-engineering artifacts. Infer branching strategy, deployment cadence, environment topology and visible team conventions.
-- **Greenfield:** propose defaults for the five areas.
+- **Greenfield:** propose defaults for the five areas. On greenfield, base the defaults on stack-decision.md.
 - **Re-run:** start from the existing sections of `.legion/memory/project.md`.
 
 Only the lead edits these four artifacts.

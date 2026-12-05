@@ -23,6 +23,15 @@ Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-t
 
 It is safe to run twice. See `docs/install.md` for what each step does.
 
+## Setting up a project
+Run `/legion:setup-project` in a project folder. Legion studies the project once and writes its skills: the house
+style the team already follows, the rules it has written down, and safety practice for its stack.
+
+- For existing code, Legion asks one question: should these be the project's rules from now on?
+- Skills go in `.claude/skills/`. Legion does not commit them; review the files and commit them yourself.
+- If your team has changed a skill, Legion leaves your version alone and puts the new draft beside it.
+- Run `/legion:setup-project` again to refresh the skills. Your edits are kept.
+
 ## How a run works
 Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,
 then walks it stage by stage: requirements, design, code, tests, and a deploy plan. Each stage must write real files

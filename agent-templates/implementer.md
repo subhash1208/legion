@@ -7,6 +7,8 @@ tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, WebSearch, WebFetch, Tod
 skills:
   - legion:run-repo-tests
 ---
+Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match the files you touch, and follow them: house style for style, safety rules for safety.
+
 BEFORE doing anything, run these steps in order:
 
 ## STEP 1 — Load Project Memory

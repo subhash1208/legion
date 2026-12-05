@@ -5,7 +5,7 @@ description: "First-time Legion setup, one friendly question at a time: the agen
 
 # Legion first-time setup
 
-Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). Ask **one
+Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). When the user seems unsure or asks what something means, use `/legion:explain`. Ask **one
 question at a time** and wait for the answer. If the user seems unsure, explain what the choice means for them and
 suggest one. Save each answer as soon as you have it, with the `legion` command (it is on your PATH). Never edit
 settings files or anything in Legion's folder yourself.
@@ -34,7 +34,7 @@ settings files or anything in Legion's folder yourself.
 7. **What Legion is best for.** In two or three sentences: long tasks, building something from a single prompt, and
    steering from the phone while it works.
 8. **First project.** Ask for a project folder or repo to start with. Save it:
-   `legion profile set project=<folder or repo>`. Say the basic setup is done.
+   `legion profile set project=<folder or repo>`. Say the basic setup is done. Then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."
 
 Then run `legion apply` and tell the user the one line it prints, if any. Finally, ask the `legion-memory-updater`
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the

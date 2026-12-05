@@ -3,6 +3,7 @@ import json, re
 from pathlib import Path
 
 from engine import graph
+from engine.skill_install import skill_problems
 
 PLACEHOLDER = re.compile(r'\b(TODO|TBD|FIXME|XXX)\b')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
@@ -85,6 +86,41 @@ def _check_one(path, rel, name, lifecycle):
     return problems
 
 
+LINE = re.compile(r'^- (\S+) \((written|updated|kept|not recreated|no longer generated)\)$')
+
+
+def generated_skills_problems(project: Path, text: str) -> list[str]:
+    lines = [l.strip() for l in text.splitlines()]
+    first = next((l for l in lines if l), '')
+    if first not in ('answer: yes', 'answer: no'):
+        return ['The first line must be "answer: yes" or "answer: no".']
+    if first == 'answer: no':
+        return [] if '- none' in lines else ['The report answers no but has no "- none" line.']
+    entries = [m.groups() for m in map(LINE.match, lines) if m]
+    problems = []
+    # every drafted skill is written, updated, kept or not recreated; a yes with none of those was not produced by install
+    if not any(outcome in ('written', 'updated', 'kept', 'not recreated') for _, outcome in entries):
+        problems.append('The report answers yes but lists no written, updated, kept or not recreated skill.')
+    for path, outcome in entries:
+        if not path.startswith('.claude/skills/') or '..' in path.split('/'):
+            problems.append(f'{path} is not a path under .claude/skills/.')
+            continue
+        if outcome not in ('written', 'updated', 'kept'):
+            continue  # a skill that was deleted or dropped has no file to check
+        f = project / path
+        if not f.is_file():
+            problems.append(f'{path} is listed as {outcome} but the file is missing.')
+            continue
+        if outcome in ('written', 'updated'):
+            try:
+                body = f.read_text(encoding='utf-8')
+            except UnicodeDecodeError:
+                problems.append(f'{path} is not UTF-8 text.')
+                continue
+            problems += [f'{path}: {p}' for p in skill_problems(body)]
+    return problems
+
+
 def check(project, stage, lifecycle) -> list:
     problems = []
     for names, required in ((stage.produces, True), (stage.optional_produces, False)):
@@ -92,7 +128,10 @@ def check(project, stage, lifecycle) -> list:
             rel = f'.legion/{stage.phase}/{stage.slug}/{graph.artifact_file(name)}'
             path = Path(project) / rel
             if path.is_file():
-                problems += _check_one(path, rel, name, lifecycle)
+                found = _check_one(path, rel, name, lifecycle)
+                problems += found
+                if name == 'generated-skills' and not found:
+                    problems += generated_skills_problems(Path(project), path.read_text(encoding='utf-8-sig'))
             elif required:
                 problems.append(f'{rel} is missing.')
     return problems

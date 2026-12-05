@@ -108,6 +108,10 @@ are under `.legion/` in your project. You do not need to answer anything unless 
 - Want a pause after every stage? `legion profile set approvals=strict`.
 - Stuck: say continue, and Legion runs `legion run continue` to try again. To start over instead: `legion run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
 
+## Setting up a project
+`/legion:setup-project` in a project folder studies that project and writes its skills. The steps and the one question
+it asks are in the [README](../README.md#setting-up-a-project).
+
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.
 - It never pipes a download straight into a shell: downloads are saved to a file first, then run.

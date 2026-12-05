@@ -23,6 +23,7 @@ scopes:
   - classic
   - workshop
   - express
+  - setup
 inputs: none (scans filesystem)
 outputs: workspace classification (greenfield/brownfield), technology stack detection
 ---
@@ -82,7 +83,7 @@ If `.gitmodules` lists submodules whose folders are empty, tell the user in one 
 
 ### Step 6: Write the Result
 
-Write `workspace-detection.md` (its path is in the stage's `Writes` line) with one section, `## Classification`: greenfield or brownfield, why, who decided (the workspace scan or the user), and the technology you noted.
+Write `workspace-detection.md` (its path is in the stage's `Writes` line). Its first line is `kind: greenfield` or `kind: brownfield`, then a blank line, then one section, `## Classification`: why, who decided (the workspace scan or the user), and the technology you noted.
 
 ### Step 7: Continue
 

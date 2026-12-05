@@ -14,7 +14,7 @@ SKIP_DIRS = {'.git', '__pycache__', '.superpowers'}  # .superpowers: local plan 
 PATTERNS = {
     'user path': r'(?i)\b[a-z]:[\\/](users|projects)\b',
     'email': r'[\w.+-]+@[\w-]+\.(com|in|io|org|net)\b',
-    'token': r'BBDC-[\w+/=-]{8,}|gh[pousr]_\w{30,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16}',
+    'token': r'BBDC-[\w+/=-]{8,}|gh[pousr]_\w{30,}|\bsk-[\w-]{20,}|AKIA[0-9A-Z]{16}',
     'private key': r'-----BEGIN [A-Z ]*PRIVATE KEY',
 }
 

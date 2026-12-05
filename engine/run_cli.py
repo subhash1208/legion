@@ -3,7 +3,7 @@
 import argparse, datetime, json, os, re, shutil, sys
 from pathlib import Path
 
-from engine import approvals, gate, graph, miniyaml, state
+from engine import approvals, gate, graph, miniyaml, setup, state
 from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -153,6 +153,11 @@ def next_stage(project, run, as_json, root) -> int:
     if stage is None:
         run['status'], run['current'] = 'done', None
         state.save(project, run)
+        if run['work_type'] == 'setup':
+            try:
+                setup.record_done(project, setup.kind_from_detection(project), run['run_id'])
+            except OSError as exc:  # the run is done either way
+                print(f'Warning: could not record the setup in .legion/setup.yaml ({exc}).', file=sys.stderr)
         print('No stages are left. The run is finished.')
         return 0
     stage['status'], run['current'] = 'active', stage['slug']
