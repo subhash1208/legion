@@ -67,11 +67,34 @@ class RunGuard(unittest.TestCase):
         self.say(said)
         self.assertEqual(self.cli('approve', 'install', '--said', said, '--target', target), 0)
 
-    def test_a_command_too_long_to_read_needs_every_yes(self):
+    def test_a_command_too_long_to_read_is_blocked_with_a_plain_message(self):
         self.say('Yes, ship it')
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
-        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000))
+        for kind in ('deploy', 'spend', 'irreversible', 'install'):  # even with every yes recorded
+            self.say('yes ' + kind)
+            self.cli('approve', kind, '--said', 'yes ' + kind, *(['--target', 'config'] if kind == 'install' else []))
+        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long for Legion to check')
+        self.blocked(self.run_('Bash', command='x' * 120000), 'Write tool')
         self.blocked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
+        self.assertNotIn('This would deploy', self.run_('Bash', command='x' * 120000).stderr.decode())
+
+    def test_an_ordinary_code_heredoc_is_not_a_false_deploy(self):
+        nl = chr(10)
+        body = nl.join('const v%d = process.env.X || "a|b"; // `t`' % n for n in range(200))
+        self.allowed(self.run_('Bash', command="cat > f.js <<'EOF'" + nl + body + nl + 'EOF'))
+
+    def test_commands_that_print_secret_values_are_always_blocked(self):
+        self.say('yes do all of it')
+        for kind in ('deploy', 'spend', 'irreversible'):
+            self.cli('approve', kind, '--said', 'yes do all of it')
+        for command in ('vercel env pull', 'heroku config', 'heroku config:get KEY', 'railway variables', 'netlify env:list',
+                        'netlify env:get KEY', 'fly secrets list'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), 'print secret values')
+                self.blocked(self.run_('PowerShell', command=command), '! <the command>')
+        for command in ('heroku config:set KEY=x', 'heroku config:unset KEY', 'fly secrets set K=v', 'vercel env ls', 'netlify env:set K v'):
+            with self.subTest(command=command):
+                self.allowed(self.run_('Bash', command=command))
 
     def test_install_approval_is_for_one_tool(self):
         self.approve_install('Context7')

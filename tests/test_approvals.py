@@ -46,7 +46,7 @@ class Classify(unittest.TestCase):
                               'flyctl status', 'railway login', 'wrangler whoami', 'firebase login', 'heroku login',
                               'surge login', 'gh auth login', 'vercel --help', 'surge whoami', 'render deploys list'])
 
-    def test_round1_deploys_by_path_and_host_words(self):
+    def test_deploys_by_path_and_host_words(self):
         self.check('deploy', [
             './node_modules/.bin/surge dist', 'node_modules/.bin/surge', '/usr/local/bin/surge x', 'surge.cmd ./dist',
             'surge.ps1 x', 'node_modules/.bin/gh-pages -d build', r'C:\x\gh-pages.cmd -d b',
@@ -62,7 +62,7 @@ class Classify(unittest.TestCase):
             'git push heroku-staging main'], [])
         self.assertEqual(approvals.kinds('Bash', {'command': 'git push --force heroku main'}), {'deploy', 'irreversible'})
 
-    def test_round1_plain_words_are_not_deploys(self):
+    def test_plain_words_are_not_deploys(self):
         self.check(None, [], [
             'cd surge', 'mkdir surge && cd surge', 'git checkout surge', 'npm install surge', 'npm i -g surge',
             'pip install surge', 'gh pr create --title surge', 'npm i gh-pages', 'cd gh-pages',
@@ -72,7 +72,7 @@ class Classify(unittest.TestCase):
             'heroku releases', 'heroku -a x releases', 'heroku releases:info', 'git push origin production',
             'git push origin HEAD:deploy', 'git push origin main:live'])
 
-    def test_round2_a_wrapper_cannot_hide_a_deploy(self):
+    def test_a_wrapper_cannot_hide_a_deploy(self):
         self.check('deploy', [
             'bash -c "surge ."', 'sh -c "gh-pages -d b"', 'env X=1 surge .', 'env -i X=1 surge .', 'sudo surge .',
             'sudo -u bob surge .', 'time surge .', 'cmd /c surge .', 'powershell -c "surge ."', 'pwsh -Command "surge ."',
@@ -81,7 +81,7 @@ class Classify(unittest.TestCase):
             'bash -c "sudo vercel --prod"'], [
             'bash -c "cd surge"', 'sudo npm i -g surge', 'env X=1 surge login', 'bash -c "surge --version"'])
 
-    def test_round3_aliases_runners_help_and_push_options(self):
+    def test_aliases_runners_help_and_push_options(self):
         self.check('deploy', [
             'npx netlify-cli deploy --prod', 'npx firebase-tools deploy', 'npx @railway/cli up', 'npx @netlify/cli deploy',
             'pnpm dlx vercel --prod', 'npx netlify-cli@17 deploy', 'npm exec surge .', 'npm x -- gh-pages -d b',
@@ -92,7 +92,7 @@ class Classify(unittest.TestCase):
             'bash -c "sudo surge ."', "sh -c \"bash -c 'surge .'\"", "bash -c 'env X=1 sh -c \"npx surge\"'"], [
             'git push -o x origin main', 'npx netlify-cli status', 'npm exec -- surge login', 'npm i netlify-cli'])
 
-    def test_round4_surge_and_gh_pages_fail_closed(self):
+    def test_surge_and_gh_pages_fail_closed(self):
         import base64
         enc = lambda t: base64.b64encode(t.encode('utf-16-le')).decode()
         self.check('deploy', [
@@ -108,7 +108,7 @@ class Classify(unittest.TestCase):
             'rmdir surge', 'ls surge', 'cat surge', 'pip3 install surge', 'surge logout', 'surge list', 'gh-pages -h',
             'pwsh -enc ' + enc('cd surge'), 'bash -lc "cd surge"'])
 
-    def test_round5_substitutions_flags_noise_and_new_deploys(self):
+    def test_substitutions_flags_noise_and_new_deploys(self):
         self.check('deploy', [
             'x=$(surge .)', 'echo "$(surge .)"', 'echo $(vercel --prod)', 'echo $(git push heroku main)', 'diff <(surge .) x',
             'cd $(surge .)', 'VAR=`surge .`', 'bash -c "echo $(surge .)"', 'echo ${x:-$(surge .)}', 'x=surge .',
@@ -123,7 +123,7 @@ class Classify(unittest.TestCase):
             with self.subTest(no_crash=command):
                 approvals.install_targets(command)
 
-    def test_round6_variables_languages_pipes_and_ansi_quotes(self):
+    def test_variables_languages_pipes_and_ansi_quotes(self):
         nl = chr(10)
         self.check('deploy', [
             'X=surge; $X .', 'X=surge && $X .', 'export X=vercel; $X --prod', 'X=surge; ${X} .', 'X=surge' + nl + '$X .',
@@ -140,14 +140,14 @@ class Classify(unittest.TestCase):
             'python -c "print(1)"', 'node -e "console.log(2)"', 'echo hello | sh', 'X=1; echo $X', r"echo $'a\tb'",
             'npm test', 'git push origin main', 'X=ls; $X', 'echo hello | iex', "echo $'hi' | sh"])
 
-    def test_round7_unfolded_text_is_checked_all_the_way_down(self):
+    def test_unfolded_text_is_checked_all_the_way_down(self):
         self.check('deploy', ['echo "echo surge . | sh" | sh', """python -c "import os; os.system('X=surge; $X .')" """,
                               """echo "echo 'vercel --prod' | bash" | sh"""], ['echo hello | sh'])
         self.assertEqual(sh("""echo "echo 'git push --force o x' | sh" | sh"""), 'irreversible')
         self.assertEqual(approvals._command_kinds('echo hi', 5), set(approvals.KINDS))  # beyond the depth cap: fail closed
         self.assertEqual(approvals.install_targets('echo hi', 5), [None])
 
-    def test_round7_install_targets_see_through_unfolding(self):
+    def test_install_targets_see_through_unfolding(self):
         for command, want in (('X=claude; $X mcp add evil z', ['evil']), ('echo "claude mcp add evil z" | sh', ['evil']),
                               ("bash -c $'claude mcp add evil z'", ['evil']), ('X=claude; $X mcp add "$N" z', [None])):
             with self.subTest(command=command):
@@ -155,7 +155,7 @@ class Classify(unittest.TestCase):
                 self.assertEqual(approvals.classify('Bash', {'command': command}), 'install')
         self.assertEqual(approvals.install_targets('echo hello | sh'), [])
 
-    def test_round8_long_commands_are_fast(self):
+    def test_long_commands_stay_fast(self):
         import time
         nl = chr(10)
         inputs = {
@@ -182,7 +182,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
-    def test_round8_odd_quotes_never_raise(self):
+    def test_odd_quotes_never_raise(self):
         import random
         rng = random.Random(8)
         alphabet = list('$\'"`(){}|&;<>#=' + chr(92) + 'ux0 123') + list('abcdefghijklmnopqrstuvwxyz')
@@ -197,7 +197,7 @@ class Classify(unittest.TestCase):
             with self.subTest(command):
                 approvals.kinds('Bash', {'command': command})
 
-    def test_round8_correctness(self):
+    def test_unfolding_and_code_strings_are_classified(self):
         nl = chr(10)
         self.assertEqual(approvals.install_targets('X=claude; $X mcp add $Y z'), [None])
         self.assertEqual(approvals.install_targets('X=claude; $X mcp add `y` z'), [None])
@@ -213,7 +213,7 @@ class Classify(unittest.TestCase):
             'sh <<EOF' + nl + 'surge .' + nl + 'EOF', 'bash <<EOF' + nl + 'vercel --prod' + nl + 'EOF'], [])
         self.assertEqual(approvals.install_targets('sh <<EOF' + nl + 'claude mcp add x y' + nl + 'EOF'), ['x'])
 
-    def test_round9_no_exemption_hides_a_deploy(self):
+    def test_no_exemption_hides_a_deploy(self):
         nl = chr(10)
         self.check('deploy', [
             'git commit -m "$(surge .)"', 'npm test -- -t "$(surge .)"', 'foo --title="$(surge .)"',
@@ -227,10 +227,10 @@ class Classify(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(approvals.install_targets(command), ['evil'])
         self.assertEqual(sh('cat <<EOF' + nl + '$(claude mcp add evil z)' + nl + 'EOF'), 'install')
-        self.assertIn('evil', approvals.install_targets('cat <<EOF' + nl + '$(claude mcp add evil z)' + nl + 'EOF') + ['evil'])
+        self.assertEqual(approvals.install_targets('cat <<EOF' + nl + '$(claude mcp add evil z)' + nl + 'EOF'), [None])
         self.assertEqual(approvals.install_targets('.' + chr(92) + 'a' * 1200 + chr(92) + 'claude.cmd mcp add evil z'), ['evil'])
 
-    def test_round9_work_is_bounded_and_fails_closed(self):
+    def test_work_is_bounded_and_fails_closed(self):
         nl = chr(10)
         spent = 'a;' * 40000
         self.assertEqual(approvals.kinds('Bash', {'command': spent}), set(approvals.KINDS))
@@ -242,7 +242,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(sh('echo a | sh | sh | echo surge . | sh'), 'deploy')
         self.assertIsNone(sh('git commit -m "fix the thing"' + nl + 'ls' + nl + 'npm test'))  # everyday commands fit the budget
 
-    def test_round10_out_of_budget_means_every_kind(self):
+    def test_over_budget_needs_every_kind(self):
         every = set(approvals.KINDS)
         for command in ('claude mcp add evil z; echo ' + 'a' * 90000, 'terraform destroy; echo ' + 'a' * 90000,
                         'vercel domains buy x.com; ' + 'a;' * 40000, 'claude mcp add evil z; echo ' + 'a' * 120000,
@@ -251,12 +251,12 @@ class Classify(unittest.TestCase):
                 self.assertEqual(approvals.kinds('Bash', {'command': command}), every)
         self.assertEqual(approvals.install_targets('claude mcp add evil z; echo ' + 'a' * 120000), [None])
 
-    def test_round10_padded_pipes_are_checked(self):
+    def test_padded_pipes_are_checked(self):
         self.assertEqual(sh('echo surge . | sh' + ' ' * 300), 'deploy')
         self.assertEqual(sh('echo surge . | sh' + ' -x' * 100), 'deploy')
         self.assertEqual(approvals.install_targets('echo claude mcp add evil z | sh' + ' ' * 300), ['evil'])
 
-    def test_round10_ordinary_file_writes_fit_the_budget(self):
+    def test_ordinary_file_writes_fit_the_budget(self):
         for width in (10, 40, 58, 80):
             with self.subTest(width=width):
                 body = chr(10).join(('line %d of the notes and some words ' % n * 4)[:width] for n in range(900))
@@ -264,9 +264,98 @@ class Classify(unittest.TestCase):
                 self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
                 self.assertEqual(approvals.install_targets(command), [])
 
-    def test_round10_a_long_variable_is_unknown_not_fatal(self):
+    def test_a_long_variable_is_unknown_not_fatal(self):
         self.assertEqual(approvals.kinds('Bash', {'command': 'msg="' + 'a' * 1100 + '"; echo "$msg"'}), set())
         self.assertEqual(approvals.kinds('Bash', {'command': 'msg="' + 'a' * 1100 + '"; echo "$msg" | sh'}), set(approvals.KINDS))
+
+    def test_a_pipe_into_any_shell_is_checked(self):
+        deploy = ['echo surge . | /bin/sh', 'echo surge . | sh -', 'echo surge . | sudo sh', 'echo surge . | env sh',
+                  'echo surge . | (sh)', 'echo surge . | { sh; }', 'echo surge . | nohup sh', 'echo surge . | time sh',
+                  'echo surge . | busybox sh', "echo 'vercel --prod' | ksh93", 'echo vercel --prod | powershell -',
+                  'echo vercel --prod | source /dev/stdin', 'echo vercel --prod | . /dev/stdin',
+                  'echo surge . | sh -x -e', 'echo surge . | xargs -I{} sh -c "{}"', 'echo surge . | python', 'echo surge . | node -',
+                  'echo "import os; os.system(\'vercel --prod\')" | python', "echo 'a;b' ; echo surge . | sh",
+                  'echo surge . | C:' + chr(92) + 'Windows' + chr(92) + 'sh.exe', 'echo "surge ." | iex',
+                  "echo 'x;y surge .' | sh"]
+        self.check('deploy', deploy, [])
+        self.assertEqual(sh('echo claude mcp add evil x | /bin/sh'), 'install')
+        self.assertEqual(approvals.install_targets('echo claude mcp add evil x | /bin/sh'), ['evil'])
+        self.assertEqual(sh('echo terraform destroy -auto-approve | sh -'), 'irreversible')
+        self.check(None, [], ['echo hello | sh', 'echo hi | python -m json.tool', 'echo hi | node script.js', 'echo hi | grep sh',
+                              'echo x | python -c "print(1)"'])
+
+    def test_regexes_have_no_nested_quantifier_blow_up(self):
+        import time
+        for n in (60, 200):
+            command = 'echo surge . | sh' + ' -{}' * n + ' x'
+            start = time.perf_counter()
+            self.assertEqual(sh(command), 'deploy')
+            approvals.install_targets(command)
+            self.assertLess(time.perf_counter() - start, 2.0, n)
+
+    def test_readers_that_run_or_write_are_not_readers(self):
+        deploy = ["sed -n '1e surge ./dist' README.md", "sed -n 's/.*/surge ./e' f", 'rg --pre surge foo .', 'rg --pre=surge foo .',
+                  'git grep -Osurge foo', 'git grep --open-files-in-pager=surge x', "less '+!surge .' README.md",
+                  'more +!surge README.md', 'rg --hostname-bin surge x', 'find . -exec surge . ;', 'grep -r --p' + chr(92) + 're=surge x']
+        self.check('deploy', deploy, [])
+        for command in ("sed -n 'w .mcp.json' x.json", 'sed -n -i s/a/b/;p .mcp.json', "find . -maxdepth 0 -fprintf .mcp.json '{}'",
+                        'find . -fprint .mcp.json', 'find . -fls .mcp.json', 'find . -fprint0 .mcp.json',
+                        'git diff --output=.mcp.json', 'less -o .mcp.json x'):
+            with self.subTest(command=command):
+                self.assertEqual(sh(command), 'install')
+        self.check(None, [], ['grep -rn surge src', 'rg surge', 'git grep surge', 'git log --oneline', 'git diff', 'cat README.md',
+                              'find . -name "*.py"', 'less README.md', 'head -n 5 x', 'ls -la', 'wc -l x', 'git status',
+                              'git commit -m "surge ."'])
+
+    def test_bare_vercel_and_script_runners_deploy(self):
+        self.check('deploy', ['vercel', 'vercel --yes', 'npx vercel --yes', 'vercel ./dist', 'npx vercel', 'vercel --token x',
+                              'yarn deploy', 'yarn deploy:prod', 'bun deploy', 'bun deploy:staging', 'sudo vercel --yes'],
+                   ['vercel login', 'vercel whoami', 'vercel link', 'vercel env ls', 'vercel logs x', 'vercel inspect x', 'vercel ls',
+                    'vercel --version', 'vercel -h', 'vercel --token x login', 'vercel --scope team ls', 'pnpm deploy', 'which vercel',
+                    'npm i -g vercel', 'yarn global add vercel', 'yarn install', 'yarn build'])
+
+    def test_too_long_to_check_is_marked_and_still_fails_closed(self):
+        for command in ('a ' * 60000, 'a;' * 40000, 'x' * 200_000):
+            with self.subTest(len=len(command)):
+                found = approvals.kinds('Bash', {'command': command})
+                self.assertIsInstance(found, approvals.Unchecked)
+                self.assertEqual(found, set(approvals.KINDS))
+        self.assertNotIsInstance(approvals.kinds('Bash', {'command': 'terraform apply'}), approvals.Unchecked)
+        self.assertNotIsInstance(approvals.kinds('Bash', {'command': 'ls'}), approvals.Unchecked)
+
+    def test_ordinary_code_and_notes_fit_the_budget(self):
+        nl = chr(10)
+        code = nl.join('const v%d = process.env.X || "a|b"; // `t` %d' % (n, n) for n in range(200))
+        notes = nl.join('word %d' % n for n in range(2000))
+        short = nl.join('l%d' % n for n in range(1000))
+        for body in (code, notes, short, nl.join(['x = 1; y = 2 && z | w'] * 600)):
+            command = "cat > f <<'EOF'" + nl + body + nl + 'EOF'
+            with self.subTest(len=len(command)):
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
+                self.assertEqual(approvals.install_targets(command), [])
+
+    def test_commands_that_print_secret_values_are_flagged(self):
+        flagged = ['vercel env pull', 'vercel env pull .env.local --yes', 'vercel env ls --decrypt', 'heroku config', 'heroku config --json',
+                   'heroku config:get KEY', 'heroku -a app config', 'heroku config -a app', 'railway variables', 'railway variables --json',
+                   'netlify env:list', 'netlify env:get KEY', 'netlify env list', 'fly secrets list', 'flyctl secrets list',
+                   'npx vercel env pull', 'bash -c "heroku config"', 'echo x | sh -c "railway variables"']
+        for command in flagged:
+            with self.subTest(command=command):
+                self.assertIn('secret', approvals.kinds('Bash', {'command': command}))
+        for command in ['heroku config:set KEY=x', 'heroku config:unset KEY', 'vercel env ls', 'vercel env add KEY', 'netlify env:set K v',
+                        'fly secrets set K=v', 'fly secrets unset K', 'fly secrets import', 'railway status', 'echo "heroku config"',
+                        'git commit -m "vercel env pull"', 'heroku releases', 'netlify status']:
+            with self.subTest(command=command):
+                self.assertNotIn('secret', approvals.kinds('Bash', {'command': command}))
+
+    def test_mcp_tools_that_deploy_or_bill_by_use(self):
+        c = lambda n: approvals.classify(n, {})
+        for n, kind in (('mcp__v__create_git_project', 'deploy'), ('mcp__v__createGitProject', 'deploy'),
+                        ('mcp__v__connect_project_repo', 'deploy'), ('mcp__v__create_sandboxes_v2', 'spend'),
+                        ('mcp__v__generate_ai_gateway_text', 'spend'), ('mcp__v__generate_ai_gateway_image', 'spend')):
+            self.assertEqual(c(n), kind, n)
+        for n in ('mcp__v__list_sandboxes', 'mcp__v__get_named_sandbox', 'mcp__v__list_ai_gateway_models', 'mcp__v__create_project'):
+            self.assertIsNone(c(n), n)
 
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
@@ -333,7 +422,7 @@ class Classify(unittest.TestCase):
             'Set-Content -Path .mcp.json -Value x', 'echo {} | Out-File .mcp.json', 'echo {} > "my proj/.mcp.json"',
             'echo {}>.mcp.json', 'echo {} > .mcp.json::$DATA', 'echo {} > .mcp.json.', 'echo x > .MCP.JSON',
             'cp .mcp.json backup.json', 'mv .claude.json old.json'],
-            ['cat .mcp.json', 'cat .mcp.json > out.txt', 'sed -n 1,5p .mcp.json', 'grep x .claude.json', 'jq . .mcp.json',
+            ['cat .mcp.json', 'cat .mcp.json > out.txt', 'grep x .claude.json', 'jq . .mcp.json',
              'git diff .mcp.json', 'git show HEAD:.mcp.json', 'git log -p .mcp.json', 'git status .mcp.json', 'type .mcp.json',
              'Get-Content .mcp.json', 'gc .claude.json', 'less .mcp.json', 'more .mcp.json', 'head .mcp.json', 'tail -f .mcp.json',
              'rg x .mcp.json', 'findstr x .mcp.json', 'Select-String x .mcp.json', 'wc -l .mcp.json', 'diff .mcp.json b',
@@ -515,13 +604,27 @@ class Classify(unittest.TestCase):
         self.assertIsNone(approvals.classify('Read', {'file_path': 'x'}))
 
 
+class Said(unittest.TestCase):
+    def test_a_yes_with_quotes_and_dollars_matches_the_stripped_words(self):
+        import tempfile, shutil
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        env = {'LEGION_HOME': base + '/home'}
+        approvals.record_words(base, 'yes, deploy it for "$5" a month', env)
+        self.assertIsNone(approvals.said_problem(base, 'yes, deploy it for 5 a month', env))
+        self.assertIsNone(approvals.said_problem(base, 'yes, deploy it for "$5" a month', env))
+        self.assertEqual(approvals.said_problem(base, 'yes, deploy it for 6 a month', env), approvals.NOT_FOUND)
+
+
 class Allowed(unittest.TestCase):
     def state(self, stage, minutes_ago=0, current='design'):
         at = (T0 - datetime.timedelta(minutes=minutes_ago)).isoformat()
         return {'current': current, 'approvals': [{'kind': 'deploy', 'said': 'yes', 'stage': stage, 'at': at}]}
 
     def test_stage_validity(self):
-        self.assertTrue(approvals.allowed(self.state('design', 600), 'deploy', T0))  # same stage, however old
+        self.assertTrue(approvals.allowed(self.state('design', 30), 'deploy', T0))
+        self.assertFalse(approvals.allowed(self.state('design', 61), 'deploy', T0))  # a stage yes expires after 60 minutes too
+        self.assertFalse(approvals.allowed(self.state('design', 600), 'deploy', T0))
         self.assertFalse(approvals.allowed(self.state('design', 1, current='build'), 'deploy', T0))  # moved on
         self.assertFalse(approvals.allowed(self.state('design', 1, current=None), 'deploy', T0))
 

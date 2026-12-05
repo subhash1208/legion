@@ -17,6 +17,10 @@ WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do somethin
 UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name right after `mcp add` (or `plugin install`), "
                    "before any flags and without quotes, or ask the user and record "
                    '`legion run approve install --target config --said "..."`.')
+TOO_LONG = ("This command is too long for Legion to check. Write file contents with the Write tool, or split the command "
+            "into shorter ones.")
+SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
+          "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
 # The commands that can neither write nor run another program.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo", "cd", "pwd",
@@ -77,6 +81,10 @@ def check(tool, args, data):
     needed = approvals.kinds(tool, args)
     if not needed:
         return None
+    if isinstance(needed, approvals.Unchecked):  # no yes can make an unchecked command safe: block it, and say why
+        return TOO_LONG
+    if "secret" in needed:  # no yes of the user's can allow Claude to print secret values
+        return SECRET
     project = os.environ.get("CLAUDE_PROJECT_DIR") or (data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd())
     try:
         run = state.load(project)

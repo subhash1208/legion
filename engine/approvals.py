@@ -36,7 +36,11 @@ PATTERNS = {
         r'\bhelm@(install|upgrade)\b',
         r'\baz\b.*\b(deploy|up)\b', r'\bdocker@push\b', r'\b(npm|pnpm|yarn)@publish\b', r'\btwine@upload\b',
         r'\bcargo@publish\b', r'\bgh@release@create\b', r'\b(npm|pnpm|yarn|bun)@run@deploy\S*', r'\bmake@deploy\S*',
-        r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
+        r'\b(yarn|bun)@deploy\S*', r'\bprisma@migrate@deploy\b', r'\bsupabase@db@push\b'],
+    # commands that print setting values into the chat: always blocked (no yes of the user's can allow them to Claude)
+    'secret': [r'\bvercel@env@pull\b', r'\bvercel@env@(?:ls|list)\b.*\s--(?:decrypt|show-values|values)\b',
+               r'\bheroku@config(?!:(?:set|unset)\b)(?::\w+)?(?=\s|$)', r'\brailway@(?:variables?|vars?)\b',
+               r'\bnetlify@env(?::|@)(?:list|get)\b', r'\b(?:fly|flyctl)@secrets@(?:list|ls)\b'],
     'install': [r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@mcp@add(?:-json|-from-claude-desktop)?\b',
                 r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@(?:install|i)\b',
                 r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@marketplace@add\b'],
@@ -52,8 +56,8 @@ VALUE_FLAGS = {'-s', '--scope', '-t', '--transport', '-e', '--env', '-H', '--hea
 MCP = {
     # present tense and nouns count (bulk_deletes, schedule_deletion); past tense (list_removed_items) usually names a read
     'irreversible': r'(?:^|_)(?:delet|destroy|drop|remov|purg|terminat|wip|reset)(?:e|es|s|ing|ion|ping|ting)?(?:_|$)|rollback',
-    'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain',
-    'deploy': r'deploy|promote|publish|assign_alias|rolling_release',
+    'spend': r'buy|purchase|subscription|billing|create_or_transfer_domain|create_sandbox|generate_ai_gateway',
+    'deploy': r'deploy|promote|publish|assign_alias|rolling_release|create_git_project|connect\w*repo',
     # install_status, install_info ... read a state; they need no yes even with a get prefix
     'install': r'(?:^|_)install(?:s|ing|ation)?(?:_|$)(?!(?:status|state|info|check|list|progress|version)(?:_|$))'
                r'|(?:^|_)add_(?:mcp|server|plugin)(?:_|$)',
@@ -68,6 +72,69 @@ BUDGET = 80_000  # base work units per kinds() / install_targets() call; every p
 PER_CHAR = 2  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
 MAX_PART = 10_000  # a longer part is not matched against the patterns (a regex may backtrack on it)
 MAX_VALUE = 1_000  # a variable longer than this is unknown: fail closed if it is used as more than text (it also bounds `$x$x$x`)
+
+MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
+PER_PART = 150  # plus this per command part (a line, or one side of ; & |), for up to MAX_PARTS parts: a 2,000-line heredoc fits
+MAX_PARTS = 4000  # bounds the time one call may take (about 1 s per million units)
+
+# Readers: commands that only print or search, so the text they name is not a command. A reader with one of its options below
+# runs a program or writes a file, and is classified like any other command. Anything not listed is not a reader.
+READERS = {'grep', 'rg', 'cat', 'less', 'more', 'head', 'tail', 'ls', 'echo', 'printf', 'type', 'get-content', 'gc',
+           'findstr', 'select-string', 'jq', 'wc', 'diff'}
+GIT_QUIET = {'commit', 'log', 'show', 'diff', 'grep', 'status'}
+FIND_RUNS_OR_WRITES = {'-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls'}
+READER_OPTIONS = {'grep': {'--pre'}, 'rg': {'--pre', '--hostname-bin'}, 'git': {'--open-files-in-pager', '--output', '--ext-diff'},
+                  'less': {'--log-file', '--LOG-FILE'}, 'find': FIND_RUNS_OR_WRITES}
+READER_SHORT_OPTIONS = {'git': ('-O',), 'less': ('-o', '-O')}  # may carry their value without a space (-Osurge)
+
+# Pipes into a shell or an interpreter that reads its script from stdin
+SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ash', 'ksh', 'ksh93', 'mksh', 'csh', 'tcsh', 'fish', 'busybox', 'cmd', 'powershell',
+            'pwsh', 'script'}
+PIPE_SHELLS = SHELLISH | {'iex', 'invoke-expression', 'source', '.'}
+LANGUAGES = {'python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'}
+LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval'}
+LEFT_TEXT = re.compile(r'\s*(?:(?:echo|printf|write-output|write-host)\s+)?', re.I)
+
+# Host CLIs that deploy: the words or flags that deploy, and the help flags that quiet a run. A tool's name is its basename
+# without .cmd/.ps1/.exe/.bat or @version (see _tool). surge and gh-pages are in STRICT below, and fail closed.
+_HELP = {'--help', '-h'}
+HOSTS = {
+    'vercel': ('deploy --prod promote redeploy', _HELP | {'--version', '-v', '-V'}), 'netlify': ('deploy', _HELP),
+    'fly': ('deploy --deploy launch', _HELP), 'flyctl': ('deploy --deploy launch', _HELP), 'railway': ('up redeploy', _HELP),
+    'wrangler': ('deploy publish', _HELP), 'firebase': ('deploy', _HELP),
+    'heroku': ('deploy container:release container:push', _HELP),
+}
+# a bare `vercel` deploys; these first words (after the options) are its other commands and name no deploy of their own
+VERCEL_OTHER = {'login', 'logout', 'whoami', 'link', 'env', 'logs', 'inspect', 'ls', 'list', 'build', 'dev', 'pull', 'domains',
+                'dns', 'certs', 'teams', 'switch', 'project', 'projects', 'alias', 'help', 'init', 'bisect', 'git', 'integration',
+                'secrets', 'telemetry', 'open', 'remove', 'rm', 'rollback'}
+VERCEL_VALUE_OPTIONS = {'--token', '-t', '--scope', '-S', '--cwd', '--global-config', '-Q', '--local-config', '-A', '--team', '-e',
+                        '--env', '-b', '--build-env', '-m', '--meta'}
+# surge and gh-pages fail closed: any whole word naming them in a part deploys, unless the tool's own quiet word is the only
+# thing after it, or it is only an argument (cd surge, npm i surge, --title surge)
+STRICT = {'surge': _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'},
+          'gh-pages': _HELP | {'--version', '-V'}}
+PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat', 'rm', 'cp', 'mv', 'touch', 'code', 'test', '['}
+GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone', 'add', 'rm', 'mv'}
+PKG_PLAIN = {'install', 'i', 'add', 'remove', 'uninstall', 'rm'}
+TEXT_OPTIONS = {'--title', '-t', '-m', '--message', '--body', '-b'}
+DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
+ALIASES = {'netlify-cli': 'netlify', '@netlify/cli': 'netlify', 'firebase-tools': 'firebase', '@railway/cli': 'railway',
+           '@vercel/cli': 'vercel'}
+PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
+
+# Patterns for reading the text of a command
+WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
+SUBSTITUTION = re.compile(r'[$<>]\(')
+ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
+ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
+ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
+QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
+
+
+class Unchecked(set):
+    """What kinds() returns for a command too long or too costly to check: every kind (fail closed), marked so the hook
+    can say why instead of asking for four yeses."""
 
 
 class _Spent(Exception):
@@ -86,7 +153,7 @@ def _charge(units=1):
 
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
-    _left[0] = BUDGET + PER_CHAR * len(command)
+    _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)), MAX_PARTS)
     try:
         return work()
     except _Spent:
@@ -117,10 +184,15 @@ def split_command(command):
     return out
 
 
-@functools.lru_cache(maxsize=256)
 def _split_command(command):
-    """The command's parts, split on ; & | and newlines outside quotes only (an & in 2>&1 or &> does not split)."""
-    out, cur, quote, i = [], [], None, 0
+    return _scan(command)[0]
+
+
+@functools.lru_cache(maxsize=256)
+def _scan(command):
+    """(the command's parts, the separator before each part after the first), split on ; & | and newlines outside quotes
+    only (an & in 2>&1 or &> does not split)."""
+    out, seps, cur, quote, i = [], [], [], None, 0
     while i < len(command):
         ch = command[i]
         if ch == chr(92) and quote != "'" and command[i + 1:i + 2] in ('"', "'", chr(92)):
@@ -133,19 +205,17 @@ def _split_command(command):
             quote = ch
         elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<') and command[i + 1:i + 2] != '>':
             out.append(''.join(cur))
+            seps.append(ch)
             cur = []
             i += 1
             continue
         cur.append(ch)
         i += 1
     if quote:  # an unterminated quote: cannot tell what is quoted, so split everywhere
-        return tuple(re.split('[;&|' + chr(10) + ']+', command))
-    return tuple(out + [''.join(cur)])
+        pieces = re.split('([;&|' + chr(10) + ']+)', command)
+        return tuple(pieces[0::2]), tuple(pieces[1::2])
+    return tuple(out + [''.join(cur)]), tuple(seps)
 
-
-READERS = {'grep', 'rg', 'cat', 'less', 'more', 'head', 'tail', 'ls', 'echo', 'printf', 'type', 'get-content', 'gc',
-           'findstr', 'select-string', 'jq', 'wc', 'diff'}
-GIT_QUIET = {'commit', 'log', 'show', 'diff', 'grep', 'status'}
 
 
 def is_reader(raw):
@@ -158,12 +228,15 @@ def is_reader(raw):
         return False
     first = re.split(r'[\\/]', words[0])[-1].casefold().removesuffix('.exe')
     second = words[1] if len(words) > 1 else ''
-    if first == 'find':
-        return not re.search(r'\s-(?:exec|execdir|ok|okdir|delete)\b', raw)
-    return first in READERS or first == 'sed' and second == '-n' or first == 'git' and second in GIT_QUIET
+    if not (first in READERS or first == 'find' or first == 'git' and second in GIT_QUIET):
+        return False  # anything unknown is not a reader
+    options = [w.replace(chr(92), '') for w in words[1:]]
+    dangerous = READER_OPTIONS.get(first, set())
+    shorts = READER_SHORT_OPTIONS.get(first, ())
+    return not any(w.split('=')[0] in dangerous or w.startswith(shorts) or first in ('less', 'more') and w.startswith('+')
+                   for w in options)
 
 
-WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
 
 
 def readings(command):
@@ -207,28 +280,6 @@ def parts(command, norm=flat):
     return [norm(p) for p in ps]
 
 
-# host CLIs that deploy: the words or flags that deploy, and the help flags that quiet a run. A tool's name is its basename
-# without .cmd/.ps1/.exe/.bat or @version (see _tool). surge and gh-pages are in STRICT below, and fail closed.
-_HELP = {'--help', '-h'}
-HOSTS = {
-    'vercel': ('deploy --prod promote redeploy', _HELP), 'netlify': ('deploy', _HELP), 'fly': ('deploy --deploy launch', _HELP),
-    'flyctl': ('deploy --deploy launch', _HELP), 'railway': ('up redeploy', _HELP), 'wrangler': ('deploy publish', _HELP),
-    'firebase': ('deploy', _HELP), 'heroku': ('deploy container:release container:push', _HELP),
-}
-# surge and gh-pages fail closed: any whole word naming them in a part deploys, unless the tool's own quiet word is the only
-# thing after it, or it is only an argument (cd surge, npm i surge, --title surge)
-STRICT = {'surge': _HELP | {'--version', '-v', 'login', 'logout', 'whoami', 'token', 'plan', 'account', 'list', 'ls'},
-          'gh-pages': _HELP | {'--version', '-V'}}
-PLAIN_ARG_OF = {'cd', 'mkdir', 'rmdir', 'ls', 'cat', 'rm', 'cp', 'mv', 'touch', 'code', 'test', '['}
-GIT_PLAIN = {'checkout', 'switch', 'branch', 'clone', 'add', 'rm', 'mv'}
-PKG_PLAIN = {'install', 'i', 'add', 'remove', 'uninstall', 'rm'}
-TEXT_OPTIONS = {'--title', '-t', '-m', '--message', '--body', '-b'}
-SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'busybox', 'cmd', 'powershell', 'pwsh', 'script'}
-DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
-
-
-ALIASES = {'netlify-cli': 'netlify', '@netlify/cli': 'netlify', 'firebase-tools': 'firebase', '@railway/cli': 'railway',
-           '@vercel/cli': 'vercel'}
 
 
 @functools.lru_cache(maxsize=4096)
@@ -239,7 +290,6 @@ def _tool(word):
     return ALIASES.get(full) or ALIASES.get(name, name)
 
 
-PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 
 
 def _command_index(words):
@@ -263,7 +313,6 @@ def _command_index(words):
     return i
 
 
-SUBSTITUTION = re.compile(r'[$<>]\(')
 
 
 def _substitutions(text):
@@ -328,13 +377,28 @@ def strict_deploys(words):
     option = None
     for k, w in enumerate(words):
         option = w.split('=')[0] if w.startswith('-') else option  # the last option up to this word
-        quiet = STRICT.get(_tool(w.split('=')[-1]))
-        if quiet is None:
-            continue
-        quiet_word = k + 1 < len(words) and words[k + 1] in quiet
-        if not (option in TEXT_OPTIONS or quiet_word and last_deploy < k + 2):
-            return True
+        # the word, its part after `=`, `+` or `!` (less +!cmd), and a short option's attached value (-Osurge)
+        names = {w.split('=')[-1], *re.split('[=+!]', w), re.sub(r'^-[A-Za-z](?=\w)', '', w)}
+        for quiet in (STRICT.get(_tool(n)) for n in names):
+            if quiet is None:
+                continue
+            quiet_word = k + 1 < len(words) and words[k + 1] in quiet
+            if not (option in TEXT_OPTIONS or quiet_word and last_deploy < k + 2):
+                return True
     return False
+
+
+def _vercel_word(args):
+    """The first word of vercel's arguments that is not an option or an option's value, or None."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in VERCEL_VALUE_OPTIONS:
+            skip = True
+        elif not a.startswith('-'):
+            return a.casefold()
+    return None
 
 
 def host_deploys(raw):
@@ -351,6 +415,8 @@ def host_deploys(raw):
     if (args and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])) \
             or tool == 'vercel' and {'logs', 'inspect'} & set(args):
         return False
+    if tool == 'vercel' and at == _command_index(words) and _vercel_word(args) not in VERCEL_OTHER:
+        return True  # a bare `vercel`, `vercel --yes` or `vercel ./dist` deploys
     alias_set = tool == 'vercel' and 'alias set' in ' '.join(args)
     return alias_set or any(a in deploy.split() or a.endswith((':deploy', ':promote')) or tool == 'vercel' and a.startswith('--prod=')
                             for a in args)
@@ -486,19 +552,6 @@ def _targets(command):
     return out
 
 
-ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
-ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
-ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
-
-
-LANGUAGES = {'python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'}
-LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval'}
-QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
-SHELL_RUNNER = (r'(?:xargs(?:\s+-\S+)*\s+)?(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|invoke-expression)(?:\.exe)?'
-                r'(?:\s+-\S+|\s+\S*\{\}\S*)*')
-SHELL_PIPE = re.compile(SHELL_RUNNER, re.I)
-LEFT_TEXT = re.compile(r'\s*(?:(?:echo|printf|write-output|write-host)\s+)?', re.I)
-MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
 
 
 def _literals(text):
@@ -511,19 +564,34 @@ def _literals(text):
     return out
 
 
+def _is_shell_stage(stage):
+    """True when a pipe stage is a shell or an interpreter that runs what is piped into it, however it is spelled: a path
+    (/bin/sh), a prefix (sudo, env, time, nohup, xargs, busybox), grouping, `sh -`, source, `.`, iex, or python and the like
+    with no script file. Found the way part_deploys finds a command; its arguments do not matter."""
+    for norm_ in (flat, slashed):
+        words = re.sub(r'[(){};]', ' ', norm_(stage)).split()
+        _charge(1 + len(words))
+        i = _command_index(words)
+        tool = _tool(words[i]) if i < len(words) else ''
+        if tool in PIPE_SHELLS or tool in LANGUAGES and all(w.startswith('-') for w in words[i + 1:]):
+            return True
+    return False
+
+
 def _piped_to_shell(text):
-    """The texts piped into a shell (`echo surge . | sh`, `... | xargs sh -c`): the stages between one shell and the next, each
-    once. Split on separators and pipes first, so a long line cannot make a regex backtrack."""
-    out = []
-    for segment in re.split(r'[;&\n(]', text):
-        pieces, start = segment.split('|'), 0
-        _charge(len(pieces))
-        for n in range(1, len(pieces)):
-            if SHELL_PIPE.fullmatch(pieces[n].strip()):
-                left = '|'.join(pieces[start:n])
-                start = n + 1
-                if left.strip():
-                    out.append(re.sub('["\']', '', left[LEFT_TEXT.match(left).end():]))
+    """The texts piped into a shell (`echo surge . | sh`, `... | sudo xargs sh -c`): the stages between one shell and the
+    next, each once. Words are tested one by one, never with a regex over the whole stage."""
+    parts, seps = _scan(text)
+    _charge(len(parts))
+    out, start = [], 0
+    for n, part in enumerate(parts):
+        piped = n > 0 and '|' in seps[n - 1]
+        start = start if piped or n == 0 else n
+        if piped and _is_shell_stage(part):
+            left = '|'.join(parts[start:n])
+            start = n + 1
+            if left.strip():
+                out.append(re.sub('["\']', '', left[LEFT_TEXT.match(left).end():]))
     return out
 
 
@@ -552,7 +620,11 @@ def unfold(command):
         return env.get(name, m.group(0))
 
     for part in split_command(text):
-        part = re.sub(r'\$\{(\w+)\}|\$(\w+)', lambda m, printed=is_reader(part) and not inner_texts: value(m, printed), part)
+        printed = is_reader(part) and not inner_texts
+
+        def fill(m):
+            return value(m, printed)
+        part = re.sub(r'\$\{(\w+)\}|\$(\w+)', fill, part)
         out.append(part)
         assigned = ASSIGNMENT.fullmatch(part.strip())
         if assigned and len(assigned.group(2)) > MAX_VALUE:
@@ -605,8 +677,11 @@ def kinds(tool_name, tool_input):
     elif tool_name in ('Bash', 'PowerShell', 'Monitor') and isinstance(tool_input.get('command'), str):
         command = tool_input['command']
         if len(command) > MAX_COMMAND:
-            return set(KINDS)  # too long, or out of budget: every kind of yes, since the hook checks only the kinds returned
-        found = _within_budget(command, lambda: _command_kinds(command) | {'install' for _ in _install_targets(command, 0)[:1]}, set(KINDS))
+            return Unchecked(KINDS)  # too long, or out of budget: every kind of yes, since the hook checks only the kinds returned
+
+        def work():
+            return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
+        found = _within_budget(command, work, Unchecked(KINDS))
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
@@ -631,7 +706,7 @@ def _same_target(approved, target):
 
 
 def allowed(state, kind, now, target=None):
-    """True when a recorded approval of this kind still holds: its stage is still current, or it is under 60 minutes old.
+    """True when a recorded approval of this kind still holds: under 60 minutes old, and its stage (if it has one) still current.
     An install with a known target needs an approval for that target; an unknown one needs an approval for `config`."""
     for a in (state or {}).get('approvals') or []:
         if not isinstance(a, dict) or a.get('kind') != kind:
@@ -639,18 +714,15 @@ def allowed(state, kind, now, target=None):
         if kind == 'install' and not (_same_target(a.get('target'), target) if target else
                                       str(a.get('target')).casefold() == CONFIG):
             continue
-        if a.get('stage'):
-            if a['stage'] == state.get('current'):
-                return True
-            continue
         try:
             at = datetime.datetime.fromisoformat(a['at'])
             if at.tzinfo is None:
                 at = at.astimezone()
-            if datetime.timedelta(0) <= now - at < datetime.timedelta(minutes=VALID_MINUTES):
-                return True
         except (KeyError, TypeError, ValueError):
             continue
+        fresh = datetime.timedelta(0) <= now - at < datetime.timedelta(minutes=VALID_MINUTES)
+        if fresh and (not a.get('stage') or a['stage'] == state.get('current')):  # a stage yes expires after 60 minutes too
+            return True
     return False
 
 
@@ -680,8 +752,8 @@ HOLD_WORDS = {'not', 'no', "don't", 'dont', 'never', 'wait', 'later', 'until', '
 
 
 def sentence(text):
-    """Whitespace collapsed, case folded, trailing punctuation dropped."""
-    return norm(text.replace('’', "'")).rstrip(' .!?,;:')
+    """Whitespace collapsed, case folded, double quotes, backticks and $ dropped, trailing punctuation dropped."""
+    return norm(re.sub('["`$]', '', text.replace('’', "'"))).rstrip(' .!?,;:')  # the stages tell Claude to strip these from --said
 
 
 def said_problem(project, said, env=None):
