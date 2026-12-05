@@ -35,7 +35,7 @@ def save(project, data: dict) -> None:
     write_atomic(path(project), miniyaml.dump({**data, 'schema': SCHEMA}))
 
 
-def has_code(project) -> bool:
+def code_files(project):
     root = Path(project)
     for dirpath, dirnames, filenames in os.walk(root):
         depth = len(Path(dirpath).relative_to(root).parts)
@@ -43,9 +43,13 @@ def has_code(project) -> bool:
             dirnames[:] = []
             continue
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        if any(Path(f).suffix in CODE_SUFFIXES for f in filenames):
-            return True
-    return False
+        for f in filenames:
+            if Path(f).suffix in CODE_SUFFIXES:
+                yield Path(dirpath) / f
+
+
+def has_code(project) -> bool:
+    return any(True for _ in code_files(project))
 
 
 def kind_from_detection(project) -> str | None:
