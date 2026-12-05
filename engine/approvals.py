@@ -177,9 +177,14 @@ STRICT = {'surge', 'gh-pages'}
 DEPLOY_REMOTES = {'heroku', 'dokku', 'render', 'deploy', 'production', 'prod', 'live'}
 
 
+ALIASES = {'netlify-cli': 'netlify', '@netlify/cli': 'netlify', 'firebase-tools': 'firebase', '@railway/cli': 'railway'}
+
+
 def _tool(word):
-    name = re.sub(r'@[^@]*$', '', word.split('/')[-1].casefold())
-    return re.sub(r'\.(?:cmd|ps1|exe|bat)$', '', name)
+    """The tool a word names: basename without .cmd/.ps1/.exe/.bat and @version, an npm package name mapped to its CLI."""
+    full = re.sub(r'(?<=.)@[^@/]*$', '', word.casefold())
+    name = re.sub(r'\.(?:cmd|ps1|exe|bat)$', '', full.split('/')[-1])
+    return ALIASES.get(full) or ALIASES.get(name, name)
 
 
 PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
@@ -198,8 +203,8 @@ def _command_index(words):
             i += 1
             while i < len(words) and (words[i].startswith('-') or re.match(r'\w+=', words[i])):
                 i += 2 if words[i] in ('-u', '-n', '-g') else 1
-        elif tool in ('npx', 'bunx', 'pnpm', 'yarn'):
-            i += 1 + (words[i + 1:i + 2] in (['dlx'], ['exec']))
+        elif tool in ('npx', 'bunx', 'pnpm', 'yarn') or tool == 'npm' and words[i + 1:i + 2] in (['exec'], ['x']):
+            i += 1 + (words[i + 1:i + 2] in (['dlx'], ['exec'], ['x']))
             while i < len(words) and words[i].startswith('-'):
                 i += 1
         else:
@@ -207,13 +212,13 @@ def _command_index(words):
     return i
 
 
-def part_deploys(raw):
+def part_deploys(raw, depth=0):
     """host_deploys or push_deploys for one command part, after ( { and a shell runner's -c script are looked through
-    (bash -c "surge ." is read as the parts of its script)."""
+    (bash -c "surge ." is read as the parts of its script; scripts nest up to 5 deep, a deeper one counts as a deploy)."""
     words = raw.strip().lstrip('({ ').rstrip(')}; ').split()
     i = _command_index(words)
     if i + 1 < len(words) and _tool(words[i]) in SHELLS and words[i + 1].casefold() in ('-c', '/c', '-command'):
-        return any(part_deploys(p) for p in split_command(' '.join(words[i + 2:])))
+        return depth >= 5 or any(part_deploys(p, depth + 1) for p in split_command(' '.join(words[i + 2:])))
     return host_deploys(' '.join(words)) or push_deploys(' '.join(words))
 
 
@@ -227,7 +232,10 @@ def host_deploys(raw):
     tool = _tool(words[at])
     deploy, quiet = HOSTS[tool]
     args = words[at + 1:]
-    if tool in STRICT and at != _command_index(words) or quiet & set(args) or tool == 'vercel' and {'logs', 'inspect'} & set(args):
+    # a help or version flag quiets the run only as the last word after plain subcommand words (fails closed: `deploy --image -h`)
+    quiet_flag = bool(args) and args[-1] in quiet and not any(a.startswith('-') for a in args[:-1])
+    if tool in STRICT and at != _command_index(words) or quiet_flag or {a for a in quiet if a[0] != '-'} & set(args) \
+            or tool == 'vercel' and {'logs', 'inspect'} & set(args):
         return False
     return deploy is None or any(a in deploy.split() or a.endswith(':deploy') or tool == 'vercel' and a.startswith('--prod=')
                                  for a in args)
@@ -240,7 +248,20 @@ def push_deploys(raw):
     if git is None or 'push' not in words[git:]:
         return False
     args = words[words.index('push', git) + 1:]
-    remote = next((a.casefold() for a in args if not a.startswith('-')), '')
+    remote, skip = '', False
+    for n, a in enumerate(args):  # the first word that is not an option or an option's value; --repo names the remote itself
+        if skip:
+            skip = False
+        elif a.startswith('--repo='):
+            remote = a[7:].casefold()
+        elif a == '--repo':
+            remote = ''.join(args[n + 1:n + 2]).casefold()
+        elif a in ('-o', '--push-option', '--receive-pack', '--exec'):
+            skip = True
+        elif not a.startswith('-'):
+            remote = a.casefold()
+        if remote:
+            break
     return not {'--dry-run', '-n'} & set(args) and (remote in DEPLOY_REMOTES or remote.startswith('heroku-')
                                                     or bool(re.search(r'git\.heroku\.com|(?:^|//)dokku@|^dokku@', remote)))
 

@@ -81,6 +81,17 @@ class Classify(unittest.TestCase):
             'bash -c "sudo vercel --prod"'], [
             'bash -c "cd surge"', 'sudo npm i -g surge', 'env X=1 surge login', 'bash -c "surge --version"'])
 
+    def test_round3_aliases_runners_help_and_push_options(self):
+        self.check('deploy', [
+            'npx netlify-cli deploy --prod', 'npx firebase-tools deploy', 'npx @railway/cli up', 'npx @netlify/cli deploy',
+            'pnpm dlx vercel --prod', 'npx netlify-cli@17 deploy', 'npm exec surge .', 'npm x -- gh-pages -d b',
+            'npm exec -- vercel --prod', 'yarn surge .', 'pnpm exec surge .', 'npx -- surge .',
+            'vercel --prod --help', 'vercel deploy --prod -- -h', 'fly deploy --image -h', 'gh-pages -d b --help',
+            'git push -o ci.skip heroku main', 'git push --repo=heroku main', 'git push --repo heroku main',
+            'git push --receive-pack x heroku main', 'git push --push-option x production main',
+            'bash -c "sudo surge ."', "sh -c \"bash -c 'surge .'\"", "bash -c 'env X=1 sh -c \"npx surge\"'"], [
+            'git push -o x origin main', 'npx netlify-cli status', 'npm exec -- surge login', 'npm i netlify-cli'])
+
     def test_plain_push_is_not_deploy(self):
         self.check(None, [], ['git push origin main', 'git push'])
 
