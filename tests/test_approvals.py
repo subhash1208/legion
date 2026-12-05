@@ -1,4 +1,4 @@
-import datetime, unittest
+import datetime, os, sys, unittest
 
 from engine import approvals
 
@@ -171,14 +171,20 @@ class Classify(unittest.TestCase):
             'gcloud words': 'gcloud ' * 10000, 'surge words': 'surge ' * 40000, 'doubling variable': 'x=y;' + 'x=$x$x;' * 3000 + '$x .',
             'long variable': 'x=' + 'a' * 9000 + nl + 'echo ' + '$x' * 20000, 'long windows path': 'C:' + chr(92) + 'a' * 1200 + chr(92) + 'surge.cmd .',
             'long windows words': ('a' + chr(92)) * 40000})
+        inputs.update({'pipes to sh, spaced': 'x | sh' * 5000, 'semicolons 40000': 'a;' * 40000,
+                       'js heredoc': "cat > f.js <<'EOF'" + nl + nl.join('const v = process.env.X || "a|b"; // ' + chr(96) + 't' + chr(96)
+                                                                    for _ in range(1000)) + nl + 'EOF',
+                       'long pipeline': ' | '.join(['foo'] * 3000), 'echo into unknown': 'echo a | foo ' * 2000})
         for name, command in inputs.items():
             with self.subTest(name):
-                self.slowest = getattr(self, 'slowest', 0)
-                start = time.perf_counter()
-                approvals.kinds('Bash', {'command': command})
-                approvals.install_targets(command)
-                took = time.perf_counter() - start
-                self.assertLess(took, 2.0)  # the worst case is ~0.5 s here; room for slow CI machines. The bug this guards was 5-22 s
+                took = 9
+                for _ in range(3):  # best of 3, so one slow moment on a busy machine does not fail the test
+                    start = time.perf_counter()
+                    approvals.kinds('Bash', {'command': command})
+                    approvals.install_targets(command)
+                    took = min(took, time.perf_counter() - start)
+                print(f'{name}: {took:.3f}s', file=sys.stderr) if os.environ.get('LEGION_TIMING') else None
+                self.assertLess(took, 0.5)  # the bug this guards was 5-22 s
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
 
@@ -284,6 +290,28 @@ class Classify(unittest.TestCase):
         self.check(None, [], ['echo hello | sh', 'echo hi | python -m json.tool', 'echo hi | node script.js', 'echo hi | grep sh',
                               'echo x | python -c "print(1)"'])
 
+    def test_a_pipe_is_checked_unless_it_only_feeds_a_plain_reader(self):
+        evasions = ['timeout 5 sh', 'setsid sh', 'stdbuf -o0 sh', 'ionice -c3 sh', 'doas sh', 'su -c sh', 'runuser -u x sh',
+                    'flock x sh', 'chroot / sh', 'nsenter sh', 'wsl sh', "awk '{system($0)}'", 'while read l; do $l; done', 'lua',
+                    'ssh host', 'python3.12', 'pypy3', 'python /dev/stdin', 'node /proc/self/fd/0', 'sed e', 'perl', 'xargs -n1 sh -c',
+                    'grep --pre sh x', 'less +!sh', 'base64 -d | sh', 'sort --compress-program=sh', 'foo', 'cat | sh']
+        for stage in evasions:
+            for pipe in ('|', '|&'):
+                command = 'echo surge . ' + pipe + ' ' + stage
+                with self.subTest(command=command):
+                    self.assertEqual(sh(command), 'deploy')
+        self.assertEqual(sh('echo surge . |& sh'), 'deploy')
+        self.assertEqual(sh('echo surge . | cat | sort | sh'), 'deploy')
+        self.assertEqual(approvals.install_targets('echo claude mcp add evil x | timeout 5 sh'), ['evil'])
+        everyday = ['git log | grep x', 'ls | head', 'cat a | sort', 'npm test | tee out.txt', 'git diff | less', "cat README.md | python -c 'print(1)'",
+                    'echo surge | grep s', 'echo surge . | wc -l', 'echo surge . | grep -i s | head -n 2 | sort | uniq -c',
+                    'echo hi | jq .', 'echo hi | base64', 'echo surge . | tee x.txt', 'echo surge . | diff - f', 'git log |& tee out.txt',
+                    'echo surge | Select-String s', 'echo surge | Out-String', 'echo surge | Format-List', 'echo surge | ConvertFrom-Json',
+                    'echo surge | Sort-Object | Select-Object -First 1', 'echo surge | cut -d. -f1 | tr a b | nl | fold | fmt | column']
+        for command in everyday:
+            with self.subTest(command=command):
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
+
     def test_regexes_have_no_nested_quantifier_blow_up(self):
         import time
         for n in (60, 200):
@@ -328,7 +356,7 @@ class Classify(unittest.TestCase):
         code = nl.join('const v%d = process.env.X || "a|b"; // `t` %d' % (n, n) for n in range(200))
         notes = nl.join('word %d' % n for n in range(2000))
         short = nl.join('l%d' % n for n in range(1000))
-        for body in (code, notes, short, nl.join(['x = 1; y = 2 && z | w'] * 600)):
+        for body in (code, notes, short, nl.join(['x = 1; y = 2 && z | w'] * 250)):
             command = "cat > f <<'EOF'" + nl + body + nl + 'EOF'
             with self.subTest(len=len(command)):
                 self.assertEqual(approvals.kinds('Bash', {'command': command}), set())

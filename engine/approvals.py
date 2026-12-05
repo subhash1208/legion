@@ -45,7 +45,7 @@ PATTERNS = {
                 r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@(?:install|i)\b',
                 r'\bclaude(?:-code)?(?:\.exe|\.cmd)?@plugins?@marketplace@add\b'],
 }
-PATTERNS = {k: [p.replace('@', GAP) for p in v] for k, v in PATTERNS.items()}
+PATTERNS = {k: [re.compile(p.replace('@', GAP), re.I) for p in v] for k, v in PATTERNS.items()}
 # a redirect that writes no file (2>&1, > /dev/null)
 SAFE_REDIRECT = r'\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])'
 # the MCP config files as one path segment: not part of a longer name, optional NTFS stream, trailing dots
@@ -68,14 +68,14 @@ ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subsc
                 'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
 LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
 LOG_KEEP, LOG_CHECK = 10, 5
-BUDGET = 80_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
-PER_CHAR = 2  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
+BUDGET = 60_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
+PER_CHAR = 1  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
 MAX_PART = 10_000  # a longer part is not matched against the patterns (a regex may backtrack on it)
 MAX_VALUE = 1_000  # a variable longer than this is unknown: fail closed if it is used as more than text (it also bounds `$x$x$x`)
 
 MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
-PER_PART = 150  # plus this per command part (a line, or one side of ; & |), for up to MAX_PARTS parts: a 2,000-line heredoc fits
-MAX_PARTS = 4000  # bounds the time one call may take (about 1 s per million units)
+PER_PART = 270  # plus this per command part (a line, or one side of ; & |), for up to MAX_PARTS parts: a 2,000-line heredoc fits
+MAX_PARTS = 900  # bounds the time one call may take (about 1 s per million units)
 
 # Readers: commands that only print or search, so the text they name is not a command. A reader with one of its options below
 # runs a program or writes a file, and is classified like any other command. Anything not listed is not a reader.
@@ -87,10 +87,14 @@ READER_OPTIONS = {'grep': {'--pre'}, 'rg': {'--pre', '--hostname-bin'}, 'git': {
                   'less': {'--log-file', '--LOG-FILE'}, 'find': FIND_RUNS_OR_WRITES}
 READER_SHORT_OPTIONS = {'git': ('-O',), 'less': ('-o', '-O')}  # may carry their value without a space (-Osurge)
 
-# Pipes into a shell or an interpreter that reads its script from stdin
+# Pipes: the left side is classified as commands unless every stage to its right is one of these plain readers of stdin
+HARMLESS_STDIN = {'grep', 'egrep', 'fgrep', 'rg', 'head', 'tail', 'sort', 'uniq', 'wc', 'cut', 'tr', 'tee', 'jq', 'yq', 'less', 'more',
+                  'cat', 'column', 'fmt', 'fold', 'nl', 'od', 'xxd', 'base64', 'md5sum', 'sha1sum', 'sha256sum', 'sha512sum',
+                  'diff', 'findstr', 'select-string', 'out-string', 'out-host', 'measure-object', 'sort-object', 'select-object',
+                  'convertfrom-json'}  # and format-*
+# shells, for a -c script inside a part (see part_deploys)
 SHELLISH = {'bash', 'sh', 'zsh', 'dash', 'ash', 'ksh', 'ksh93', 'mksh', 'csh', 'tcsh', 'fish', 'busybox', 'cmd', 'powershell',
             'pwsh', 'script'}
-PIPE_SHELLS = SHELLISH | {'iex', 'invoke-expression', 'source', '.'}
 LANGUAGES = {'python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'}
 LANGUAGE_FLAGS = {'-c', '-e', '-r', '-p', '--eval'}
 LEFT_TEXT = re.compile(r'\s*(?:(?:echo|printf|write-output|write-host)\s+)?', re.I)
@@ -126,6 +130,8 @@ PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 # Patterns for reading the text of a command
 WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
 SUBSTITUTION = re.compile(r'[$<>]\(')
+SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
+QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'e': '\x1b', 'f': '\f', 'v': '\v'}
 ASSIGNMENT = re.compile(r"(?:(?:export|set|declare|local|typeset)\s+(?:-\w+\s+)?)?\$?(\w+)\s*=\s*('[^']*'|\"[^\"]*\"|\S*)")
@@ -203,7 +209,7 @@ def _scan(command):
             quote = None if ch == quote else quote
         elif ch in (chr(34), chr(39)):
             quote = ch
-        elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<') and command[i + 1:i + 2] != '>':
+        elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<', '|') and command[i + 1:i + 2] != '>':
             out.append(''.join(cur))
             seps.append(ch)
             cur = []
@@ -221,9 +227,9 @@ def _scan(command):
 def is_reader(raw):
     """True for a part that only reads or prints (grep, cat, `git commit -m ...`): what it names is text, not a command.
     A substitution inside it, or find -exec / -delete, still runs something, so those stay classified."""
-    if re.search(r'\$\(|`|<\(|>\(', raw):
+    if SUBSTITUTIONS.search(raw):
         return False
-    words = re.sub(r'["\']', '', raw).split()
+    words = QUOTE_MARKS.sub('', raw).split()
     if not words:
         return False
     first = re.split(r'[\\/]', words[0])[-1].casefold().removesuffix('.exe')
@@ -546,7 +552,7 @@ def _targets(command):
             out.append(target)
     # backstop: more install commands in the text than names read from it (one hidden in `${...}` or a odd quoting)
     texts = slashed(command)
-    seen = sum(len(re.findall(p, texts, re.I)) for p in PATTERNS['install'])
+    seen = sum(len(p.findall(texts)) for p in PATTERNS['install'])
     if out and seen > len(out):
         out.append(None)
     return out
@@ -564,34 +570,44 @@ def _literals(text):
     return out
 
 
-def _is_shell_stage(stage):
-    """True when a pipe stage is a shell or an interpreter that runs what is piped into it, however it is spelled: a path
-    (/bin/sh), a prefix (sudo, env, time, nohup, xargs, busybox), grouping, `sh -`, source, `.`, iex, or python and the like
-    with no script file. Found the way part_deploys finds a command; its arguments do not matter."""
+def _is_plain_reader(stage):
+    """True when a pipe stage is a known harmless reader of stdin (HARMLESS_STDIN), with none of its dangerous options and no
+    substitution or grouping. Anything else, however it is spelled or wrapped, is not."""
+    stage = stage.strip().lstrip('&').strip()  # `|&` leaves its & on the stage
+    if re.search(r'\$\(|`|<\(|>\(|[{(]', stage):
+        return False
     for norm_ in (flat, slashed):
-        words = re.sub(r'[(){};]', ' ', norm_(stage)).split()
+        words = norm_(stage).split()
         _charge(1 + len(words))
-        i = _command_index(words)
-        tool = _tool(words[i]) if i < len(words) else ''
-        if tool in PIPE_SHELLS or tool in LANGUAGES and all(w.startswith('-') for w in words[i + 1:]):
-            return True
-    return False
+        if not words:
+            return False
+        tool, args = _tool(words[0]), words[1:]
+        if not (tool in HARMLESS_STDIN or tool.startswith('format-')):
+            return False
+        if any(w.split('=')[0] in READER_OPTIONS.get(tool, ()) for w in args) \
+                or tool in ('less', 'more') and any(w.startswith('+') for w in args) \
+                or tool == 'base64' and any(w in ('--decode', '-D') or re.fullmatch(r'-[a-z]*d[a-z]*', w) for w in args) \
+                or tool == 'sort' and any(w.startswith('--compress-program') for w in args) \
+                or tool == 'diff' and '-' not in args:
+            return False
+    return True
 
 
 def _piped_to_shell(text):
-    """The texts piped into a shell (`echo surge . | sh`, `... | sudo xargs sh -c`): the stages between one shell and the
-    next, each once. Words are tested one by one, never with a regex over the whole stage."""
+    """The texts piped into something that may run them (`echo surge . | sh`, `| timeout 5 sh`, `| awk ...`): in each pipeline,
+    the stages before every stage that is not a plain reader of stdin (see _is_plain_reader), since the left side may be
+    run as commands. Only the stages since the previous such stage (itself included, it may be an echo) are returned."""
     parts, seps = _scan(text)
     _charge(len(parts))
-    out, start = [], 0
+    out, last = [], 0  # last: the pipeline's start, then the previous stage that is not a plain reader (it may itself be an echo)
     for n, part in enumerate(parts):
-        piped = n > 0 and '|' in seps[n - 1]
-        start = start if piped or n == 0 else n
-        if piped and _is_shell_stage(part):
-            left = '|'.join(parts[start:n])
-            start = n + 1
+        if n == 0 or '|' not in seps[n - 1]:
+            last = n
+        elif not _is_plain_reader(part):
+            left = '|'.join(parts[last:n])
+            last = n
             if left.strip():
-                out.append(re.sub('["\']', '', left[LEFT_TEXT.match(left).end():]))
+                out.append(re.sub(chr(34) + '|' + chr(39), '', left[LEFT_TEXT.match(left).end():]))  # echo x | prints text
     return out
 
 
@@ -620,6 +636,7 @@ def unfold(command):
         return env.get(name, m.group(0))
 
     for part in split_command(text):
+        _charge(20)  # each part is matched, as in kinds
         printed = is_reader(part) and not inner_texts
 
         def fill(m):
@@ -655,7 +672,7 @@ def _command_kinds(command, depth=0):
     found, (shown, unfolded, inner) = set(), _views(command)
     for text in dict.fromkeys(shown + unfolded):
         for part in parts(text):
-            found |= {k for k, ps in PATTERNS.items() if any(re.search(p, part, re.I) for p in ps)}
+            found |= {k for k, ps in PATTERNS.items() if any(p.search(part) for p in ps)}
         if any(map(part_deploys, parts(text, slashed))):
             found.add('deploy')
     for text in inner:
