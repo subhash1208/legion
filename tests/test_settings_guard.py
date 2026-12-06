@@ -324,6 +324,20 @@ class SettingsGuard(unittest.TestCase):
         home, proj = self.temp_home(), self.project()
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd {home[:3]}{chr(92)}{home[3:]} && rm .legion/python'))
 
+    def test_an_escaped_letter_in_the_home_path_still_means_home(self):
+        home, proj = self.temp_home(), self.project()
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        parts = fwd.split('/')
+        for index in (-1, -2):  # the user-name segment and its parent
+            seg = parts[index]
+            marked = parts[:index] + [seg[:1] + bs + seg[1:]] + (parts[index + 1:] if index != -1 else [])
+            path = '/'.join(marked)
+            for command in (f'cd {path} && rm .legion/python', f'cd {path} && rm -rf .legion',
+                            f'cd /{path[0].lower()}{path[2:]} && rm -rf .legion'):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
     def test_a_hidden_second_cd_is_counted(self):
         proj = self.project()
         for command in (f'cd "{proj}" && c""d && rm -rf .legion', f'cd "{proj}" && c{chr(92)}d && rm -rf .legion',

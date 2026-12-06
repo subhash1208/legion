@@ -194,8 +194,9 @@ def touched(text, cwd):
     soft = None
     if could_be_home and re.search(LEGION_NAME, flat, re.I):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
-        if not re.search(LEGION_NAME, text, re.I) or re.search(home_ref(True), text, re.I) or at_or_above_home(cwd) or any(
-                re.search(BARE_CD, t, re.I) for t in (text, flat)):  # a cd with no argument is home for certain
+        if not re.search(LEGION_NAME, text, re.I) or at_or_above_home(cwd) or any(
+                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
+            # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
         soft = Ask(MESSAGE)
     globbed = glob_words(text)
