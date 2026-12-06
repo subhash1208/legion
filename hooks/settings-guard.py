@@ -10,6 +10,7 @@ import ntpath
 import posixpath
 import os
 import re
+import socket
 
 from _hooklib import Ask, run_guard, shell_command
 
@@ -123,7 +124,12 @@ def plain_path(path):
     path = path.replace("/", "\\")
     path = re.sub(r"^\\\\[?.]\\UNC\\", r"\\\\", path, flags=re.I)  # \\?\UNC\host -> \\host
     path = re.sub(r"^\\\\[?.]\\(?=[a-z]:)", "", path, flags=re.I)  # \\?\C:\x and \\.\C:\x -> C:\x
-    return re.sub(r"^\\\\(?:localhost|127\.0\.0\.1|\[::1\])\\([a-z])\$\\", r"\1:\\", path, flags=re.I)  # \\localhost\C$\x -> C:\x
+    names = ["localhost", "127.0.0.1", "[::1]"]
+    try:  # this machine's own name; if it cannot be read, only the fixed names are folded
+        names += [n for n in (os.environ.get("COMPUTERNAME"), socket.gethostname(), socket.gethostname().split(".")[0]) if n]
+    except OSError:
+        pass
+    return re.sub(r"^\\\\(?:" + "|".join(map(re.escape, names)) + r")\\([a-z])\$\\", r"\1:\\", path, flags=re.I)  # \\localhost\C$\x -> C:\x
 
 
 def protected(path, cwd):

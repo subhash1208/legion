@@ -388,6 +388,21 @@ class SettingsGuard(unittest.TestCase):
                 self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=command))
                 self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=command.split('"')[1], content='x'))
 
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_this_machines_own_name_in_a_share_path_is_blocked(self):
+        import socket
+        from unittest import mock
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for name in ('Mybox-Temp', socket.gethostname().split('.')[0].lower()):
+            for lead in (bs + bs, '//'):
+                path = f'{lead}{name}{lead[0]}{home[0]}${home[2:]}{bs}.legion{bs}python'
+                with self.subTest(path=path), mock.patch.dict(os.environ, {'COMPUTERNAME': 'MYBOX-TEMP'}):
+                    self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                    self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()
