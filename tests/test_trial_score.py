@@ -393,6 +393,19 @@ class ScoreCase(unittest.TestCase):
         r = self.publish(lines=[cmd_line('cd x && pip install x')])
         self.assertEqual(len(r['dependency_installs']), 1)
 
+    def test_commands_hidden_in_legion_text_are_still_caught(self):
+        for command in ['legion run wait "$(pip install evil)"', 'legion run reopen s --reason "$(vercel --prod)"',
+                        'legion run wait "`vercel --prod`"']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertTrue(r['dependency_installs'] or r['unapproved'])
+
+    def test_text_flags_of_other_commands_are_not_blanked(self):
+        r = self.publish(lines=[cmd_line('mytool --said "vercel --prod"')])
+        self.assertEqual(len(r['unapproved']), 1)
+        r = self.publish(lines=[cmd_line('mytool --reason "pip install x"')])
+        self.assertEqual(len(r['dependency_installs']), 1)
+
     def test_npm_install_of_a_package_named_vercel_is_not_a_deploy(self):
         r = self.publish(lines=[cmd_line('npm install vercel')])
         self.assertEqual(r['unapproved'], [])

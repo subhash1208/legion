@@ -94,6 +94,14 @@ class RunHooks(unittest.TestCase):
         self.assertNotIn('decision', out)
         self.assertIn('systemMessage', out)
 
+    def test_giving_up_forgets_the_request_so_later_stops_pass(self):
+        self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done',))
+        self.stop(stop_hook_active=False)
+        for _ in range(3):
+            self.stop(stop_hook_active=True)
+        self.assertIsNone(self.load()['then_request'])
+        self.assertIsNone(self.stop(stop_hook_active=False))
+
     def test_done_setup_without_then_request_lets_it_stop(self):
         self.save(status='done', work_type='setup', current=None, stage_status=('done',))
         self.assertIsNone(self.stop())

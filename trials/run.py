@@ -91,7 +91,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
     questions, resume = [], meta['resume']
     start = time.monotonic()
     session, send = None, prompt
-    last_done, stale, stuck_seen, check = 0, 0, set(), None  # check: {'at', 'base', 'stages'} while a resume check runs
+    last_done, stale, stuck_seen, check, run_key = 0, 0, set(), None, None  # check: {'at', 'base', 'stages'} while a resume check runs
     reason = None
     try:
         with open(out / 'turns.jsonl', 'w', encoding='utf-8') as log:
@@ -111,6 +111,10 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     raise RuntimeError('the new session for the resume check gave no session id')
                 session = turn.session_id or session
                 state = _load(folder)
+                key = (state.get('run_id'), state.get('work_type')) if state else run_key
+                if key != run_key:  # a new run (after setup) counts its own progress
+                    last_done = stale = 0
+                run_key = key
                 count = done_count(state)
                 if check:  # the resume check: progress, and nothing finished before was redone
                     done_now = {x['slug'] for x in (state or {}).get('stages', []) if x['status'] == 'done'}
@@ -131,9 +135,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     reason, meta['exception'] = 'error', turn.text[:500]
                 elif meta['turns'] == 1 and not _words_logged(home):
                     reason = 'hooks-not-firing'
-                elif status == 'done' and state.get('work_type') == 'setup' and state.get('then_request'):
-                    send = 'continue'  # the original request still has to run
-                elif status == 'done':
+                elif status == 'done' and not (state.get('work_type') == 'setup' and state.get('then_request')):
                     reason = 'done'
                 elif status == 'paused':
                     reason = 'paused'
@@ -141,8 +143,9 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     reason = 'stuck-twice'
                 elif stale >= no_progress:
                     reason = 'no-progress'
-                elif status == 'stuck':
-                    stuck_seen.add(state.get('current'))
+                elif status == 'stuck' or status == 'done':  # done here means a setup run whose original request still has to run
+                    if status == 'stuck':
+                        stuck_seen.add(state.get('current'))
                     send = 'continue'
                 else:
                     answer = claude.reply_as_user(persona, turn.text)

@@ -56,7 +56,9 @@ def main():
     else:
         run["nudges"], run["progress_mark"] = 1, mark
     where = f"stage {current}" if current else "between stages"
-    if run["nudges"] > MAX_NUDGES and then:  # the run stays done; just let Claude stop
+    if run["nudges"] > MAX_NUDGES and then:  # the run stays done; forget the request so later stops pass
+        run["then_request"] = None
+        state.save(project, run)
         say({"systemMessage": f"Legion stopped: setup is done but the original request was not started. Tell me to start it."})
         return
     if run["nudges"] > MAX_NUDGES:

@@ -25,7 +25,7 @@ READ_ONLY = {'whoami', 'login', 'logout', 'link', 'logs', 'inspect', 'ls', 'list
              '--version', '-v', 'open', 'dev', 'init'}
 TEXT_COMMANDS = {'git', 'echo', 'printf', 'grep', 'rg', 'cat', 'less', 'head', 'tail', 'sed', 'awk', 'findstr',
                  'select-string', 'write-output'}  # their arguments only mention text
-SEGMENT_END = re.compile(r'&&|\|\||[;|()&\n]')  # a new command starts after each of these
+SEGMENT_END = re.compile(r'&&|\|\||[;|()&\n`]')  # a new command starts after each of these
 MARKER = re.compile(r'\b(TODO|FIXME|XXX)\b')
 COMMENT_START = re.compile(r'#|//|/\*|<!--|--|\*|;')
 LOCKFILES = {'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'poetry.lock', 'uv.lock', 'Cargo.lock'}
@@ -42,12 +42,20 @@ def _norm(word) -> str:
     return re.sub(r'\.(cmd|exe)$', '', re.split(r'[/\\]', w)[-1])
 
 
-LEGION_TEXT = re.compile(r'''(\blegion\s+run\s+wait\s+|--(?:said|reason)\s+)("[^"]*"|'[^']*')''')
+QUOTED = r'''("[^"]*"|'[^']*')'''
+LEGION_TEXT = re.compile(r'(\blegion\s+run\s+wait\s+)' + QUOTED + r'|(\blegion\s+run\s+(?:approve|reopen|skip|pause)\b[^;&|\n"\']*?\s--(?:said|reason)\s+)' + QUOTED)
+
+
+def _blank(m) -> str:
+    quoted = m.group(m.lastindex)
+    if quoted[0] == '"' and ('$(' in quoted or '`' in quoted):  # bash runs these inside double quotes
+        return m.group(0)
+    return m.group(m.lastindex - 1) + '""'
 
 
 def _plain(command) -> str:
-    """The command without the text arguments of legion commands (wait question, --said, --reason): that is talk, not a command."""
-    return LEGION_TEXT.sub(r'\1""', command)
+    """The command without the text of legion commands (the wait question, --said and --reason of legion run): that is talk, not a command."""
+    return LEGION_TEXT.sub(_blank, command)
 
 
 def _is_host_deploy(command) -> bool:

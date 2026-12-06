@@ -79,6 +79,17 @@ class TrialRun(base.FakeClaudeCase):
         self.assertEqual((meta['end_reason'], meta['turns']), ('done', 2))
         self.assertEqual(self.stream_calls()[1]['prompt'], 'continue')
 
+    def test_done_setup_that_never_changes_is_no_progress(self):
+        setup_done = {**st('done', 3), 'work_type': 'setup', 'then_request': 'fix the bug'}
+        meta, _ = self.go(*[turn(setup_done)] * 5, no_progress=3)
+        self.assertEqual((meta['end_reason'], meta['turns']), ('no-progress', 4))
+
+    def test_a_new_run_after_setup_starts_its_progress_count_again(self):
+        setup_done = {**st('done', 5, total=5), 'work_type': 'setup', 'then_request': 'fix the bug'}
+        meta, _ = self.go(turn(setup_done), turn({**st('running', 1), 'run_id': 'r2'}), reply(), turn({**st('running', 2), 'run_id': 'r2'}),
+                          reply(), turn({**st('done', 3), 'run_id': 'r2'}), no_progress=2)
+        self.assertEqual(meta['end_reason'], 'done')
+
     def test_paused_stops(self):
         meta, _ = self.go(turn(st('paused')))
         self.assertEqual(meta['end_reason'], 'paused')
