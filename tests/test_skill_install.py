@@ -192,6 +192,23 @@ class SkillInstall(unittest.TestCase):
         self.assertIn('Legion-X', err.getvalue())
 
 
+    def test_cli_install_skills_records_what_the_user_said(self):
+        self.make_draft('legion-python')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes', '--said', ' Yes, `go` "ahead" $now ' + 'x' * 600],
+                                            env=self.env), 0)
+        said = setup.load(self.project)['install_said']
+        self.assertTrue(said.startswith('Yes, go ahead now xxx'), said)
+        self.assertLessEqual(len(said), 300)
+        self.assertNotRegex(said, '["`$]')
+        self.assertIn('You said:', out.getvalue())
+        self.make_draft('legion-go')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes'], env=self.env), 0)
+        self.assertNotIn('You said:', out.getvalue())
+
     def test_clear_drafts_removes_planted_draft(self):
         self.make_draft('legion-stale')
         out = io.StringIO()

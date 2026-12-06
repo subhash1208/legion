@@ -126,6 +126,12 @@ class SkillsFormat(unittest.TestCase):
             self.assertTrue((ROOT / 'lifecycle' / 'protocols' / proto).exists(), proto)
         self.assertIn('/legion:run', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
 
+    def test_plain_questions_rule(self):
+        core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+        rule = 'at most two sentences on where things are, then the question, then what yes and what no will do'
+        self.assertIn(rule, core)
+        self.assertIn(rule, self.read('run'))
+
     def test_core_offers_a_run_and_waits_for_yes(self):
         core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
         for s in ('offer once', 'Start the run only after the user says yes', 'do not ask again'):

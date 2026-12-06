@@ -1,5 +1,5 @@
 """`legion setup`: shows and records how this project was set up for Legion. Exit codes: 0 ok, 2 bad input."""
-import json, os, sys
+import json, os, re, sys
 
 from engine import setup, skill_install, state
 from engine.cli_common import Quiet, utf8_console
@@ -13,6 +13,7 @@ def parser():
     sub.add_parser('decline', help='record that the user does not want the setup offered again')
     ins = sub.add_parser('install-skills', help='install the skills Legion drafted for this project')
     ins.add_argument('--answer', required=True, choices=['yes', 'no'])
+    ins.add_argument('--said', default='', help="the user's own words, kept in the setup record")
     sub.add_parser('clear-drafts', help='remove the skill drafts left by an earlier run')
     return p
 
@@ -36,7 +37,7 @@ def decline(project) -> int:
     return 0
 
 
-def install_skills(project, answer) -> int:
+def install_skills(project, answer, said='') -> int:
     try:
         results = skill_install.install(project, answer)
     except skill_install.InstallError as exc:
@@ -58,6 +59,10 @@ def install_skills(project, answer) -> int:
             print(f'{path} is no longer generated. Delete it if you do not use it.')
     if any(r['outcome'] in ('written', 'updated', 'kept') for r in results):
         print('Review these files and commit them when you are ready.')
+    said = re.sub('["`$]', '', said).strip()[:300]  # cleaned like `legion run approve --said`
+    if said:
+        setup.save(project, {**setup.load(project), 'install_said': said})
+        print(f'You said: {said}')
     return 0
 
 
@@ -82,7 +87,7 @@ def main(argv, *, env=None) -> int:
     if args.cmd == 'status':
         return status(project, args.json)
     if args.cmd == 'install-skills':
-        return install_skills(project, args.answer)
+        return install_skills(project, args.answer, args.said)
     if args.cmd == 'clear-drafts':
         return clear_drafts(project)
     return decline(project)

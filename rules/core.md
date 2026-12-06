@@ -19,7 +19,7 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 5. Run independent work in parallel; batch related edits into one implementer stage. Give parallel agents distinct todo prefixes. `impl-`, `tst-` and `doc-` are reserved for agents.
 6. Reuse an agent only for follow-ups on its own work. After two failed corrections, rethink the approach instead of retrying.
 7. Do no hands-on work while an agent runs, and never report pending work as done.
-8. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement.
+8. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement. When you stop to ask the user something (`legion run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.legion/` if the user wants them.
 9. Before writing or changing code, follow the project's `legion-*` skills in `.claude/skills/` that match the files: house style wins for style, safety rules win for safety. Change only code the task needs.
 10. When the user corrects how code is written and it conflicts with a `legion-*` skill, change the code and update that skill's rule in the same change, and say so in one line.
 

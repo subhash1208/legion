@@ -84,6 +84,8 @@ class LifecycleContent(unittest.TestCase):
         step5 = text[text.index('### Step 5'):text.index('### Step 6')]
         self.assertLess(step4.index('legion run wait'), step4.index('legion run continue'))
         self.assertLess(step4.index('legion run continue'), step4.index('install-skills --answer yes'))
+        self.assertIn('install-skills --answer yes --said "<their words>"', step4)
+        self.assertIn('Carry on without them?', text)
         self.assertIn('install-skills --answer yes', step5)
         self.assertNotIn('legion run wait', step5)
 

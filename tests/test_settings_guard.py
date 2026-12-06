@@ -308,6 +308,47 @@ class SettingsGuard(unittest.TestCase):
         os.makedirs(home)
         return home
 
+    def test_a_full_project_path_under_home_is_not_the_legion_name(self):
+        # trial: the project lives under home; its absolute .legion paths were a hard block
+        home = self.temp_home()
+        proj = os.path.join(home, 'AppData', 'Local', 'Temp', 'x', 'project')
+        os.makedirs(os.path.join(proj, '.legion', 'inception', 're'))
+        for p in (proj, proj.replace(chr(92), '/')):
+            re_dir = p + '/.legion/inception/re/'
+            command = (f'ls "{re_dir}"; echo ---; cat "{re_dir}t.md"; echo ---; git -C "{p}" log --oneline -1; '
+                       f'git -C "{p}" status --short')
+            with self.subTest(p=p):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > "{re_dir}t.md"'))
+
+    def test_absolute_paths_into_the_legion_home_stay_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work', 'project')
+        os.makedirs(proj)
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        head, rest = fwd.split('/', 1)
+        esc_name = f'{fwd[:-1]}{bs}{fwd[-1]}'  # last letter of the user name escaped
+        esc_drive = f'{head}/{rest[:2]}{bs}{rest[2:]}'
+        for command in (f'echo x > "{fwd}/.legion/python"', f'cp a "{fwd}/.legion/python"', f'rm -rf "{fwd}/.legion"',
+                        f'cp a {esc_name}/.legion/python', f'cp a {esc_drive}/.legion/python',
+                        f'cp a {fwd}/.le{bs}gion/python', f'cp a "{home}{bs}.legion{bs}python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        if os.name == 'nt':  # Git Bash spelling of the same path
+            git_bash = '/' + fwd[0].lower() + fwd[2:]
+            for command in (f'cp a {git_bash}/.legion/python', f'rm -rf {git_bash}/.legion'):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a ~/.legion/python'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a $HOME/.legion/python'))
+
+    def test_the_plugin_message_says_how_to_read(self):
+        root = tempfile.mkdtemp()
+        r = run('Bash', _plugin_root=root, command=f'echo x > "{root}/lifecycle/a.md"')
+        self.assertBlocked(r)
+        self.assertIn(b'To read them, use the Read tool.', r.stderr)
+
     def test_a_backslash_escape_in_an_unquoted_cd_target_is_not_pinned(self):
         # Bash drops the backslash, so `C:/Us\ers/..` really is the home folder
         home, proj = self.temp_home(), self.project()

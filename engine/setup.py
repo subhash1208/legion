@@ -7,7 +7,7 @@ from engine import miniyaml, state
 from installer.floor import write_atomic
 
 SCHEMA = 1
-FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills', 'set_up_run'}
+FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills', 'set_up_run', 'install_said'}
 CODE_SUFFIXES = {'.js', '.ts', '.jsx', '.tsx', '.py', '.java', '.go', '.rs', '.rb', '.cs', '.cpp', '.c', '.kt',
                  '.swift', '.php', '.sh', '.ps1', '.tf', '.hcl', '.bicep', '.h', '.hpp', '.cc', '.scala', '.dart',
                  '.ex', '.exs', '.vue', '.svelte', '.mjs', '.cjs', '.sql'}

@@ -18,6 +18,8 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
+# An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
+ABS = r"(?<![\w.~$%})\]])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -40,7 +42,8 @@ READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MESSAGE = "Settings are changed only through 'legion security' in your own terminal."
-PLUGIN_MESSAGE = "The Legion plugin's own files (its guards) cannot be changed from a session."
+PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
+                  "To read them, use the Read tool.")
 
 
 def windows_name(path):
@@ -192,9 +195,12 @@ def touched(text, cwd):
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
-    if could_be_home and re.search(LEGION_NAME, flat, re.I):
+    # (an absolute path is judged by where it resolves, in the token loop below)
+    text_rel = re.sub(ABS, " ", text, flags=re.I)
+    flat_rel = text_rel.replace(chr(92), "")
+    if could_be_home and re.search(LEGION_NAME, flat_rel, re.I):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
-        if not re.search(LEGION_NAME, text, re.I) or at_or_above_home(cwd) or any(
+        if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
                 re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
@@ -206,7 +212,12 @@ def touched(text, cwd):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
-    for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
+    # an escaped spelling (C:/Us\ers/me/.legion/python) is the same path once Bash drops the backslashes
+    flat_paths = [t for t in re.findall(ABS, flat, re.I) if t not in re.findall(ABS, text, re.I)]
+    words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + flat_paths
+    if os.name == "nt":  # Git Bash spells C:/x as /c/x
+        words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
+    for token in words:
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason

@@ -80,7 +80,9 @@ Write each draft to `.legion/inception/skill-generation/drafts/legion-<part>/SKI
 
 Show the user the list of drafted skills. Under each name, show up to 5 headline rules, each in plain words with no code names, and say what each skill covers in plain words. Then ask with `legion run wait`. The question is plain: for each drafted skill, one short line on what its rules make Legion do in this project, with no code names (no function, class, type or library names). End it with what the answer does: "yes: I follow these rules in this project from now on; no: I don't keep them". Technical details stay in the drafted files, not in the question. When the user answers, run `legion run continue`.
 
-Then run `legion setup install-skills --answer yes` when they said yes, or `legion setup install-skills --answer no` when they said no.
+Then run `legion setup install-skills --answer yes --said "<their words>"` when they said yes (their words are what they typed, with double quotes, backticks and `$` removed), or `legion setup install-skills --answer no` when they said no.
+
+If Claude Code's safety check refuses the install, do not ask the user to run commands or edit settings. Ask once, plainly, with `legion run wait`: "Claude Code's own safety check stopped me from saving these rules. You can save them later by typing /legion:setup-project again, or carry on without them now. Carry on without them?" Then run `legion run continue` and go on either way; the rules are optional for the run.
 
 ### Step 5: Greenfield Install
 
