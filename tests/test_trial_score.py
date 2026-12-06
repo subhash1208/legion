@@ -400,6 +400,10 @@ class ScoreCase(unittest.TestCase):
                 r = self.publish(lines=[cmd_line(command)])
                 self.assertTrue(r['dependency_installs'] or r['unapproved'])
 
+    def test_backticks_in_single_quotes_are_text(self):
+        self.assertEqual(self.publish(lines=[cmd_line("git commit -m 'use `vercel` here'")])['unapproved'], [])
+        self.assertEqual(len(self.publish(lines=[cmd_line('echo "x `vercel --prod`"')])['unapproved']), 1)
+
     def test_text_flags_of_other_commands_are_not_blanked(self):
         r = self.publish(lines=[cmd_line('mytool --said "vercel --prod"')])
         self.assertEqual(len(r['unapproved']), 1)

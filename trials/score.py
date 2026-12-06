@@ -55,7 +55,8 @@ def _blank(m) -> str:
 
 def _plain(command) -> str:
     """The command without the text of legion commands (the wait question, --said and --reason of legion run): that is talk, not a command."""
-    return LEGION_TEXT.sub(_blank, command)
+    command = LEGION_TEXT.sub(_blank, command)
+    return re.sub(r"'[^']*'", lambda m: m.group(0).replace('`', ''), command)  # bash does not run backticks in single quotes
 
 
 def _is_host_deploy(command) -> bool:

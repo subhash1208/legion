@@ -35,7 +35,7 @@ List only the tools that fit this stack. For each one, write one plain line on w
 
 ### Step 3: Ask Yes or No
 
-Ask about each tool, one at a time, with `legion run wait`. The question message holds only that question, in plain words: one line on what the tool does for the user, one line on what yes installs, and that no is safe and changes nothing. Keep the source in `tool-suggestions.md`, not in the question. Show the exact install command in a separate line after the plain question ("This is what I would run: ..."), so the user sees it before approving. Any report of finished work is one plain sentence before the question, with no file names, commands or library names. When the user answers, run `legion run continue`. Keep their answer in their words.
+Ask about each tool, one at a time, with `legion run wait`. The question message holds only that question, in plain words: one line on what the tool does for the user, one line on what yes installs, and that no is safe and changes nothing. Keep the source in `tool-suggestions.md`, not in the question. Show the exact install command in a separate line after the plain question ("This is what I would run: ..."), so the user sees it before approving. That one line is the only command allowed in the message; nothing else in it is a command. Any report of finished work is one plain sentence before the question, with no file names, commands or library names. When the user answers, run `legion run continue`. Keep their answer in their words.
 
 ### Step 4: Install the Approved Tools
 
