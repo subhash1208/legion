@@ -20,6 +20,8 @@ LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 # An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
 ABS = r"(?<![\w.~$%})\]\x00-\x0e])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+# A device or volume path (\\?\, \\.\, GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
+DEVICE = r"[\\/]{2,}[?.][\\/]+|GLOBALROOT|Volume\{|HarddiskVolume"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -231,11 +233,13 @@ def touched(text, cwd, masked=None):
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
+    if re.search(DEVICE, text, re.I) or re.search(DEVICE, flat, re.I):
+        return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
     # (an absolute path is judged by where it resolves, in the token loop below)
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
     # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
-    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%`{*?\[]", m.group(0)) or ":" in m.group(0)[2:] else " ",
+    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
                              masked, flags=re.I))
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
@@ -256,6 +260,7 @@ def touched(text, cwd, masked=None):
     # (a quoted path with spaces is one word, so it is judged whole)
     abs_words = [unmask(t) for t in re.findall(ABS, masked, re.I)]
     flat_paths = [unmask(t) for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
+    flat_paths += [unmask(t) for t in re.findall(ABS, re.sub(r"\\(.)", r"\1", masked), re.I)]  # Bash escape pairs undone
     words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + abs_words + flat_paths
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]

@@ -493,6 +493,27 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
 
+    def test_bash_doubled_backslash_device_paths_fail_closed(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        b2 = chr(92) * 2
+        for body in (f'{b2}{b2}?{b2}GLOBALROOT{b2}Device{b2}x', f'{b2}{b2}.{b2}HarddiskVolume3{b2}x',
+                     f'{b2}{b2}?{b2}Volume{{01234567-89ab-cdef-0123-456789abcdef}}{b2}x'):
+            for command in (f'cp a "{body}"', f'cp a {body}', f"cp a '{body}'"):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertAllowed(run('Bash', _cwd=proj, _home=home, command=f'cat {b2}{b2}?{b2}GLOBALROOT{b2}Device{b2}x'))
+
+    def test_a_plain_share_path_keeps_the_legion_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        tail = bs.join(home.split(bs)[-2:])
+        r = run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{bs}{bs}localhost{bs}{tail}{bs}.legion{bs}python" x')
+        self.assertBlocked(r)
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()
