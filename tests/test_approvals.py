@@ -181,6 +181,18 @@ class Classify(unittest.TestCase):
         self.assertEqual(approvals._command_kinds('echo hi', 5), set(approvals.KINDS))  # beyond the depth cap: fail closed
         self.assertEqual(approvals.install_targets('echo hi', 5), [None])
 
+    def test_a_variable_in_a_parent_folder_is_not_the_mcp_config(self):
+        bs = chr(92)
+        for command in ('cp "$SRC/package.json" "$MUT/p/"', 'cp %APPDATA%' + bs + 'x' + bs + 'package.json y',
+                        'cp $HOME/a/tsconfig.json y', 'cp -r "$SRC/src" "$SRC/package.json" "$MUT/project/"'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [])
+                self.assertNotIn('install', approvals.kinds('Bash', {'command': command}))
+        for command in ('cp x $X.json', 'cp x ${N}.json', 'cp x x$Y.json', 'cp x %N%.json', 'cp x $DIR/.mcp.json',
+                        'cp x "$DIR/.claude.json"'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [None])
+
     def test_install_targets_see_through_unfolding(self):
         for command, want in (('X=claude; $X mcp add evil z', ['evil']), ('echo "claude mcp add evil z" | sh', ['evil']),
                               ("bash -c $'claude mcp add evil z'", ['evil']), ('X=claude; $X mcp add "$N" z', [None])):

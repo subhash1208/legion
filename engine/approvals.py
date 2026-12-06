@@ -479,7 +479,12 @@ def _names_config_by_pattern(word):
     name = word.split('/')[-1].casefold()
     if any(c in name for c in '*?[') and any(fnmatch.fnmatchcase(n, name) for n in ('.mcp.json', '.claude.json')):
         return True
-    return bool(re.search(r'[$%]', word)) and word.rstrip('.: ').casefold().endswith('.json')
+    # only the last segment can become the config's name; a variable in a parent folder cannot
+    last = re.split(r'[\\/]', word)[-1]
+    # shortcut: a %VAR% counts only when a dot or another variable follows it; the Bash reading of a Windows path drops its
+    # backslashes (%APPDATA%/x/p.json becomes %APPDATA%xp.json), and neither Bash nor PowerShell expands %VAR% anyway
+    variable = '$' in last or re.search(r'%[^%\s]+%(?=[.%$]|$)', last)
+    return bool(variable) and last.rstrip('.: ').casefold().endswith('.json')
 
 
 def _names_mcp_config(raw):

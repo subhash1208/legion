@@ -102,6 +102,9 @@ class RunGuard(unittest.TestCase):
         self.assertIn('too long for Legion to check', err.getvalue().decode())
         self.assertNotIn("can't tell which tool", err.getvalue().decode())
 
+    def test_a_variable_in_a_parent_folder_of_a_json_file_is_not_blocked(self):
+        self.allowed(self.run_('Bash', command='cp -r "$SRC/src" "$SRC/package.json" "$MUT/project/"'))
+
     def test_a_real_unknown_install_keeps_its_message(self):
         self.blocked(self.run_('Bash', command='claude mcp add "$X"'), "I can't tell which tool this installs")
 
