@@ -7,9 +7,9 @@ match. "Ask" means Claude Code asks the user to confirm; "block" means the call 
 `rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
 spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Legion sets up.
 Every hook runs through `hooks/run.sh`, which uses the Python the installer pinned in `~/.legion/python`, else finds a Python 3.9+ on the PATH. Without
-one, the guards block every call instead of letting it through, with two exceptions: the read-only tools Read, Glob,
-Grep and LS pass when their input names no secret-looking path (`.env`, keys, `.ssh`, `credentials`, `secrets` and similar), and session
-start tells you once what is wrong. Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. The pin exists because Windows searches the system
+one, the guards block every call instead of letting it through, with two exceptions: the read-only tools Read, Glob
+and LS pass when their input names no secret-looking path (`.env`, keys, `.ssh`, `credentials`, `secrets` and similar), and session
+start tells you once what is wrong. Grep, Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. The pin exists because Windows searches the system
 Path before the user's, so an older Python can come first.
 
 ## safety-guard (shell commands)

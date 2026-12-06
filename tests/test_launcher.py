@@ -78,8 +78,7 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(self.nopy(tool, file_path='README.md').returncode, 2, tool)
 
     def test_no_python_allows_a_plain_read(self):
-        for tool, inp in (('Read', {'file_path': 'README.md'}), ('Glob', {'pattern': 'docs/x.md'}),
-                          ('Grep', {'pattern': 'word', 'path': 'src'})):
+        for tool, inp in (('Read', {'file_path': 'README.md'}), ('Glob', {'pattern': 'docs/x.md'}), ('LS', {'path': 'docs'})):
             r = self.nopy(tool, **inp)
             self.assertEqual(r.returncode, 0, (tool, r.stderr))
 
@@ -89,6 +88,21 @@ class LauncherTest(unittest.TestCase):
             r = self.nopy('Read', file_path=path)
             self.assertEqual(r.returncode, 2, (path, r.stderr))
             self.assertIn(b'claude plugin disable legion', r.stderr)
+
+    def test_no_python_blocks_grep_because_it_shows_file_contents(self):
+        self.assertEqual(self.nopy('Grep', pattern='word', path='src').returncode, 2)
+
+    def test_no_python_blocks_certificates_and_cli_logins(self):
+        for path in ('ca/server.crt', 'a.cer', 'a.der', 'certs/x.txt', '~/.config/gh/hosts.yml', '.kube/config'):
+            self.assertEqual(self.nopy('Read', file_path=path).returncode, 2, path)
+
+    def test_no_python_blocks_a_tool_name_that_appears_twice(self):
+        for payload in ('{"tool_name":"mcp__x__y","tool_input":{"a":{"tool_name":"Read"}}}',
+                        '{"tool_name":"Read","tool_input":{"a":"README.md"},"tool_name":"Bash"}',
+                        '{"tool_input":{"a":{"tool_name":"Read"}},"tool_name":"mcp__x__y"}'):
+            with tempfile.TemporaryDirectory() as empty:
+                r = self.run_hook('secret-path-guard', path=self.no_python_path(empty), payload=payload)
+            self.assertEqual(r.returncode, 2, payload)
 
     def test_no_python_blocks_a_json_escaped_name(self):
         with tempfile.TemporaryDirectory() as empty:  # \u002e is a dot: any JSON escape is refused

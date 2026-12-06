@@ -6,8 +6,8 @@ dir=${0%/*}
 [ "$dir" = "$0" ] && dir=.
 root=$(cd "$dir/.." && { pwd -W 2>/dev/null || pwd; })  # pwd -W: a Windows path for a Windows Python (Git Bash)
 probe='import sys; sys.exit(sys.version_info < (3, 9))'
-# -P (no cwd on sys.path) needs Python 3.11; popping the "" entry from -c does the same on 3.9+.
-run='import runpy, sys; sys.path.pop(0); runpy.run_module("installer.legion_cli", run_name="__main__", alter_sys=True)'
+# -P (no cwd on sys.path) needs Python 3.11; dropping the "" entry (before importing anything) does the same on 3.9+.
+run='import sys; sys.path[0] == "" and sys.path.pop(0); import runpy; runpy.run_module("installer.legion_cli", run_name="__main__", alter_sys=True)'
 pin=
 { IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"${LEGION_HOME:-$HOME/.legion}/python"
 pin=${pin%"$(printf '\r')"}

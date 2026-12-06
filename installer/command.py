@@ -28,9 +28,9 @@ def _files(root: Path) -> dict[str, bytes]:
     return out
 
 
-# -P (no cwd on sys.path) needs Python 3.11; dropping the first entry does the same on 3.9+. Single quotes only, so it
+# -P (no cwd on sys.path) needs Python 3.11; dropping the "" entry before importing anything does the same on 3.9+. Single quotes only, so it
 # sits inside both '...' (sh) and "..." (cmd).
-RUN = "import runpy, sys; sys.path.pop(0); runpy.run_module('installer.legion_cli', run_name='__main__', alter_sys=True)"
+RUN = "import sys; sys.path[0] == '' and sys.path.pop(0); import runpy; runpy.run_module('installer.legion_cli', run_name='__main__', alter_sys=True)"
 
 
 def shims(app: Path, python: str) -> dict[str, str]:

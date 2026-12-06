@@ -35,12 +35,16 @@ fi
 if [ "$guard" = 1 ]; then
   # No Python: only a read-only tool may pass, and only when its raw input names nothing secret-looking. When in doubt, block.
   input=$(cat)
-  tool=$(printf '%s' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  # The key must occur exactly once: a second one (nested in the input) could make this and Claude Code read different tools.
+  tool=
+  if [ "$(printf '%s' "$input" | grep -o '"tool_name"' | wc -l | tr -d ' ')" = 1 ]; then
+    tool=$(printf '%s' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  fi
   case $tool in
-    Read|Glob|Grep|LS)
-      # shortcut: substring match on the whole input (so ".environment" or a regex like ".*" blocks too); the Python guards are exact.
+    Read|Glob|LS)  # not Grep: a search over a folder prints the contents of secret files such as .env
+      # shortcut: substring match on the whole input (so ".environment" or a pattern like ".*" blocks too); the Python guards are exact.
       low=$(printf '%s' "$input" | tr 'A-Z' 'a-z')
-      if ! printf '%s' "$low" | grep -Eq '\.env|id_(rsa|ed25519|ecdsa|dsa)|\.(pem|key|p12|pfx|jks|keystore|netrc|npmrc|pypirc|pgpass)|credential|secret|\.aws|\.ssh|\.kube|\.docker|\.azure|gcloud|\.claude\.json|\.git-|api[-_.]?key|token|[\]u|\.[env?*]*[*?[]'; then
+      if ! printf '%s' "$low" | grep -Eq '\.env|id_(rsa|ed25519|ecdsa|dsa)|\.(pem|key|crt|cer|der|p12|pfx|jks|keystore|netrc|npmrc|pypirc|pgpass)|netrc|certs|credential|secret|hosts\.ya?ml|\.config|\.aws|\.ssh|\.kube|\.docker|\.azure|gcloud|\.claude\.json|\.git-|api[-_.]?key|token|[\]u|\.[env?*]*[*?[]'; then
         exit 0
       fi ;;
   esac
