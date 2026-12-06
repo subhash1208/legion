@@ -19,9 +19,10 @@ PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 # An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
-ABS = r"(?<![\w.~$%})\]\x00-\x0e])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
-# A device or volume path (\\?\, \\.\, GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
-DEVICE = r"[\\/]{2,}[?.][\\/]+|GLOBALROOT|Volume\{|HarddiskVolume"
+ABS = r"(?<![\w.~$%})\]-])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+# A device path (\\?\, \\.\, \??\ ... GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
+# Only the prefix is matched: the device names count inside such a word, not in a sentence that mentions them.
+DEVICE = r"[\\/]{2,}[?.][\\/]+|[\\/]\?\?[\\/]"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -198,7 +199,8 @@ def pin_cd(command, cwd):
     return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
 
 
-LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as chr(0), chr(1)..
+LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
+MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
 
 
 def mask_quoted(text):
@@ -208,12 +210,12 @@ def mask_quoted(text):
     def mask(m):
         word = m.group(0)
         keep = " " if word[0] == '"' and re.search(r"[$`%]", word) else LITERAL
-        return word.translate({ord(c): LITERAL.index(c) for c in keep})
+        return word.translate({ord(c): MASK + LITERAL.index(c) for c in keep})
     return re.sub(r"\"[^\"]*\"|'[^']*'", mask, text)
 
 
 def unmask(text):
-    return text.translate({i: c for i, c in enumerate(LITERAL)})
+    return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
 def touched(text, cwd, masked=None):
@@ -233,7 +235,7 @@ def touched(text, cwd, masked=None):
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
-    if re.search(DEVICE, text, re.I) or re.search(DEVICE, flat, re.I):
+    if re.search(DEVICE, text, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", text), re.I):
         return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
     # (an absolute path is judged by where it resolves, in the token loop below)
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)

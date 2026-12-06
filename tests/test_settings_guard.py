@@ -504,6 +504,11 @@ class SettingsGuard(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
         self.assertAllowed(run('Bash', _cwd=proj, _home=home, command=f'cat {b2}{b2}?{b2}GLOBALROOT{b2}Device{b2}x'))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command='git commit -m "handle GLOBALROOT and HarddiskVolume paths, Volume{x}"'))
+        b1 = chr(92)
+        for command in (f'cp a {b1}{b1}?{b1}GLOBAL""ROOT{b1}Device{b1}x', f'cp a {b1}{b1}?{b1}GLOBAL{b1}ROOT{b1}Device{b1}x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
 
     def test_a_plain_share_path_keeps_the_legion_name_check(self):
         home = self.temp_home()
@@ -513,6 +518,18 @@ class SettingsGuard(unittest.TestCase):
         tail = bs.join(home.split(bs)[-2:])
         r = run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{bs}{bs}localhost{bs}{tail}{bs}.legion{bs}python" x')
         self.assertBlocked(r)
+
+    def test_quoted_folder_names_with_shell_characters_stay_one_path(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'a (b), c=d; e')
+        os.makedirs(os.path.join(proj, '.legion'))
+        fwd = home.replace(chr(92), '/')
+        for q in ('"', "'"):
+            with self.subTest(q=q):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/.legion/x.md{q}'))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/x.md{q}'))
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/.legion/python{q}'))
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/../.legion/python{q}'))
 
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
