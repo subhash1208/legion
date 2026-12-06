@@ -13,10 +13,12 @@ OS=${LEGION_OS:-$(uname -s)}
 TMPD=
 DRY=
 YES=
+CLOUD=
 for a in "$@"; do
   case $a in
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
+    --cloud) CLOUD=1 ;;
   esac
 done
 case $0 in */*) ROOT=${0%/*} ;; *) ROOT=. ;; esac
@@ -68,6 +70,30 @@ has_block() {
   done <"$1"
   return 1
 }
+
+# ---- hand over to the Python installer ----
+handover() {
+  PY=
+  if [ -z "$CLOUD" ] && have mise; then
+    p=$(mise which python 2>/dev/null)
+    if [ -n "$p" ] && py_ok "$p"; then PY=$p; fi
+  fi
+  if [ -z "$PY" ]; then
+    for c in python3 python; do
+      if have "$c" && py_ok "$c"; then PY=$c; break; fi
+    done
+  fi
+  if [ -z "$PY" ]; then
+    if [ -n "$DRY" ]; then say "would run: python -m installer $*"; exit 0; fi
+    die "no Python 3.9 or newer found. Open a new terminal and run this again."
+  fi
+  cd -- "$ROOT" || die "cannot enter $ROOT."
+  cleanup
+  exec "$PY" -m installer "$@"
+}
+
+# --cloud: Claude Code on the web already has git, Python and Claude; install nothing, hand over.
+if [ -n "$CLOUD" ]; then handover "$@"; fi
 
 # ---- 0. what is missing ----
 SUDO=
@@ -181,21 +207,4 @@ if ! have claude; then
   fi
 fi
 
-# ---- 7. hand over to the Python installer ----
-PY=
-if have mise; then
-  p=$(mise which python 2>/dev/null)
-  if [ -n "$p" ] && py_ok "$p"; then PY=$p; fi
-fi
-if [ -z "$PY" ]; then
-  for c in python3 python; do
-    if have "$c" && py_ok "$c"; then PY=$c; break; fi
-  done
-fi
-if [ -z "$PY" ]; then
-  if [ -n "$DRY" ]; then say "would run: python -m installer $*"; exit 0; fi
-  die "no Python 3.9 or newer found. Open a new terminal and run this again."
-fi
-cd -- "$ROOT" || die "cannot enter $ROOT."
-cleanup
-exec "$PY" -m installer "$@"
+handover "$@"

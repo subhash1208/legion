@@ -30,6 +30,8 @@ What you need:
 Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-time setup. See
 [docs/install.md](docs/install.md#first-session).
 
+Using Claude Code on the web? See [docs/cloud.md](docs/cloud.md).
+
 It is safe to run twice. See `docs/install.md` for what each step does.
 
 ## Setting up a project

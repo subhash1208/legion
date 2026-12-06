@@ -238,8 +238,8 @@ class ChecklistTest(unittest.TestCase):
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
         keys = ['Trials report passed', 'LICENSE-EXCEPTION.md', 'tools/export_public.py', 'CODEOWNERS',
                 'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
-                'CLA Assistant', 'Make the repo public', 'Tag `v0.1.0`']
-        self.assertEqual(len(items), 11)
+                'CLA Assistant', 'Make the repo public', 'cloud session', 'Tag `v0.1.0`']
+        self.assertEqual(len(items), 12)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
