@@ -55,7 +55,7 @@ class BootstrapTest(unittest.TestCase):
 
     def put(self, name, body):
         p = self.stubs / name
-        p.write_text(body, newline="\n")
+        p.write_bytes((body).encode())
         p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     def present(self, *names):
@@ -66,7 +66,7 @@ class BootstrapTest(unittest.TestCase):
     def shims(self, version="3.13.1"):
         d = self.home / ".local" / "share" / "mise" / "shims"
         d.mkdir(parents=True, exist_ok=True)
-        (d / "python3").write_text(f"#!/bin/sh\necho Python {version}\n", newline="\n")
+        (d / "python3").write_bytes((f"#!/bin/sh\necho Python {version}\n").encode())
         (d / "python3").chmod(0o755)
 
     def run_sh(self, *args, os_name="Darwin", shell="/bin/zsh", script=SCRIPT, **env):
@@ -130,9 +130,9 @@ class BootstrapTest(unittest.TestCase):
         self.assertIn("would run: mise use -g node@26 python@3.14", out)
         self.assertIn("would run: python -m installer", out)
         self.assertNotIn("python3 -m installer", log)
-        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.12.9")
-        self.assertNotIn("python3 -m installer", log)  # 3.12 is below the floor
-        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.13.4")
+        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.8.18")
+        self.assertNotIn("python3 -m installer", log)  # 3.8 is below the floor
+        rc, out, log = self.run_sh("--dry-run", STUB_PY_VERSION="3.9.18")
         self.assertIn("would run: mise use -g node@26 python@3.14", out)
         self.assertIn("python3 -m installer --dry-run", log)
 

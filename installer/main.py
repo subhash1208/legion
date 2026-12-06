@@ -1,4 +1,5 @@
 """Entry point: parse flags, run each step, print plain words, return the exit code."""
+from __future__ import annotations
 import argparse, json, os, sys
 from pathlib import Path
 

@@ -1,4 +1,5 @@
 """Prerequisite check: versions, find_python / find_node and platform detection. Fake programs only."""
+from __future__ import annotations
 import sys, unittest
 from pathlib import Path
 
@@ -38,12 +39,12 @@ class VersionTest(unittest.TestCase):
         self.assertIsNone(prereqs.parse_version('nonsense'))
 
     def test_python_too_old_is_missing(self):
-        for v in ('Python 3.9.7', 'Python 3.12.10'):
+        for v in ('Python 3.8.18', 'Python 3.7.3'):
             got = prereqs.check(Fake({**GOOD, 'python3': Result(0, v, '')}))
             self.assertIsNone(got['python'], v)
 
-    def test_python_3_13_is_the_floor_and_present(self):
-        self.assertEqual(prereqs.check(Fake({**GOOD, 'python3': Result(0, 'Python 3.13.0', '')}))['python'], (3, 13, 0))
+    def test_python_3_9_is_the_floor_and_present(self):
+        self.assertEqual(prereqs.check(Fake({**GOOD, 'python3': Result(0, 'Python 3.9.0', '')}))['python'], (3, 9, 0))
 
     def test_store_stub_python_is_missing(self):
         stub = Result(9009, '', 'Python was not found; run without arguments to install from the Microsoft Store')
@@ -73,17 +74,38 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(prereqs.find_python(Fake(GOOD)), ('python3', (3, 13, 1)))
         self.assertEqual(prereqs.find_python(Fake({**GOOD, 'python3': Result(127, '', ''),
                                                    'py': Result(0, 'Python 3.14.0', '')})), ('py', (3, 14, 0)))
-        self.assertIsNone(prereqs.find_python(Fake({**GOOD, 'python3': Result(0, 'Python 3.12.0', '')})))
+        self.assertIsNone(prereqs.find_python(Fake({**GOOD, 'python3': Result(0, 'Python 3.8.0', '')})))
 
 
 class StepTest(unittest.TestCase):
     def test_all_present_is_already(self):
         self.assertEqual(prereqs.step_prereqs(ctx(Fake(GOOD))).status, Status.ALREADY)
 
-    def test_missing_git_node_is_a_problem_with_how_to_fix(self):
-        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'git': Result(127, '', ''), 'node': Result(0, 'v22.1.0', '')})))
+    def test_missing_git_is_a_problem_with_how_to_fix(self):
+        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'git': Result(127, '', '')})))
         self.assertEqual(o.status, Status.FAILED)
-        for s in ('Git', 'Node', 'install.ps1', 'install.sh'): self.assertIn(s, o.message)
+        for s in ('Git', 'install.ps1', 'install.sh'): self.assertIn(s, o.message)
+
+    def test_missing_or_old_node_is_only_a_note(self):
+        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'node': Result(0, 'v22.1.0', '')})))
+        self.assertEqual(o.status, Status.ALREADY)
+        self.assertIn('Node.js 24 or newer was not found', o.message)
+        self.assertIn('optional', o.message)
+
+    def test_python_3_9_and_3_10_work_with_one_note_and_no_prompt(self):
+        for v in ('3.9.18', '3.10.14'):
+            run = Fake({**GOOD, 'python3': Result(0, f'Python {v}', '')})
+            o = prereqs.step_prereqs(ctx(run))
+            xy = '.'.join(v.split('.')[:2])
+            self.assertEqual(o.status, Status.ALREADY)
+            self.assertIn(f'Your Python {xy} works with Legion. Python 3.14 is recommended, because {xy} no longer '
+                          'gets security fixes.', o.message)
+            self.assertFalse([a for a, _ in run.calls if a[0] in ('npm', 'curl', 'bash', 'powershell', 'winget')])
+
+    def test_python_3_11_and_newer_get_no_note(self):
+        for v in ('3.11.9', '3.12.4', '3.14.0'):
+            o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'python3': Result(0, f'Python {v}', '')})))
+            self.assertNotIn('recommended', o.message)
 
     def test_missing_claude_is_a_problem_with_how_to_fix(self):
         run = Fake({k: v for k, v in GOOD.items() if k != 'claude'})
@@ -93,10 +115,10 @@ class StepTest(unittest.TestCase):
                   'https://code.claude.com/docs/en/setup'): self.assertIn(s, o.message)
         self.assertFalse([a for a, _ in run.calls if a[0] in ('npm', 'curl', 'bash', 'powershell')])  # installs nothing
 
-    def test_python_below_3_13_is_a_problem(self):
-        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'python3': Result(0, 'Python 3.12.10', '')})))
+    def test_python_below_3_9_is_a_problem(self):
+        o = prereqs.step_prereqs(ctx(Fake({**GOOD, 'python3': Result(0, 'Python 3.8.10', '')})))
         self.assertEqual(o.status, Status.FAILED)
-        self.assertIn('3.13 or newer', o.message)
+        self.assertIn('3.9 or newer', o.message)
 
     def test_no_pipe_to_shell_anywhere(self):
         text = (ROOT / 'installer' / 'prereqs.py').read_text(encoding='utf-8')

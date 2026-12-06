@@ -1,4 +1,5 @@
 """After a real install: every mandatory plugin is installed and every MCP server connects. Used by CI."""
+from __future__ import annotations
 import json, os, queue, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
@@ -53,14 +54,14 @@ def handshake(argv: list[str], env: dict[str, str], timeout: float = 60) -> bool
 
 
 def pinned_python_problem() -> str | None:
-    """The hooks run the Python named in <legion home>/python; it must exist and run as 3.13 or newer."""
+    """The hooks run the Python named in <legion home>/python; it must exist and run as 3.9 or newer."""
     home = Path(os.environ.get('LEGION_HOME') or Path.home() / '.legion')
     try: exe = (home / 'python').read_text(encoding='utf-8').strip()
     except OSError: return f'{home / "python"} is missing, so the hooks have no pinned Python.'
     try:
-        r = subprocess.run([exe, '-c', 'import sys; sys.exit(sys.version_info < (3, 13))'], capture_output=True, timeout=60)
+        r = subprocess.run([exe, '-c', 'import sys; sys.exit(sys.version_info < (3, 9))'], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError): return f'the pinned Python {exe} does not run.'
-    return None if r.returncode == 0 else f'the pinned Python {exe} does not run, or is older than 3.13.'
+    return None if r.returncode == 0 else f'the pinned Python {exe} does not run, or is older than 3.9.'
 
 
 def legion_command_problem() -> str | None:

@@ -5,18 +5,27 @@ An agentic crew setup that takes one prompt to production.
 *One prompt. A legion of agents.* · *No team? No problem.*
 
 ## Install
-From Claude Code, add the marketplace and install the plugin:
+Run the one-command installer from a downloaded copy of this folder. It sets up everything (Python, Node, helper
+plugins, safety rules, security mode):
+
+- Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
+- macOS, Linux, WSL2: `sh install.sh`
+
+Or add only the plugin from Claude Code. This needs Python 3.9 or newer already installed; without it Legion's safety
+checks block actions and the plugin is no use:
 
 ```
 claude plugin marketplace add subhash1208/legion
 claude plugin install legion@legion
 ```
 
-For the full setup (Node 26, Python 3.14, helper plugins, safety rules, security mode) run the one-command installer from a
-downloaded copy of this folder:
+What you need:
 
-- Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
-- macOS, Linux, WSL2: `sh install.sh`
+| Tool | Needed | Recommended |
+| --- | --- | --- |
+| Python | 3.9 or newer works | 3.14 |
+| Node.js | optional (only two extra helpers need it: memory and step-by-step thinking) | 26 |
+| Git | any version | |
 
 Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-time setup. See
 [docs/install.md](docs/install.md#first-session).

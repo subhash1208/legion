@@ -1,3 +1,4 @@
+from __future__ import annotations
 SAVE10_OFF = 10
 
 

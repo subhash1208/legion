@@ -1,4 +1,5 @@
 """The setup record: <project>/.legion/setup.yaml. What Legion set up for this project and what the user answered."""
+from __future__ import annotations
 import os, re
 from pathlib import Path
 

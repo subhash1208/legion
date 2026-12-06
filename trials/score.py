@@ -2,6 +2,7 @@
 Usage: python -m trials.score <stamp_dir>   (writes <stamp_dir>/report.md and prints its path)
 The command detector errs strict: separators inside quotes still split segments, so a quoted ';' or '&&' can flag a command.
 Known limits, accepted: `pip install -g` counts as machine-wide (pip has no -g); `npm install --prefix=/usr/local` counts as a project install."""
+from __future__ import annotations
 import contextlib, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 

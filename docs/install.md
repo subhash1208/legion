@@ -7,6 +7,16 @@ This guide is for anyone, technical or not. Setup takes a few minutes and mostly
 - A Claude subscription that includes Claude Code. The installer sets up Claude Code if it is missing.
 - An internet connection.
 
+| Tool | Needed | Recommended |
+| --- | --- | --- |
+| Python | 3.9 or newer works | 3.14 |
+| Node.js | optional (only two extra helpers need it: memory and step-by-step thinking) | 26 |
+| Git | any version | |
+
+The installer installs Python 3.14 only when Python is missing or older than 3.9. If you have Python 3.9 or 3.10 it
+leaves it alone and adds a note, because those versions no longer get security fixes. Without Node, the installer
+skips the two extra helpers and carries on.
+
 You do not need administrator rights for the tools mise installs (more on mise below).
 
 ## Install in one command
@@ -17,15 +27,17 @@ Download or clone Legion, open a terminal in its folder, and run the line for yo
 
 Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing anything.
 
-If you already have Claude Code, there is a shorter route: run `claude plugin marketplace add subhash1208/legion`, then
-`claude plugin install legion@legion`. That adds only the Legion plugin; the one command above sets up everything.
+If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
+subhash1208/legion`, then `claude plugin install legion@legion`. That adds only the Legion plugin; the one command above
+sets up everything. Without Python 3.9 or newer, Legion blocks actions until you run the installer or turn it off with
+`claude plugin disable legion`.
 
 ## What each step does
-1. **Check your computer.** Looks for Git, Python, Node and Claude Code. It installs nothing.
+1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing.
 2. **Plugins.** A plugin is an add-on for Claude Code. This adds Legion and its helpers:
    `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
-3. **Memory and thinking tools.** Adds two small helper programs Claude can call (called MCP servers):
+3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
    `memory` gives Claude a memory between chats, and `sequential-thinking` helps it think step by step.
 4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
    force-pushing, running downloaded scripts blindly, or loosening its own permissions.

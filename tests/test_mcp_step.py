@@ -76,11 +76,12 @@ class McpStepTest(unittest.TestCase):
         a = self.adds(fake)[0]
         self.assertTrue(any(' ' in x and x.endswith('index.js') for x in a))
 
-    def test_node_missing_is_a_plain_problem(self):
+    def test_node_missing_skips_the_two_helpers_with_one_plain_line(self):
         fake = FakeClaude(node=None)
         out = self.go(fake)
-        self.assertEqual(out.status, Status.FAILED)
-        self.assertIn('run the installer again', out.message.lower())
+        self.assertEqual(out.status, Status.SKIPPED)
+        self.assertEqual(out.message, 'Skipped two optional helpers (memory and step-by-step thinking): '
+                                      'Node.js 24 or newer was not found.')
         self.assertEqual(fake.mutations, [])
 
     def test_servers_run_on_mise_node_when_path_has_an_older_one(self):
@@ -89,7 +90,7 @@ class McpStepTest(unittest.TestCase):
         for a in self.adds(fake): self.assertEqual(a[a.index('--') + 1], '/m/bin/node')
 
     def test_node_too_old(self):
-        self.assertEqual(self.go(FakeClaude(node='v20.1.0')).status, Status.FAILED)
+        self.assertEqual(self.go(FakeClaude(node='v20.1.0')).status, Status.SKIPPED)
 
     def test_npm_failure_registers_nothing(self):
         fake = FakeClaude(fail=[('npm', 'ci')])

@@ -1,4 +1,5 @@
 """The deploy record: <project>/.legion/deploy.yaml. Where this project is live, its budget and whether the user declined."""
+from __future__ import annotations
 import http.client, math, re, socket, ssl, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 

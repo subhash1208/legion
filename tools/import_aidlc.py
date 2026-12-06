@@ -168,7 +168,7 @@ def main(argv):
             differ.append(rel)
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding='utf-8', newline='\n')
+        dest.write_bytes(text.encode('utf-8'))
         written += 1
     if check:
         print('\n'.join(f'differs: {r}' for r in differ) or 'lifecycle is up to date')

@@ -2,6 +2,7 @@
 The project folder is kept after a trial (the scorer runs its tests there); the plugin copy is deleted.
 Usage: python -m trials.run [--preflight] [name ...]   (no names = all four projects)
 checks.md is the scorer's and is never read here, so it cannot leak into the trial."""
+from __future__ import annotations
 import datetime, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 

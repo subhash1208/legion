@@ -1,4 +1,5 @@
 """Machine check for lite mode (spec 7.7): memory, disk type and CPU count. Every failure reads as unknown."""
+from __future__ import annotations
 import ctypes, os, re
 from pathlib import Path, PurePath
 

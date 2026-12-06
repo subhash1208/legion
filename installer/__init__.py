@@ -1,1 +1,1 @@
-"""Legion installer (standard library only, Python 3.13+)."""
+"""Legion installer (standard library only, Python 3.9+)."""

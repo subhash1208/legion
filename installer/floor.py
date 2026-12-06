@@ -1,4 +1,5 @@
 """Safety floor: deny rules merged into the user's settings.json without touching anything else."""
+from __future__ import annotations
 import copy, json, os, re, shutil, tempfile
 from pathlib import Path, PurePath
 
@@ -80,7 +81,7 @@ def read_settings(path: Path) -> dict:
 
 
 def find_pin(ctx: Context) -> str | Outcome:
-    """The absolute path (forward slashes, so Git Bash runs it) of the Python 3.13+ the hooks should use, or a Problem."""
+    """The absolute path (forward slashes, so Git Bash runs it) of the Python 3.9+ the hooks should use, or a Problem."""
     need = f'Python {prereqs._dotted(prereqs.MIN_PYTHON)} or newer'
     found = prereqs.find_python(ctx.run)
     if not found: return Outcome(Status.FAILED, f'no {need} was found for the hooks. {prereqs.BOOTSTRAP}')
@@ -124,5 +125,5 @@ def step_floor(ctx: Context) -> Outcome:
 
 
 STEP = Step('floor', 'Add the safety floor',
-            'These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions. It also pins the hooks to your Python 3.13+.',
+            'These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions. It also pins the hooks to your Python 3.9 or newer.',
             True, step_floor)

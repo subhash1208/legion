@@ -1,7 +1,7 @@
 #!/bin/sh
 # Legion bootstrap for macOS, Linux and WSL2. POSIX sh only.
 # Order: git, mise, node 26 + python 3.14 (through mise), mise shims on PATH,
-# check python 3.13+, Claude Code, then hand over to "python -m installer".
+# check python 3.9+, Claude Code, then hand over to "python -m installer".
 # Downloads are saved to a file and then run from it. Nothing is ever piped into a shell.
 # Test-only env: LEGION_OS (Darwin or Linux), LEGION_FAKE_HOME, LEGION_DOWNLOAD_CMD.
 
@@ -50,7 +50,7 @@ fetch_run() {
   "$3" "$f"
 }
 
-# py_ok <cmd> [minor]: prints nothing, succeeds when cmd is Python 3.<minor>+ (default 13).
+# py_ok <cmd> [minor]: prints nothing, succeeds when cmd is Python 3.<minor>+ (default 9).
 py_ok() {
   v=$("$1" --version 2>&1) || return 1
   v=${v#Python }
@@ -58,7 +58,7 @@ py_ok() {
   rest=${v#*.}
   minor=${rest%%.*}
   case $major$minor in *[!0-9]*|'') return 1 ;; esac
-  [ "$major" -eq 3 ] && [ "$minor" -ge "${2:-13}" ]
+  [ "$major" -eq 3 ] && [ "$minor" -ge "${2:-9}" ]
 }
 
 has_block() {
@@ -194,7 +194,7 @@ if [ -z "$PY" ]; then
 fi
 if [ -z "$PY" ]; then
   if [ -n "$DRY" ]; then say "would run: python -m installer $*"; exit 0; fi
-  die "no Python 3.13 or newer found. Open a new terminal and run this again."
+  die "no Python 3.9 or newer found. Open a new terminal and run this again."
 fi
 cd -- "$ROOT" || die "cannot enter $ROOT."
 cleanup

@@ -1,6 +1,9 @@
 import json, os, socket, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from tmpdir import TempDir  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / 'hooks'
 OTHERS = ['validate-memory', 'memory-guard']
@@ -9,7 +12,7 @@ PUBLIC_CHECK = ROOT / '.public-check.local'
 
 class Base(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix='_memhooks_', ignore_cleanup_errors=True)
+        tmp = TempDir(prefix='_memhooks_')
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
 

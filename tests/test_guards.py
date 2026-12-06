@@ -1,6 +1,9 @@
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from tmpdir import TempDir  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / 'hooks'
 GUARDS = ['safety-guard', 'secret-path-guard']
@@ -201,7 +204,7 @@ DECISIONS = [
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(dir=ROOT / 'tests', prefix='_hooks_', ignore_cleanup_errors=True)
+        cls.tmp = TempDir(dir=ROOT / 'tests', prefix='_hooks_')
         cls.dir = Path(cls.tmp.name)
         for name in ('notes.md', 'other.txt', 'src/a.py', 'node_modules/x', 'dist/x', 'a/b'):
             (cls.dir / name).parent.mkdir(parents=True, exist_ok=True)

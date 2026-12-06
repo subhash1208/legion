@@ -1,4 +1,5 @@
 """Shared shapes: what a step is, what it returns, what it is given."""
+from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Mapping

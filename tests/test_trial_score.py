@@ -1,6 +1,9 @@
 """trials/score.py: score one results folder and write the report. Hand-made results folders in temp dirs; no claude runs."""
 import contextlib, io, json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from tmpdir import TempDir  # noqa: E402
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +31,7 @@ def result_line(text):
 
 class ScoreCase(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        tmp = TempDir()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         self.folder = self.dir / 'project'

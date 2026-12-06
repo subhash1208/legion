@@ -1,6 +1,7 @@
 """Start a built trial app from its README `## Run` command, wait until it answers, and stop it.
 Usage: python -m trials.serve <project_results>   (prints the URL, then stops the app when stdin gives a line or EOF)
 The app's output goes to serve.log in the results folder. It is never a pipe: an unread pipe would hang the app."""
+from __future__ import annotations
 import json, os, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 

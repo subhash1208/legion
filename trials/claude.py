@@ -4,6 +4,7 @@ LEGION_TRIAL_CLAUDE overrides the claude command (tests point it at tests/fake_t
 the way a shell splits it, so quote each whole token: on Windows '"C:\\py\\python.exe" "fake.py"'.
 Do not quote only part of a token such as --x="a b" on Windows: that keeps the inner quotes.
 """
+from __future__ import annotations
 import contextlib, json, os, shlex, signal, subprocess, tempfile, threading, time
 from dataclasses import dataclass
 from pathlib import Path

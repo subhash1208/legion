@@ -340,6 +340,20 @@ class SkillInstall(unittest.TestCase):
         self.assertFalse(link.exists())
         self.assertTrue((real / 'keep.md').exists())
 
+    def test_is_junction_is_false_for_plain_things(self):
+        (self.project / 'd').mkdir()
+        (self.project / 'f').write_text('x', encoding='utf-8')
+        for name in ('d', 'f', 'missing'):
+            self.assertFalse(si._is_junction(self.project / name), name)
+
+    @unittest.skipUnless(os.name == 'nt', 'junctions exist on Windows only')
+    def test_is_junction_sees_a_junction(self):
+        import subprocess
+        (self.project / 'real').mkdir()
+        link = self.project / 'link'
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(self.project / 'real')], check=True, capture_output=True)
+        self.assertTrue(si._is_junction(link))
+
 
 if __name__ == '__main__':
     unittest.main()

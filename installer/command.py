@@ -28,12 +28,17 @@ def _files(root: Path) -> dict[str, bytes]:
     return out
 
 
+# -P (no cwd on sys.path) needs Python 3.11; dropping the first entry does the same on 3.9+. Single quotes only, so it
+# sits inside both '...' (sh) and "..." (cmd).
+RUN = "import runpy, sys; sys.path.pop(0); runpy.run_module('installer.legion_cli', run_name='__main__', alter_sys=True)"
+
+
 def shims(app: Path, python: str) -> dict[str, str]:
     q = "'" + python.replace("'", "'\''") + "'"
     sh = ('#!/bin/sh\n# legion: Legion settings command, written by the Legion installer.\n'
-          f"PYTHONPATH='{app.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' exec {q} -P -B -m installer.legion_cli \"$@\"\n")
+          f"PYTHONPATH='{app.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' exec {q} -B -c '{RUN.replace(chr(39), chr(34))}' \"$@\"\n")
     cmd = ('@echo off\r\nrem legion: Legion settings command, written by the Legion installer.\r\n'
-           f'setlocal\r\nset "PYTHONPATH={app}"\r\n"{python}" -P -B -m installer.legion_cli %*\r\n')
+           f'setlocal\r\nset "PYTHONPATH={app}"\r\n"{python}" -B -c "{RUN}" %*\r\n')
     return {'legion': sh, 'legion.cmd': cmd} if os.name == 'nt' else {'legion': sh}
 
 
