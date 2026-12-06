@@ -4,7 +4,7 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
 
 
-def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
+def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, _home=None, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
                'cwd': _cwd or os.getcwd()}
     env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME')}
@@ -12,6 +12,8 @@ def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
         env['LEGION_HOME'] = _legion_home
     if _plugin_root:
         env['CLAUDE_PLUGIN_ROOT'] = _plugin_root
+    if _home:
+        env['HOME'] = env['USERPROFILE'] = _home
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                           capture_output=True, timeout=60, env=env)
 
@@ -300,6 +302,49 @@ class SettingsGuard(unittest.TestCase):
         self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{proj}" && npm test; echo "exit=$?"'))
         self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "{home}" && mkdir .legion'))
         self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" ; rm .legion/python'))
+
+    def temp_home(self):
+        home = os.path.join(tempfile.mkdtemp(), 'bob')
+        os.makedirs(home)
+        return home
+
+    def test_a_backslash_escape_in_an_unquoted_cd_target_is_not_pinned(self):
+        # Bash drops the backslash, so `C:/Us\ers/..` really is the home folder
+        home, proj = self.temp_home(), self.project()
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        head, rest = fwd.split('/', 2)[0], fwd.split('/', 2)[2]
+        escaped = head + '/' + rest[:2] + bs + rest[2:]  # C:/Us\ers/...
+        for command in (f'cd {escaped} && rm .legion/python', f'cd /{head[0].lower()}/{rest[:2]}{bs}{rest[2:]} && rm -rf .legion'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipIf(os.name == 'nt', 'a Unix path')
+    def test_a_backslash_escape_in_a_unix_cd_target_is_not_pinned(self):
+        home, proj = self.temp_home(), self.project()
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd {home[:3]}{chr(92)}{home[3:]} && rm .legion/python'))
+
+    def test_a_hidden_second_cd_is_counted(self):
+        proj = self.project()
+        for command in (f'cd "{proj}" && c""d && rm -rf .legion', f'cd "{proj}" && c{chr(92)}d && rm -rf .legion',
+                        f"cd \"{proj}\" && c''d && rm -rf .legion"):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, command=command))
+
+    def test_a_bare_cd_means_home_and_blocks(self):
+        proj = self.project()
+        for tool, command in (('Bash', 'cd && rm -rf .legion'), ('Bash', 'cd; rm -rf .legion'),
+                              ('Bash', 'pushd && rm .legion/python'), ('Bash', 'chdir && rm .legion/python'),
+                              ('PowerShell', 'sl && Remove-Item -Recurse .legion'),
+                              ('PowerShell', 'Set-Location && Remove-Item -Recurse .legion')):
+            with self.subTest(command=command):
+                self.assertBlocked(run(tool, _cwd=proj, command=command))
+
+    def test_home_two_levels_above_the_project_is_judged(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'a', 'b')
+        os.makedirs(proj)
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd "{proj}" && rm ../../.legion/python'))
 
     def test_a_cd_that_does_not_lead_the_command_with_and_is_not_pinned(self):
         home, proj = os.path.expanduser('~'), self.project()

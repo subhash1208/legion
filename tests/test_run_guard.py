@@ -1,4 +1,4 @@
-import io, json, os, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -95,7 +95,14 @@ class RunGuard(unittest.TestCase):
         payload = {'tool_name': 'Bash', 'tool_input': {'command': 'claude mcp add ctx x'}, 'cwd': str(self.project)}
         stdin = mock.Mock(buffer=io.BytesIO(json.dumps(payload).encode()))
         err = io.BytesIO()
-        with mock.patch.dict(os.environ, self.env), mock.patch.object(approvals, '_within_budget', spent_second_time),                 mock.patch.object(sys, 'path', [str(HOOK.parent)] + sys.path), mock.patch.object(sys, 'stdin', stdin), mock.patch.object(sys, 'stderr', mock.Mock(buffer=err)):
+        patches = (mock.patch.dict(os.environ, self.env),
+                   mock.patch.object(approvals, '_within_budget', spent_second_time),
+                   mock.patch.object(sys, 'path', [str(HOOK.parent)] + sys.path),
+                   mock.patch.object(sys, 'stdin', stdin),
+                   mock.patch.object(sys, 'stderr', mock.Mock(buffer=err)))
+        with contextlib.ExitStack() as stack:  # 3.9 has no parenthesised with
+            for patch in patches:
+                stack.enter_context(patch)
             with self.assertRaises(SystemExit) as raised:
                 runpy.run_path(str(HOOK), run_name='__main__')
         self.assertEqual(raised.exception.code, 2)

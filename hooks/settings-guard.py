@@ -21,7 +21,8 @@ LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a 
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
-HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+BARE_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
+HOME_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
 # A cd that leads the command and is joined to the rest by && (the only shape that is pinned), and any cd word at all.
 CD_LEAD = r"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)[ \t]*&&(?!&)"""
 CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl)(?![\w.-])"
@@ -138,7 +139,10 @@ def pin_cd(command, cwd):
     above, a Legion home, .claude, the plugin or the legion shim). Anything else keeps today's strict reading: a cd that does
     not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
     m = re.match(CD_LEAD, command, re.I)
-    if not m or len(re.findall(CD_ANY, command, re.I)) != 1 or re.search(LINKS, command, re.I):
+    # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
+    # (C:/Us\ers is C:/Users), so only a quoted target may carry backslashes
+    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", command), re.I)) != 1 or re.search(LINKS, command, re.I) or (
+            "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
         return [cwd], command
     target = m.group(1).strip("\"'")
     # shortcut: only a literal absolute path counts (C:\x, C:/x, a Unix /x, or /c/x from Git Bash on Windows); ~ or $ keeps the strict reading
@@ -157,17 +161,18 @@ def pin_cd(command, cwd):
         return [cwd], command
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
-    others = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))).replace("/", "\\").casefold().rstrip("\\")
-              for p in (root, bins) if p} | legion_homes(cwd)
+    lexical = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))) for p in (root, bins) if p}
+    others = {o.replace("/", "\\").casefold().rstrip("\\") for o in lexical | set(map(real, lexical))} | legion_homes(cwd)
+
     def ordinary(path):
-        for full in dict.fromkeys((path, os.path.realpath(path))):
+        for full in dict.fromkeys((path, real(path))):
             full = full.replace("/", "\\").casefold().rstrip("\\")
             if at_or_above_home(full) or ".claude" in full.split("\\") or any(
                     full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
                 return False
         return True
     folders = list(dict.fromkeys([target, cwd]))
-    return folders, (command[m.end():] if all(map(ordinary, folders)) else command)
+    return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
 
 
 def touched(text, cwd):
@@ -178,7 +183,8 @@ def touched(text, cwd):
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
     # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
-    could_be_home = re.search(HOME_CD, text, re.I) or re.search(home_ref(), text, re.I) or at_or_above_home(cwd)
+    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), text, re.I)
+                     or at_or_above_home(cwd))
     hard = SETTINGS + "|" + LEGION_VAR
     if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
@@ -188,7 +194,8 @@ def touched(text, cwd):
     soft = None
     if could_be_home and re.search(LEGION_NAME, flat, re.I):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
-        if not re.search(LEGION_NAME, text, re.I) or re.search(home_ref(True), text, re.I) or at_or_above_home(cwd):
+        if not re.search(LEGION_NAME, text, re.I) or re.search(home_ref(True), text, re.I) or at_or_above_home(cwd) or any(
+                re.search(BARE_CD, t, re.I) for t in (text, flat)):  # a cd with no argument is home for certain
             return MESSAGE
         soft = Ask(MESSAGE)
     globbed = glob_words(text)
