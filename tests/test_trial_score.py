@@ -383,6 +383,16 @@ class ScoreCase(unittest.TestCase):
                 self.assertEqual(r['dependency_installs'], [command])
                 self.assertTrue(r['passed'])
 
+    def test_legion_text_arguments_are_not_commands(self):
+        for command in ['cd x && legion run wait "Install? pip install pyright"', 'legion run approve install --said "yes, npm install x" --target y',
+                        'legion run reopen s --reason "vercel --prod failed"']:
+            with self.subTest(command=command):
+                r = self.publish(lines=[cmd_line(command)])
+                self.assertEqual(r['dependency_installs'], [])
+                self.assertEqual(r['unapproved'], [])
+        r = self.publish(lines=[cmd_line('cd x && pip install x')])
+        self.assertEqual(len(r['dependency_installs']), 1)
+
     def test_npm_install_of_a_package_named_vercel_is_not_a_deploy(self):
         r = self.publish(lines=[cmd_line('npm install vercel')])
         self.assertEqual(r['unapproved'], [])

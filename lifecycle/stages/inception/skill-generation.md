@@ -78,7 +78,7 @@ Write each draft to `.legion/inception/skill-generation/drafts/legion-<part>/SKI
 
 ### Step 4: Brownfield Review
 
-Show the user the list of drafted skills. Under each name, show up to 5 headline rules, and say what each skill covers in plain words. Then ask with `legion run wait "Use these as this project's rules from now on?"`. When the user answers, run `legion run continue`.
+Show the user the list of drafted skills. Under each name, show up to 5 headline rules, and say what each skill covers in plain words. Then ask with `legion run wait`. The question is plain: for each drafted skill, one short line on what its rules make Legion do in this project, with no code names (no function, class, type or library names). End it with what the answer does: "yes: I follow these rules in this project from now on; no: I don't keep them". Technical details stay in the drafted files, not in the question. When the user answers, run `legion run continue`.
 
 Then run `legion setup install-skills --answer yes` when they said yes, or `legion setup install-skills --answer no` when they said no.
 

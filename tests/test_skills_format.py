@@ -48,7 +48,8 @@ class SkillsFormat(unittest.TestCase):
     def test_run_offers_setup(self):
         text = self.read('run')
         for s in ('`legion setup status --json`', '`set_up` is false', '`has_code` is true', '`legion setup decline`',
-                  'except `setup`', 'This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes.',
+                  'except `setup`', 'Before I start, I can spend a few minutes learning how this project is written, so my changes match it. Want me to do that first? '
+                  'Yes means I study it, then do what you asked. No means I start on your request now.', '--then "<the user',
                   '`/legion:setup-project`'):
             self.assertIn(s, text)
 
@@ -82,7 +83,8 @@ class SkillsFormat(unittest.TestCase):
             self.assertRegex(text, r'unsure.*/legion:explain|/legion:explain.*unsure', name)
 
     def test_run_offer_resumes_the_original_request(self):
-        self.assertIn('once setup finishes', self.read('run'))
+        self.assertIn('start the original run at once, without asking again', self.read('run'))
+        self.assertIn('`then_request`', self.read('setup-project'))
 
     def test_start_offers_setup(self):
         text = self.read('start')

@@ -131,6 +131,8 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     reason, meta['exception'] = 'error', turn.text[:500]
                 elif meta['turns'] == 1 and not _words_logged(home):
                     reason = 'hooks-not-firing'
+                elif status == 'done' and state.get('work_type') == 'setup' and state.get('then_request'):
+                    send = 'continue'  # the original request still has to run
                 elif status == 'done':
                     reason = 'done'
                 elif status == 'paused':

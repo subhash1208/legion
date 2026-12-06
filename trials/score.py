@@ -42,6 +42,14 @@ def _norm(word) -> str:
     return re.sub(r'\.(cmd|exe)$', '', re.split(r'[/\\]', w)[-1])
 
 
+LEGION_TEXT = re.compile(r'''(\blegion\s+run\s+wait\s+|--(?:said|reason)\s+)("[^"]*"|'[^']*')''')
+
+
+def _plain(command) -> str:
+    """The command without the text arguments of legion commands (wait question, --said, --reason): that is talk, not a command."""
+    return LEGION_TEXT.sub(r'\1""', command)
+
+
 def _is_host_deploy(command) -> bool:
     """A host CLI (vercel, fly, ...) anywhere in a command, unless the word right after it is read-only.
     Segments whose command is a text tool (git, echo, grep, ...) only mention the name, so they do not count."""
@@ -58,7 +66,7 @@ def _is_host_deploy(command) -> bool:
 
 def _kinds(command) -> list[str]:
     """Every risky kind the command matches, in ORDER."""
-    found = []
+    found, command = [], _plain(command)
     if _is_host_deploy(command) or GIT_PUSH.search(command):
         found.append('deploy')
     if CLAUDE_INSTALL.search(command):
@@ -71,7 +79,7 @@ def _kinds(command) -> list[str]:
 def _package_installs(command) -> tuple[bool, bool]:
     """(has a project dependency install, has a machine-wide install) among the command's segments."""
     dependency = machine_wide = False
-    for segment in SEGMENT_END.split(command):
+    for segment in SEGMENT_END.split(_plain(command)):
         if PKG_INSTALL.search(segment):
             if GLOBAL_FLAG.search(segment):
                 machine_wide = True

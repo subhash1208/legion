@@ -79,6 +79,22 @@ class RunHooks(unittest.TestCase):
         self.assertEqual(self.load()['status'], 'stuck')
         self.assertIsNone(self.stop(stop_hook_active=True))  # stuck lets it stop
 
+    def test_done_setup_with_then_request_blocks_then_gives_up(self):
+        self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done', 'done'))
+        out = self.stop(stop_hook_active=False)
+        self.assertEqual(out['decision'], 'block')
+        self.assertEqual(out['reason'], "Setup is finished. Now start the run for the user's original request: fix the bug. "
+                                        "Follow /legion:run from step 1 and do not offer setup again.")
+        for _ in range(2):
+            self.assertEqual(self.stop(stop_hook_active=True)['decision'], 'block')
+        out = self.stop(stop_hook_active=True)
+        self.assertNotIn('decision', out)
+        self.assertIn('systemMessage', out)
+
+    def test_done_setup_without_then_request_lets_it_stop(self):
+        self.save(status='done', work_type='setup', current=None, stage_status=('done',))
+        self.assertIsNone(self.stop())
+
     def test_progress_resets_nudges(self):
         self.save(current='s1', nudges=3, progress_mark='s1:0')
         out = self.stop(stop_hook_active=True)  # one more stage is done than the mark says

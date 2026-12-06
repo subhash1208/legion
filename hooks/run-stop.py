@@ -26,7 +26,10 @@ def main():
     except state.StateError:
         say({"systemMessage": "Legion's run file could not be read; run legion run status."})
         return
-    if not run or run["status"] != "running":
+    if not run:
+        return
+    then = run.get("then_request") if run["status"] == "done" and run["work_type"] == "setup" else None
+    if run["status"] != "running" and not then:
         return
     done = sum(s["status"] in ("done", "skipped") for s in run["stages"])
     total = len(run["stages"])
@@ -37,6 +40,9 @@ def main():
     else:
         run["nudges"], run["progress_mark"] = 1, mark
     where = f"stage {current}" if current else "between stages"
+    if run["nudges"] > MAX_NUDGES and then:  # the run stays done; just let Claude stop
+        say({"systemMessage": f"Legion stopped: setup is done but the original request was not started. Tell me to start it: {then}"})
+        return
     if run["nudges"] > MAX_NUDGES:
         run["status"] = "stuck"
         state.save(project, run)
@@ -44,6 +50,10 @@ def main():
                               "Say continue to try again, or tell me what to change."})
         return
     state.save(project, run)
+    if then:
+        say({"decision": "block", "reason": f"Setup is finished. Now start the run for the user's original request: {then}. "
+                                            "Follow /legion:run from step 1 and do not offer setup again."})
+        return
     say({"decision": "block", "reason": f"The Legion run is not finished ({where}, {done}/{total}). Run `legion run next` and carry on. "
                                         "Stop only through `legion run wait` for a decision only the user can make."})
 

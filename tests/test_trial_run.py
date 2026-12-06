@@ -73,6 +73,12 @@ class TrialRun(base.FakeClaudeCase):
         self.assertEqual(meta['end_reason'], 'stuck-twice')
         self.assertEqual(self.stream_calls()[1]['prompt'], 'continue')
 
+    def test_done_setup_with_then_request_sends_continue(self):
+        setup_done = {**st('done', 3), 'work_type': 'setup', 'then_request': 'fix the bug'}
+        meta, _ = self.go(turn(setup_done), turn(st('done', 3)))
+        self.assertEqual((meta['end_reason'], meta['turns']), ('done', 2))
+        self.assertEqual(self.stream_calls()[1]['prompt'], 'continue')
+
     def test_paused_stops(self):
         meta, _ = self.go(turn(st('paused')))
         self.assertEqual(meta['end_reason'], 'paused')

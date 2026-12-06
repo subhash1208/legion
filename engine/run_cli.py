@@ -18,6 +18,7 @@ def parser():
     s = sub.add_parser('start', help='begin a run')
     s.add_argument('--work-type', required=True)
     s.add_argument('--request', required=True)
+    s.add_argument('--then', help='with --work-type setup: the original request, to start once setup is done')
     s.add_argument('--replace', action='store_true', help='move the current run aside and start again')
     sub.add_parser('work-types', help='list the work types')
     n = sub.add_parser('next', help='make the next stage active and show it')
@@ -62,6 +63,9 @@ def start(project, args, root) -> int:
     if args.work_type not in types:
         print(f'I do not know the work type "{args.work_type}". Run `legion run work-types` to see them.')
         return 2
+    if args.then is not None and args.work_type != 'setup':
+        print('--then only goes with --work-type setup: it is the request to start once setup is done.')
+        return 2
     stages = graph.load_stages(root)
     order = graph.plan_for(args.work_type, stages)
     if not order:
@@ -93,6 +97,7 @@ def start(project, args, root) -> int:
     n = 1 + len(list(runs.glob(today + '-*.yaml'))) if runs.exists() else 1
     state.save(project, {
         'schema': state.SCHEMA, 'run_id': f'{today}-{n}', 'request': args.request, 'work_type': args.work_type,
+        'then_request': args.then or None,
         'status': 'running', 'waiting_for': None,
         'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
         'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': state.now()})
@@ -302,7 +307,7 @@ def status(run, as_json) -> int:
     if as_json:
         print(json.dumps({'work_type': run['work_type'], 'request': run['request'], 'status': run['status'],
                           'done': done, 'total': total, 'current': run['current'], 'waiting_for': run['waiting_for'],
-                          'stages': run['stages']}, indent=2))
+                          'then_request': run.get('then_request'), 'stages': run['stages']}, indent=2))
         return 0
     text = f'This is a {run["work_type"]} run: {done} of {total} stages are done. '
     text += f'The current stage is {run["current"]}. ' if run['current'] else 'No stage is active right now. '
@@ -311,6 +316,8 @@ def status(run, as_json) -> int:
         text += f' It is waiting for the user: {run["waiting_for"]}'
     print(text)
     print(f'The request: {run["request"]}')
+    if run['status'] == 'done' and run['work_type'] == 'setup' and run.get('then_request'):
+        print(f'Setup is done. Next: start the run for: {run["then_request"]}')
     return 0
 
 

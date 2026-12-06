@@ -10,8 +10,11 @@ If the user seems unsure about any question, point them to `/legion:explain`.
 
 1. Run `legion run status`; stop if a run is active (not finished). Tell the user which run it is, and offer to
    continue it with `/legion:run`. Do not start a second run.
-2. Otherwise run `legion run start --work-type setup --request "Set up this project"`.
+2. Otherwise run `legion run start --work-type setup --request "Set up this project"`. When you were called from the
+   setup offer in `/legion:run`, you were given the user's original request: add `--then "<the user's words>"`.
 3. Then follow `/legion:run` from its loop step until the setup run is done.
+4. When setup is done, run `legion run status --json`. If `then_request` is set, go straight on to `/legion:run`
+   step 1 with that request. Do not offer setup again: the project is now set up.
 
 Tell the user the one line each stage produces. The skill-generation stage asks about the skills it drafted and
 installs them itself; this skill does not handle that step.
