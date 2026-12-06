@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from test_installer_e2e import Fake, PIN, PLUGINS, MODES  # noqa: E402
 import test_bootstrap_sh as tbs  # noqa: E402
 from installer import main as installer_main  # noqa: E402
+from installer.runner import Result  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
 BANNED = ('mise', 'winget', 'brew', 'apt', 'apt-get', 'curl', 'npm-install')
@@ -26,7 +27,7 @@ class CloudTest(unittest.TestCase):
 
     def cloud(self, fake, *args):
         out = []
-        ui = Ui(False, True, out=out.append, read=lambda q: self.fail('prompted: ' + q))
+        ui = Ui(True, False, out=out.append, read=lambda q: self.fail('prompted: ' + q))
         code = installer_main.main(['--cloud', *args], runner=fake, ui=ui, env=self.env)
         return code, out
 
@@ -66,6 +67,23 @@ class CloudTest(unittest.TestCase):
         self.assertEqual(s['permissions']['defaultMode'], MODES['manual']['settings']['permissions']['defaultMode'])
 
 
+    def test_cloud_explicit_security_wins(self):
+        self.cloud(Fake(node='v22.11.0'), '--security', 'automatic')
+        self.assertEqual(json.loads((self.legion / 'security.json').read_text(encoding='utf-8'))['mode'], 'automatic')
+
+    def test_cloud_without_claude_fails_plainly(self):
+        fake = Fake(node='v22.11.0')
+        fake.run_orig = fake.run
+        fake.run = lambda argv, **k: Result(127, '', 'not found') if argv[0] == 'claude' else fake.run_orig(argv, **k)
+        code, out = self.cloud(fake)
+        text = chr(10).join(out)
+        self.assertEqual(code, 1)
+        self.assertIn('Claude Code was not found on this cloud computer', text)
+        self.assertNotIn('install.sh', text)
+        self.assertNotIn('install.ps1', text)
+        self.assertEqual(fake.mutations, [])
+
+
 class CloudShTest(tbs.BootstrapTest):
     # reuse the stub harness only: drop the inherited tests so they do not run twice
     locals().update({n: None for n in dir(tbs.BootstrapTest) if n.startswith('test_')})
@@ -75,7 +93,7 @@ class CloudShTest(tbs.BootstrapTest):
         rc, out, log = self.run_sh('--cloud', '--dry-run', os_name='Linux')
         self.assertEqual(rc, 0, out)
         self.assertIn('python3 -m installer --cloud --dry-run', log)
-        self.assertNotIn('would run:', out)
+        self.assertIn('would run: python -m installer --cloud --dry-run', out)
         self.present()
         rc, out, log = self.run_sh('--cloud', '--dry-run', os_name='Linux', PATH=str(self.stubs) + '/none')
         self.assertIn('would run: python -m installer --cloud', out)
@@ -84,9 +102,12 @@ class CloudShTest(tbs.BootstrapTest):
 class CloudDocsTest(unittest.TestCase):
     def test_cloud_doc_has_setup_script(self):
         t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
-        self.assertIn('git clone --depth 1 https://github.com/subhash1208/legion /tmp/legion', t)
+        self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 https://github.com/subhash1208/legion /tmp/legion', t)
         self.assertIn('sh /tmp/legion/install.sh --cloud', t)
         self.assertIn('/legion:start', t)
+        self.assertIn('will not start', t)
+        self.assertNotIn('latest Legion', t)
+        self.assertIn('setup log', t)
         low = t.lower()
         self.assertIn('environment variables', low)
         self.assertIn('never', low)
@@ -97,7 +118,8 @@ class CloudDocsTest(unittest.TestCase):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [l for l in lines if l[:1].isdigit() and '. ' in l[:4]]
         pub = next(i for i, l in enumerate(items) if 'Make the repo public' in l)
-        self.assertIn('cloud session', items[pub + 1])
+        for w in ('cloud session', 'second', 'whoami', 'HOME', '~/.legion/python'):
+            self.assertIn(w, items[pub + 1])
 
 
 if __name__ == '__main__':

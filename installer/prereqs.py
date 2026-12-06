@@ -18,6 +18,9 @@ CLAUDE_HELP = ('Claude Code is not installed. ' + BOOTSTRAP +
                ' It uses the official installer from Anthropic; if that fails, run: npm install -g @anthropic-ai/claude-code'
                ' (more help: https://code.claude.com/docs/en/setup).')
 
+CLOUD_HELP = 'Cloud sessions include these, so check the setup script runs inside a Claude Code cloud environment.'
+CLOUD_CLAUDE_HELP = 'Claude Code was not found on this cloud computer. ' + CLOUD_HELP
+
 
 def parse_version(text: str) -> tuple[int, ...] | None:
     m = re.search(r'\d+(\.\d+)*', text or '')
@@ -78,9 +81,9 @@ def step_prereqs(ctx: Context) -> Outcome:
     need = {'git': 'Git', 'python': f'Python {_dotted(MIN_PYTHON)} or newer'}
     missing = [label for k, label in need.items() if not found[k]]
     if missing:
-        return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {BOOTSTRAP}')
+        return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {CLOUD_HELP if ctx.options.cloud else BOOTSTRAP}')
     if not found['claude']:
-        return Outcome(Status.FAILED, CLAUDE_HELP)
+        return Outcome(Status.FAILED, CLOUD_CLAUDE_HELP if ctx.options.cloud else CLAUDE_HELP)
     notes = []
     if found['python'][:2] < SUPPORTED_SINCE:  # a note only: nothing is installed and nobody is asked
         xy = _dotted(found['python'][:2])

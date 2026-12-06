@@ -11,20 +11,24 @@ fixes that.
 In your cloud environment settings, find the box called "Setup script" and paste these two lines:
 
 ```
+rm -rf /tmp/legion
 git clone --depth 1 https://github.com/subhash1208/legion /tmp/legion
 sh /tmp/legion/install.sh --cloud
 ```
 
 What each line does:
 
-1. `git clone --depth 1 ... /tmp/legion` downloads a copy of Legion into a temporary folder on the cloud computer.
+1. `rm -rf /tmp/legion` removes an old copy, if there is one, so the next line cannot fail on a folder that already exists.
+2. `git clone --depth 1 ... /tmp/legion` downloads a copy of Legion into a temporary folder on the cloud computer.
    `--depth 1` fetches only the newest version, which is faster. Nothing is added to your project.
-2. `sh /tmp/legion/install.sh --cloud` runs Legion's installer in cloud mode. It asks you nothing and installs no
+3. `sh /tmp/legion/install.sh --cloud` runs Legion's installer in cloud mode. It asks you nothing and installs no
    programs, because the cloud computer already has Git, Python and Claude Code. It adds Legion and its helper plugins to Claude Code
    and sets up Legion's safety rules. The two optional helpers (memory and step-by-step thinking) are skipped, because
    they need a newer Node.js than the cloud has. Legion works without them.
 
-The script runs each time a session starts, so you get the latest Legion.
+The setup script runs when the cloud computer is prepared. Legion's release checklist confirms how often that is.
+
+If the install fails, the cloud session will not start. This is on purpose: a half-installed safety layer is worse than none. To see why, open the setup log on the environment's page and look for a line starting with "Problem:".
 
 ## Safety mode
 
@@ -39,4 +43,4 @@ any. Add a secret there only if a guide tells you exactly why and which one.
 ## Check that it worked
 
 Start a new cloud session and type `/legion:start`. If Legion answers with its first-time setup, it worked. If the
-command is not found, open the session's setup log and look for a line starting with "Problem:".
+command is not found, open the setup log as described above.

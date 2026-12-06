@@ -28,6 +28,7 @@ class Options:
     with_optional: tuple[str, ...] = ()
     marketplace_source: str | None = None
     security: str | None = None
+    cloud: bool = False
 
 
 @dataclass(frozen=True)

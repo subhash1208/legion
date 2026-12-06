@@ -215,7 +215,7 @@ class BootstrapTest(unittest.TestCase):
         rc, out, _ = self.run_sh("--dry-run")
         last, installs = "", 0
         for line in out.splitlines():
-            if line.startswith("would run:") and re.search(r"install|use -g|fsSL", line):
+            if line.startswith("would run:") and re.search(r"install(?!er)|use -g|fsSL", line):
                 installs += 1
                 self.assertTrue(last.startswith("I need "), f"{line!r} after {last!r}")
             elif not line.startswith("would run:"):

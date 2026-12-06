@@ -12,5 +12,5 @@ Work through these in order. Each step needs the one before it.
 8. Protect `main` and `develop`: no direct pushes, required checks from `.github/workflows/pr-checks.yml` [required checks: automated tests that must pass before a merge], and review from `.github/CODEOWNERS`.
 9. Install the CLA Assistant app and link the CLA. [CLA: a contributor agreement that lets the owner accept outside contributions.]
 10. Make the repo public. This needs the owner's yes at that moment.
-11. Open a real cloud session with the setup script from [docs/cloud.md](cloud.md); confirm Legion's commands appear and a safety check blocks a test command. If plugins installed by a setup script do not reach the session, the fallback is a SessionStart hook in the user's project (decided then).
+11. Open a real cloud session with the setup script from [docs/cloud.md](cloud.md); confirm Legion's commands appear and a safety check blocks a test command. Then start a second session and confirm Legion is still there and current. In a session, check that `whoami` and `HOME` match where the install wrote, so `~/.claude` has the plugins and `~/.legion/python` is readable. If plugins installed by a setup script do not reach the session, the fallback is a SessionStart hook in the user's project (decided then).
 12. Tag `v0.1.0` on `main`.

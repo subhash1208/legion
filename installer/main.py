@@ -44,9 +44,8 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
     if args.cloud:  # the cloud computer has everything but Legion: never ask, and take the safest security mode
         args.yes, args.security = True, args.security or 'manual'
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
-                   args.marketplace_source or default_source(), args.security)
-    ui = ui or Ui(args.yes, sys.stdin.isatty())
-    if args.cloud: ui.assume_yes, ui.interactive = True, False
+                   args.marketplace_source or default_source(), args.security, args.cloud)
+    ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
     runner = runner or Runner()
     if opts.dry_run:
         runner = DryRunner()

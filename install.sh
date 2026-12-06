@@ -83,8 +83,9 @@ handover() {
       if have "$c" && py_ok "$c"; then PY=$c; break; fi
     done
   fi
+  if [ -n "$DRY" ]; then say "would run: python -m installer $*"; fi
   if [ -z "$PY" ]; then
-    if [ -n "$DRY" ]; then say "would run: python -m installer $*"; exit 0; fi
+    if [ -n "$DRY" ]; then exit 0; fi
     die "no Python 3.9 or newer found. Open a new terminal and run this again."
   fi
   cd -- "$ROOT" || die "cannot enter $ROOT."
