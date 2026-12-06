@@ -359,6 +359,43 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
 
+    def test_an_absolute_word_with_an_expansion_still_meets_the_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        for tool, command in (('Bash', 'cp a /tmp/..$HOME/.legion/python'), ('Bash', 'rm -rf /tmp/..$HOME/.legion'),
+                              ('Bash', 'cp a /$HOME/.legion/python'), ('Bash', 'cp a /.$HOME/.legion/python'),
+                              ('Bash', 'cp a "/tmp/..$HOME/.legion/python"'),
+                              ('Bash', 'x=/tmp/evil:~/.legion/python; IFS=:; cp $x'),
+                              ('PowerShell', 'Set-Content "/$env:HOMEPATH/.legion/python" x')):
+            with self.subTest(command=command):
+                self.assertBlocked(run(tool, _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'device and UNC spellings are Windows paths')
+    def test_device_and_unc_spellings_of_the_legion_home_are_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        back, fwd = home, home.replace(bs, '/')
+        no_drive = back[2:]
+        for command in (f'Set-Content "{bs}{bs}?{bs}{back}{bs}.legion{bs}python" x', f'Set-Content "{bs}{bs}.{bs}{back}{bs}.legion{bs}python" x',
+                        f'Set-Content "{bs}{bs}localhost{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x',
+                        f'Set-Content "{bs}{bs}127.0.0.1{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x',
+                        f'Set-Content "//?/{fwd}/.legion/python" x', f'Set-Content "//./{fwd}/.legion/python" x',
+                        f'Set-Content "{bs}{bs}?{bs}UNC{bs}localhost{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=command))
+                self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=command.split('"')[1], content='x'))
+
+    @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
+    def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cp a /{home}/.legion/python'))
+        self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=f'/{home}/.legion/python', content='x'))
+
     def test_the_plugin_message_says_how_to_read(self):
         root = tempfile.mkdtemp()
         r = run('Bash', _plugin_root=root, command=f'echo x > "{root}/lifecycle/a.md"')

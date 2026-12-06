@@ -60,9 +60,11 @@ def install_skills(project, answer, said='') -> int:
     if any(r['outcome'] in ('written', 'updated', 'kept') for r in results):
         print('Review these files and commit them when you are ready.')
     said = re.sub('["`$]', '', said).strip()[:300]  # cleaned like `legion run approve --said`
-    if said:
-        setup.save(project, {**setup.load(project), 'install_said': said})
+    record = {k: v for k, v in setup.load(project).items() if k != 'install_said'}  # an old yes is not this answer's
+    if said and answer == 'yes':
+        record['install_said'] = said
         print(f'You said: {said}')
+    setup.save(project, record)
     return 0
 
 

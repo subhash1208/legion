@@ -114,8 +114,21 @@ def home_glob(token):
     return all(map(fnmatch.fnmatchcase, home[:len(pattern)], pattern))  # in home, or a parent glob that could be
 
 
+def plain_path(path):
+    """path with device, UNC and double-slash spellings (//?/C:/x, //localhost/C$/x, //x on Unix) folded to the usual one."""
+    if not re.match(r"[\\/]{2}", path):
+        return path
+    if os.name != "nt":
+        return "/" + path.lstrip("/") if path.startswith("//") else path
+    path = path.replace("/", "\\")
+    path = re.sub(r"^\\\\[?.]\\UNC\\", r"\\\\", path, flags=re.I)  # \\?\UNC\host -> \\host
+    path = re.sub(r"^\\\\[?.]\\(?=[a-z]:)", "", path, flags=re.I)  # \\?\C:\x and \\.\C:\x -> C:\x
+    return re.sub(r"^\\\\(?:localhost|127\.0\.0\.1|\[::1\])\\([a-z])\$\\", r"\1:\\", path, flags=re.I)  # \\localhost\C$\x -> C:\x
+
+
 def protected(path, cwd):
     """The block reason if path, as Windows would open it from cwd, is a settings file or a plugin file."""
+    path = plain_path(path)
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
@@ -202,7 +215,9 @@ def touched(text, cwd, masked=None):
     soft = None
     # (an absolute path is judged by where it resolves, in the token loop below)
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
-    text_rel = re.sub(ABS, " ", masked, flags=re.I).replace(chr(0), " ")
+    # an absolute word is exempt only when it holds no expansion (a variable, ~, a glob, a second colon): protected() cannot expand it
+    text_rel = re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%~`{*?\[]", m.group(0)) or ":" in m.group(0)[2:] else " ",
+                      masked, flags=re.I).replace(chr(0), " ")
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and re.search(LEGION_NAME, flat_rel, re.I):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block

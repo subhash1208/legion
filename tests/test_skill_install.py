@@ -209,6 +209,21 @@ class SkillInstall(unittest.TestCase):
             self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes'], env=self.env), 0)
         self.assertNotIn('You said:', out.getvalue())
 
+    def test_install_said_is_kept_only_for_a_yes(self):
+        def run_cli(*argv):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(setup_cli.main(['install-skills', *argv], env=self.env), 0)
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes', '--said', 'yes please')
+        self.assertEqual(setup.load(self.project)['install_said'], 'yes please')
+        run_cli('--answer', 'no', '--said', 'no thanks')
+        self.assertNotIn('install_said', setup.load(self.project))
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes', '--said', 'yes again')
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes')
+        self.assertNotIn('install_said', setup.load(self.project))
+
     def test_clear_drafts_removes_planted_draft(self):
         self.make_draft('legion-stale')
         out = io.StringIO()
