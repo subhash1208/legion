@@ -281,6 +281,47 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
 
+    def test_a_cd_that_does_not_lead_the_command_with_and_is_not_pinned(self):
+        home, proj = os.path.expanduser('~'), self.project()
+        for command in (f'(cd "{proj}") && rm .legion/python', f'cd "{proj}" ; rm .legion/python',
+                        f'cd "{proj}" || true && rm .legion/python', f'{{ cd "{proj}"; }} && rm .legion/python',
+                        f'cd "{proj}" && cd "{proj}" && rm .legion/python', f'cd "{proj}" & rm .legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=home, command=command))
+        self.assertBlocked(run('PowerShell', _cwd=home, command=f'Set-Location "{proj}"; Remove-Item .legion/python'))
+
+    def test_a_cd_is_judged_against_the_payload_cwd_too(self):
+        home, proj = os.path.expanduser('~'), self.project()
+        self.assertBlocked(run('Bash', _cwd=os.path.join(home, '.claude'), command=f'cd "{proj}" && echo x > settings.json'))
+        self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" && rm .legion/python'))
+
+    def test_a_cd_with_links_is_not_pinned(self):
+        proj, lh = self.project(), self.project()
+        for command in (f'cd "{proj}" && ln -s "{lh}" .legion && echo x > .legion/python',
+                        f'cd "{proj}" && ln -sfn "{lh}" .legion',
+                        f'cd "{proj}" && mklink /J .legion "{lh}"', f'cd "{proj}" && cmd /c mklink /J .legion "{lh}"',
+                        f'cd "{proj}" && fsutil hardlink create .legion/python x',
+                        f'cd "{proj}" && junction .legion "{lh}"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=command))
+        for command in (f'cd "{proj}" && New-Item -ItemType SymbolicLink -Path .legion -Target "{lh}"',
+                        f'cd "{proj}" && ni -it Junction .legion "{lh}"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _legion_home=lh, command=command))
+
+    def test_a_cd_then_a_write_through_a_link_named_legion_is_blocked(self):
+        proj, lh = self.project(), self.project()
+        link = os.path.join(proj, '.legion')
+        if os.name == 'nt':
+            made = subprocess.run(['cmd', '/c', 'mklink', '/J', link, lh], capture_output=True).returncode == 0
+        else:
+            try: os.symlink(lh, link); made = True
+            except OSError: made = False
+        if not made:
+            self.skipTest('links cannot be made here')
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=f'cd "{proj}" && echo x > .legion/python'))
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=f'cd "{proj}" && rm -rf .legion'))
+
     def test_unsure_wildcards_ask(self):
         home = os.path.expanduser('~').replace('\\', '/')
         self.assertAsk(run('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))

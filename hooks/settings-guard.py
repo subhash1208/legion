@@ -21,9 +21,11 @@ GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
 HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
-# A cd statement, and its target when that is one word or one quoted string.
-CD_WORD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?=\s|$)"
-CD_TARGET = CD_WORD + r"""[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)(?=\s|[;&|)]|$)"""
+# A cd that leads the command and is joined to the rest by && (the only shape that is pinned), and any cd word at all.
+CD_LEAD = r"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)[ \t]*&&(?!&)"""
+CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl)(?![\w.-])"
+# Commands that make links, junctions or hard links: a path in the project could then lead into a protected folder.
+LINKS = r"\bln\b|mklink|fsutil|junction|symlink|(?:\bni\b|new-item)(?=.*(?:sym|hard|link))"
 SPECIAL_PARAM = r"\$(?:[?#$!@*-]|\d)"  # $? $# $$ $! $@ $* $- $0..$9: shell variables, not wildcards
 GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
                 "Name the files explicitly.")
@@ -125,27 +127,31 @@ def protected(path, cwd):
 
 
 def pin_cd(command, cwd):
-    """(cwd, command) with a lone cd to a literal absolute folder applied: relative paths are judged against that folder. When
-    that folder is an ordinary one the cd is also dropped from the scan; one in or above home, a Legion home, .claude, the
-    plugin or the legion shim keeps the cd (and so today's strict reading). Any other cd leaves both unchanged."""
-    m = re.search(CD_TARGET, command, re.I)
-    if len(re.findall(CD_WORD, command, re.I)) != 1 or not m:
-        return cwd, command
+    """([folders], command) to judge: a command that leads with one cd to a literal absolute folder and `&&` is judged against
+    that folder and the payload cwd, and the cd is dropped from the scan only when both are ordinary folders (not home or
+    above, a Legion home, .claude, the plugin or the legion shim). Anything else keeps today's strict reading: a cd that does
+    not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
+    m = re.match(CD_LEAD, command, re.I)
+    if not m or len(re.findall(CD_ANY, command, re.I)) != 1 or re.search(LINKS, command, re.I):
+        return [cwd], command
     target = m.group(1).strip("\"'")
     # shortcut: only a drive path (C:\x or C:/x) counts; a /c/x or ~ path keeps the old, strict reading
     if not re.match(r"[a-z]:[\\/]", target, re.I) or re.search(r"[~$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
-        return cwd, command
+        return [cwd], command
     target = ntpath.normpath(windows_name(target))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
     others = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))).replace("/", "\\").casefold().rstrip("\\")
               for p in (root, bins) if p} | legion_homes(cwd)
-    for full in dict.fromkeys((target, os.path.realpath(target))):
-        full = full.replace("/", "\\").casefold().rstrip("\\")
-        if at_or_above_home(full) or ".claude" in full.split("\\") or any(
-                full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
-            return target, command
-    return target, command[:m.start()] + command[m.end():]
+    def ordinary(path):
+        for full in dict.fromkeys((path, os.path.realpath(path))):
+            full = full.replace("/", "\\").casefold().rstrip("\\")
+            if at_or_above_home(full) or ".claude" in full.split("\\") or any(
+                    full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
+                return False
+        return True
+    folders = list(dict.fromkeys([target, cwd]))
+    return folders, (command[m.end():] if all(map(ordinary, folders)) else command)
 
 
 def touched(text, cwd):
@@ -202,8 +208,13 @@ def read_only(command):
 
 
 def shell_reason(command, cwd):
-    original = command
-    cwd, command = pin_cd(command, cwd)
+    folders, scanned = pin_cd(command, cwd)
+    reasons = [shell_scan(scanned, folder) for folder in folders]
+    reason = next((r for r in reasons if r and not isinstance(r, Ask)), None) or next(filter(None, reasons), None)
+    return None if reason is None or read_only(command) else reason
+
+
+def shell_scan(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
     expanded = command
@@ -216,7 +227,7 @@ def shell_reason(command, cwd):
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
                                     or at_or_above_home(cwd)):
         reason = Ask(GLOB_MESSAGE)
-    return None if reason is None or read_only(original) else reason
+    return reason
 
 
 # G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).
