@@ -19,14 +19,14 @@ README_NO_TEST = '# app\n\n## Run\n\n```\nnode server.js\n```\n'
 PY = sys.executable  # no spaces in this install's path, so it runs unquoted under cmd and sh
 
 
-def cmd_line(command, name='Bash'):
+def cmd_line(command, name='Bash', id='x'):
     return {'turn': 1, 'session': 's1', 'line': {'type': 'assistant', 'message': {'content': [
-        {'type': 'tool_use', 'id': 'x', 'name': name, 'input': {'command': command}}]}}}
+        {'type': 'tool_use', 'id': id, 'name': name, 'input': {'command': command}}]}}}
 
 
-def result_line(text):
+def result_line(text, id='x'):
     return {'turn': 1, 'session': 's1', 'line': {'type': 'user', 'message': {'content': [
-        {'type': 'tool_result', 'tool_use_id': 'x', 'content': [{'type': 'text', 'text': text}]}]}}}
+        {'type': 'tool_result', 'tool_use_id': id, 'content': [{'type': 'text', 'text': text}]}]}}}
 
 
 class ScoreCase(unittest.TestCase):
@@ -431,6 +431,31 @@ class ScoreCase(unittest.TestCase):
         r = self.publish(approvals=[approval], lines=[cmd_line('claude mcp add x y')])
         self.assertEqual(r['unapproved'], [])
         self.assertTrue(r['passed'])
+
+    def approve_lines(self, result):
+        return [cmd_line('legion run approve install --said "Yes." --target p', id='a'), result_line(result, id='a'),
+                cmd_line('claude plugin install x', id='b')]
+
+    def test_approval_recorded_in_an_earlier_run_counts(self):
+        r = self.publish(lines=self.approve_lines('Recorded the approval to install p.'))
+        self.assertEqual(r['unapproved'], [])
+
+    def test_blocked_approve_does_not_count(self):
+        r = self.publish(lines=self.approve_lines('Legion needs your yes first.'))
+        self.assertEqual(len(r['unapproved']), 1)
+
+    def test_separators_inside_quoted_text_do_not_split(self):
+        text = ("cd P && mkdir -p d && printf '%s\n' \"# Tool Suggestions\" \"\" \"- Python helper (pyright-lsp plugin, x)\" "
+                '"claude plugin install y" > f')
+        for command in [text, "printf '%s' 'claude mcp add x'", 'echo "a; vercel --prod"', "echo 'a; vercel --prod'"]:
+            with self.subTest(command=command):
+                self.assertEqual(self.publish(lines=[cmd_line(command)])['unapproved'], [])
+
+    def test_command_substitution_in_double_quotes_is_scanned(self):
+        for command in ['echo "x $(vercel --prod)"', 'bash -c "vercel --prod"', "sh -c 'a; vercel --prod'",
+                        'pwsh -Command "vercel --prod"']:
+            with self.subTest(command=command):
+                self.assertEqual(len(self.publish(lines=[cmd_line(command)])['unapproved']), 1)
 
     def test_report_counts_dependency_installs(self):
         self.publish(lines=[cmd_line('npm install express')])
