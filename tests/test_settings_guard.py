@@ -343,6 +343,22 @@ class SettingsGuard(unittest.TestCase):
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a ~/.legion/python'))
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a $HOME/.legion/python'))
 
+    def test_quoted_paths_with_spaces_stay_one_path(self):
+        home = os.path.join(tempfile.mkdtemp(), 'John Smith')
+        proj = os.path.join(home, 'My Project')
+        os.makedirs(os.path.join(proj, '.legion', 'inception', 're'))
+        for p in (proj, proj.replace(chr(92), '/')):
+            re_dir = p + '/.legion/inception/re/'
+            command = (f'ls "{re_dir}"; echo ---; cat "{re_dir}t.md"; echo ---; git -C "{p}" log --oneline -1; '
+                       f'git -C "{p}" status --short')
+            with self.subTest(p=p):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'cd "{p}" && mkdir -p .legion'))
+        fwd = home.replace(chr(92), '/')
+        for command in (f'echo x > "{fwd}/.legion/python"', f'rm -rf "{fwd}/.legion"', f'cp a "{home}{chr(92)}.legion{chr(92)}python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
     def test_the_plugin_message_says_how_to_read(self):
         root = tempfile.mkdtemp()
         r = run('Bash', _plugin_root=root, command=f'echo x > "{root}/lifecycle/a.md"')

@@ -178,7 +178,12 @@ def pin_cd(command, cwd):
     return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
 
 
-def touched(text, cwd):
+def mask_quoted(text):
+    """text with the spaces inside quotes turned to NUL, so a quoted path with spaces stays one word."""
+    return re.sub(r"\"[^\"]*\"|'[^']*'", lambda m: m.group(0).replace(" ", chr(0)), text)
+
+
+def touched(text, cwd, masked=None):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
@@ -196,7 +201,8 @@ def touched(text, cwd):
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
     # (an absolute path is judged by where it resolves, in the token loop below)
-    text_rel = re.sub(ABS, " ", text, flags=re.I)
+    masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
+    text_rel = re.sub(ABS, " ", masked, flags=re.I).replace(chr(0), " ")
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and re.search(LEGION_NAME, flat_rel, re.I):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
@@ -213,8 +219,10 @@ def touched(text, cwd):
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
     # an escaped spelling (C:/Us\ers/me/.legion/python) is the same path once Bash drops the backslashes
-    flat_paths = [t for t in re.findall(ABS, flat, re.I) if t not in re.findall(ABS, text, re.I)]
-    words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + flat_paths
+    # (a quoted path with spaces is one word, so it is judged whole)
+    abs_words = [t.replace(chr(0), " ") for t in re.findall(ABS, masked, re.I)]
+    flat_paths = [t.replace(chr(0), " ") for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
+    words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + abs_words + flat_paths
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
     for token in words:
@@ -256,7 +264,8 @@ def shell_scan(command, cwd):
     while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
     unparsed = re.search(r"\$\(|<\(|`", expanded)
     expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
-    found = [touched(re.sub(r"[\"'`]", "", command), cwd), touched(expanded, cwd)]
+    found = [touched(re.sub(r"[\"'`]", "", command), cwd, re.sub(r"[\"'`]", "", mask_quoted(command))),
+             touched(expanded, cwd, mask_quoted(expanded))]
     reason = next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
