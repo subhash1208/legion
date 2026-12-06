@@ -403,6 +403,20 @@ class SettingsGuard(unittest.TestCase):
                     self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
                     self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
 
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_any_admin_share_path_is_judged_as_this_machines_drive(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        tail = f'{home[0]}${home[2:]}{bs}.legion{bs}python'
+        for host in ('127.0.0.2', '[::ffff:127.0.0.1]', 'somehost.example', 'localhost.'):
+            for path in (f'{bs}{bs}{host}{bs}{tail}', f'//{host}/{tail}', f'{bs}{bs}?{bs}UNC{bs}{host}{bs}{tail}'):
+                with self.subTest(path=path):
+                    self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                    self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+        self.assertAllowed(run('Write', _cwd=proj, _home=home, file_path=os.path.join(proj, 'a.txt'), content='x'))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()
