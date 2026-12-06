@@ -89,11 +89,17 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2, (path, r.stderr))
             self.assertIn(b'claude plugin disable legion', r.stderr)
 
+    def test_no_python_still_allows_ordinary_config_names(self):
+        for path in ('.github/workflows/x.yml', 'src/config.py'):
+            self.assertEqual(self.nopy('Read', file_path=path).returncode, 0, path)
+
     def test_no_python_blocks_grep_because_it_shows_file_contents(self):
         self.assertEqual(self.nopy('Grep', pattern='word', path='src').returncode, 2)
 
     def test_no_python_blocks_certificates_and_cli_logins(self):
-        for path in ('ca/server.crt', 'a.cer', 'a.der', 'certs/x.txt', '~/.config/gh/hosts.yml', '.kube/config'):
+        for path in ('ca/server.crt', 'a.cer', 'a.der', 'certs/x.txt', '~/.config/gh/hosts.yml', '.kube/config',
+                     'infra/terraform.tfstate', '~/.gnupg/pubring.kbx', 'site/.htpasswd', 'AuthKey_ABC.p8',
+                     'gcp/service-account.json', 'gcp/service_account_prod.json', '.git/config', r'sub\.git\config'):
             self.assertEqual(self.nopy('Read', file_path=path).returncode, 2, path)
 
     def test_no_python_blocks_a_tool_name_that_appears_twice(self):

@@ -44,7 +44,7 @@ if [ "$guard" = 1 ]; then
     Read|Glob|LS)  # not Grep: a search over a folder prints the contents of secret files such as .env
       # shortcut: substring match on the whole input (so ".environment" or a pattern like ".*" blocks too); the Python guards are exact.
       low=$(printf '%s' "$input" | tr 'A-Z' 'a-z')
-      if ! printf '%s' "$low" | grep -Eq '\.env|id_(rsa|ed25519|ecdsa|dsa)|\.(pem|key|crt|cer|der|p12|pfx|jks|keystore|netrc|npmrc|pypirc|pgpass)|netrc|certs|credential|secret|hosts\.ya?ml|\.config|\.aws|\.ssh|\.kube|\.docker|\.azure|gcloud|\.claude\.json|\.git-|api[-_.]?key|token|[\]u|\.[env?*]*[*?[]'; then
+      if ! printf '%s' "$low" | grep -Eq '\.env|id_(rsa|ed25519|ecdsa|dsa)|\.(pem|key|crt|cer|der|p12|pfx|jks|keystore|netrc|npmrc|pypirc|pgpass)|netrc|certs|credential|secret|hosts\.ya?ml|\.config|\.tfstate|\.gnupg|\.htpasswd|\.p8|service[-_]account|\.git[/\\]+config|\.aws|\.ssh|\.kube|\.docker|\.azure|gcloud|\.claude\.json|\.git-|api[-_.]?key|token|[\]u|\.[env?*]*[*?[]'; then
         exit 0
       fi ;;
   esac

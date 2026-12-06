@@ -9,7 +9,7 @@ spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the per
 Every hook runs through `hooks/run.sh`, which uses the Python the installer pinned in `~/.legion/python`, else finds a Python 3.9+ on the PATH. Without
 one, the guards block every call instead of letting it through, with two exceptions: the read-only tools Read, Glob
 and LS pass when their input names no secret-looking path (`.env`, keys, `.ssh`, `credentials`, `secrets` and similar), and session
-start tells you once what is wrong. Grep, Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. The pin exists because Windows searches the system
+start tells you once what is wrong. Grep, Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. Without Python the read check matches path text only, so a symlink inside the project that points at a secret is not caught; installing Python 3.9 or newer restores the full check. The pin exists because Windows searches the system
 Path before the user's, so an older Python can come first.
 
 ## safety-guard (shell commands)
