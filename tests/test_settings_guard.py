@@ -283,7 +283,7 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
 
-    def unix_style(self, path):  # C:\Users\x -> /c/Users/x (Git Bash)
+    def unix_style(self, path):  # C:\dir\x -> /c/dir/x (Git Bash)
         return '/' + path[0].lower() + path[2:].replace(chr(92), '/')
 
     @unittest.skipUnless(os.name == 'nt', 'Git Bash style paths are a Windows form')

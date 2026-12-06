@@ -140,7 +140,7 @@ def pin_cd(command, cwd):
     not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
     m = re.match(CD_LEAD, command, re.I)
     # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
-    # (C:/Us\ers is C:/Users), so only a quoted target may carry backslashes
+    # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes
     if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", command), re.I)) != 1 or re.search(LINKS, command, re.I) or (
             "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
         return [cwd], command
