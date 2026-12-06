@@ -300,6 +300,16 @@ class ReadmeCommand(unittest.TestCase):
             self.assertIsNone(common.readme_command(folder, 'Missing'))
             self.assertIsNone(common.readme_command(folder / 'nope', 'Run'))
 
+    def test_readme_command_reads_an_indented_block(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            (folder / 'README.md').write_text(
+                '# T\n\nsee `shop.total`\n\n## Run\n\n    python shop.py\n\n## Test\n\n\tpython -m unittest\n\n## Notes\n\ntext\n    not code\n',
+                encoding='utf-8')
+            self.assertEqual(common.readme_command(folder, 'Run'), 'python shop.py')
+            self.assertEqual(common.readme_command(folder, 'Test'), 'python -m unittest')
+            self.assertIsNone(common.readme_command(folder, 'Notes'))  # an indented line inside a paragraph is not a block
+
     def test_done_count(self):
         self.assertEqual(common.done_count(None), 0)
         self.assertEqual(common.done_count(st('running', 2)), 2)

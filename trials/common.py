@@ -7,7 +7,8 @@ RESULTS = Path(__file__).resolve().parent / 'results'
 
 
 def readme_command(folder: Path, section: str) -> str | None:
-    """The first line of the first fenced block, else the first backticked text, under `## <section>` in README.md."""
+    """The first line of the first fenced block, else of the first indented block, else the first backticked text,
+    under `## <section>` in README.md."""
     try:
         text = (Path(folder) / 'README.md').read_text(encoding='utf-8')
     except OSError:
@@ -24,6 +25,9 @@ def readme_command(folder: Path, section: str) -> str | None:
     if fenced:
         lines = [x.strip() for x in fenced.group(1).splitlines() if x.strip()]
         return lines[0] if lines else None
+    indented = re.search(r'(?:\A|\A[ \t]*\n|\n[ \t]*\n)(?: {4}|\t)[ \t]*(\S[^\n]*)', body)  # a Markdown code block starts after a blank line
+    if indented:
+        return indented.group(1).strip()
     ticked = re.search(r'`([^`\n]+)`', body)
     return ticked.group(1).strip() if ticked else None
 
