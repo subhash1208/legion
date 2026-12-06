@@ -159,6 +159,11 @@ class Unchecked(set):
     can say why instead of asking for four yeses."""
 
 
+class UncheckedTargets(list):
+    """What install_targets() returns when the budget ran out: [None], marked so the hook can say the command is too long
+    instead of that the tool's name is unknown."""
+
+
 class _Spent(Exception):
     """The budget ran out: the caller fails closed (kinds: every kind, install_targets: unknown)."""
 
@@ -543,9 +548,11 @@ def _install_part_target(raw):
 def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
-    continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
+    continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: UncheckedTargets([None])."""
     found = _within_budget(command, lambda: under_each_dialect(lambda: _install_targets(command, depth)), None)
-    return [None] if found is None else list(dict.fromkeys(t for targets in found for t in targets))
+    if found is None:
+        return UncheckedTargets([None])
+    return list(dict.fromkeys(t for targets in found for t in targets))
 
 
 def _install_targets(command, depth):

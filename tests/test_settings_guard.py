@@ -21,6 +21,14 @@ class SettingsGuard(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stdout, b'')
 
+    def assertAsk(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['hookSpecificOutput']['permissionDecision'], 'ask')
+
+    def assertNoDecision(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b'')
+
     def assertAllowed(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, b'')
@@ -197,13 +205,16 @@ class SettingsGuard(unittest.TestCase):
 
     def test_shell_tricks_from_the_second_review_block(self):
         # a whole class instead of one regex per trick: a wildcard write anchored at home, a variable or a cd
-        for command in ('cp x ~/.[^x]egion/python', 'echo x > $HOME/*/python', 'echo x > "$HOME"/.le*/python',
-                        'cd ~ && echo x > */python', 'cd && cp x */python', 'pushd ~; cp x */python',
+        for command in ('echo x > $HOME/*/python', 'cd ~ && echo x > */python', 'cd && cp x */python',
+                        'pushd ~; cp x */python'):  # unsure: a wildcard anchored at home or after a cd that could be home asks
+            with self.subTest(command=command):
+                self.assertAsk(run('Bash', command=command))
+        self.assertAsk(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
+        for command in ('cp x ~/.[^x]egion/python', 'echo x > "$HOME"/.le*/python',
                         'echo x > ~/.le\\gion/python', 'cp x ~/.l\\egi*/python', 'cp x ~/.legi""on/python'):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', command=command))
-        self.assertBlocked(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
-        self.assertBlocked(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
+        self.assertAsk(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
         for command in ('cd build && rm -f *.o', 'rm -rf build/*', 'ls ~/*', 'cat ~/.le*/python'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
@@ -219,10 +230,11 @@ class SettingsGuard(unittest.TestCase):
         unparsed = 'cp x $(printf "(" >/dev/null; printf .l)egion/python'
         for cwd in (os.path.expanduser('~'), os.path.dirname(os.path.expanduser('~'))):  # in home, or above it
             with self.subTest(cwd=cwd):
-                self.assertBlocked(run('Bash', _cwd=cwd, command=unparsed))
+                self.assertAsk(run('Bash', _cwd=cwd, command=unparsed))
         # fourth review: nested expansions survive one pass
-        for command in ('cp x ~/.{l{e,x}gion,a}/python', 'cp x ~/$(echo $(printf .l))egion/python',
-                        'cp x ~/$(printf "(" >/dev/null; printf .l)egion/python',  # fifth: one it cannot parse
+        self.assertBlocked(run('Bash', command='cp x ~/.{l{e,x}gion,a}/python'))
+        self.assertBlocked(run('Bash', command='cp x ~/$(echo $(printf .l))egion/python'))
+        for command in ('cp x ~/$(printf "(" >/dev/null; printf .l)egion/python',  # fifth: one it cannot parse; unsure, so it asks
                         'cp x $(printf "(" >/dev/null; printf ~/.l)egion/python',  # sixth: home inside it
                         'cp x $(printf "(" >/dev/null; printf $HOME/.l)egion/python',
                         # seventh: other names for home, and climbing out with ..
@@ -230,11 +242,49 @@ class SettingsGuard(unittest.TestCase):
                         'cp x $(printf "(" >/dev/null; printf ${HOMEDRIVE}${HOMEPATH}/.l)egion/python',
                         'cp x $(printf "(" >/dev/null; printf ../../.l)egion/python'):
             with self.subTest(command=command):
-                self.assertBlocked(run('Bash', command=command))
+                self.assertAsk(run('Bash', command=command))
         for command in ('git commit -m "$(cat msg.txt)"', "git commit -m \"$(cat <<'EOF'\nfix (the guard)\nEOF\n)\"",'find . -name "*.pyc" -exec rm {} +',
                         'cp src/{a,b}.py dst/', 'echo $(date) > build/stamp.txt'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
+
+    def project(self):
+        return tempfile.mkdtemp(prefix='proj ')  # under the temp folder, which lies under the user's home on the trial machine
+
+    def test_cd_to_a_project_folder_passes_without_ask(self):
+        for proj in (self.project(), self.project().replace('\\', '/')):
+            q = '"' + proj + '"'
+            for command in (f'cd {q} && mkdir -p .legion && ls -la',
+                            f'cd {q} && mkdir -p .legion && ls -la && (test -f CLAUDE.md && echo EXISTS || printf \'# To-do API\\n\' > CLAUDE.md) && legion run done workspace-scaffold',
+                            f'cd {q} && cat -n .legion/inception/x/requirements.md src/store.js; ls test .legion/construction/code-generation',
+                            f'cd {q} && legion deploy status --json; echo "---"; ls .legion/construction/build-and-test/ 2>&1',
+                            f'cd {q} && npm test; echo "npm test exit=$?"',
+                            f'cd {q} && rm -f *.o'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, command=command))
+
+    def test_reading_the_plugins_files_with_select_object_passes(self):
+        root = os.path.join(tempfile.mkdtemp(), 'plugin')
+        self.assertNoDecision(run('PowerShell', _plugin_root=root, _cwd=self.project(),
+                                  command=f'Get-Content -Raw "{root}\\lifecycle\\stages\\x.md" | Select-Object -First 5'))
+
+    def test_cd_to_a_protected_folder_keeps_the_strict_reading(self):
+        proj, home = self.project(), os.path.expanduser('~')
+        root = os.path.join(tempfile.mkdtemp(), 'plugin')
+        for command, kw in ((f'cd "{proj}" && echo x > ~/.claude/settings.json', {}),
+                            (f'cd "{proj}" && cp x ~/.legion/python', {}),
+                            (f'cd "{home}" && mkdir .legion', {}),
+                            (f'cd "{home}\\.legion" && echo x > python', {}),
+                            (f'cd "{proj}" && echo x > "$LEGION_HOME/python"', {}),
+                            (f'cd "{root}" && echo x > hooks/run.sh', {'_plugin_root': root}),
+                            (f'cd "{proj}" && cd "{home}" && rm .legion/python', {})):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
+
+    def test_unsure_wildcards_ask(self):
+        home = os.path.expanduser('~').replace('\\', '/')
+        self.assertAsk(run('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
+        self.assertAsk(run('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
 
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')

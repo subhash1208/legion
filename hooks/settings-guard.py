@@ -10,7 +10,7 @@ import ntpath
 import os
 import re
 
-from _hooklib import run_guard, shell_command
+from _hooklib import Ask, run_guard, shell_command
 
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
@@ -21,12 +21,16 @@ GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
 HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+# A cd statement, and its target when that is one word or one quoted string.
+CD_WORD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?=\s|$)"
+CD_TARGET = CD_WORD + r"""[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)(?=\s|[;&|)]|$)"""
+SPECIAL_PARAM = r"\$(?:[?#$!@*-]|\d)"  # $? $# $$ $! $@ $* $- $0..$9: shell variables, not wildcards
 GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
                 "Name the files explicitly.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
-           "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls",
+           "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
@@ -64,11 +68,14 @@ def glob_reaches_legion(token, cwd):
                for h in legion_homes(cwd))
 
 
-def home_ref():
-    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name)."""
+DOTDOT = r'\.\.|'
+
+
+def home_ref(strong=False):
+    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name); `strong` leaves out .."""
     home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
     names = r"(?:home|userprofile|homedrive|homepath)"
-    return (rf"~|\.\.|\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
+    return (rf"~|{'' if strong else DOTDOT}\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
             + r"[\\/]+".join(map(re.escape, home[-2:])))
 
 
@@ -81,7 +88,7 @@ def at_or_above_home(cwd):
 
 def glob_words(text):
     """Words that could expand to other paths (shell_reason has already turned every expansion into *)."""
-    text = text.replace('"', "").replace("'", "")
+    text = re.sub(SPECIAL_PARAM, "", text.replace('"', "").replace("'", ""))
     return [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
 
 
@@ -117,8 +124,32 @@ def protected(path, cwd):
     return None
 
 
+def pin_cd(command, cwd):
+    """(cwd, command) with a lone cd to a literal absolute folder applied: relative paths are judged against that folder. When
+    that folder is an ordinary one the cd is also dropped from the scan; one in or above home, a Legion home, .claude, the
+    plugin or the legion shim keeps the cd (and so today's strict reading). Any other cd leaves both unchanged."""
+    m = re.search(CD_TARGET, command, re.I)
+    if len(re.findall(CD_WORD, command, re.I)) != 1 or not m:
+        return cwd, command
+    target = m.group(1).strip("\"'")
+    # shortcut: only a drive path (C:\x or C:/x) counts; a /c/x or ~ path keeps the old, strict reading
+    if not re.match(r"[a-z]:[\\/]", target, re.I) or re.search(r"[~$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
+        return cwd, command
+    target = ntpath.normpath(windows_name(target))
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
+    others = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))).replace("/", "\\").casefold().rstrip("\\")
+              for p in (root, bins) if p} | legion_homes(cwd)
+    for full in dict.fromkeys((target, os.path.realpath(target))):
+        full = full.replace("/", "\\").casefold().rstrip("\\")
+        if at_or_above_home(full) or ".claude" in full.split("\\") or any(
+                full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
+            return target, command
+    return target, command[:m.start()] + command[m.end():]
+
+
 def touched(text, cwd):
-    """The block reason if the command names a protected file or runs inside a protected folder."""
+    """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
@@ -126,13 +157,21 @@ def touched(text, cwd):
     # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
     could_be_home = re.search(HOME_CD, text, re.I) or re.search(home_ref(), text, re.I) or at_or_above_home(cwd)
-    legion = LEGION_VAR + ("|" + LEGION_NAME if could_be_home else "")
-    if re.search(SETTINGS + "|" + legion, text, re.I) or re.search(SETTINGS + "|" + legion, flat, re.I) or MESSAGE in (
+    hard = SETTINGS + "|" + LEGION_VAR
+    if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
+    # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
+    # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
+    soft = None
+    if could_be_home and re.search(LEGION_NAME, flat, re.I):
+        # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
+        if not re.search(LEGION_NAME, text, re.I) or re.search(home_ref(True), text, re.I) or at_or_above_home(cwd):
+            return MESSAGE
+        soft = Ask(MESSAGE)
     globbed = glob_words(text)
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
-        return GLOB_MESSAGE
+        soft = soft or Ask(GLOB_MESSAGE)
     if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(flat)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
@@ -147,7 +186,7 @@ def touched(text, cwd):
         # cd via a variable ($CLAUDE_CONFIG_DIR) gets through, upgrade to real cd tracking if that shows up.
         if bare and ".claude" in text.casefold() and re.fullmatch(SETTINGS_NAME, windows_name(token).casefold()):
             return MESSAGE
-    return None
+    return soft
 
 
 def read_only(command):
@@ -163,18 +202,21 @@ def read_only(command):
 
 
 def shell_reason(command, cwd):
+    original = command
+    cwd, command = pin_cd(command, cwd)
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
     expanded = command
     while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
     unparsed = re.search(r"\$\(|<\(|`", expanded)
     expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
-    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
-    # fail closed: a substitution it could not parse, in a command that names home anywhere, could build any path
+    found = [touched(re.sub(r"[\"'`]", "", command), cwd), touched(expanded, cwd)]
+    reason = next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
+    # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
                                     or at_or_above_home(cwd)):
-        reason = GLOB_MESSAGE
-    return None if reason is None or read_only(command) else reason
+        reason = Ask(GLOB_MESSAGE)
+    return None if reason is None or read_only(original) else reason
 
 
 # G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).

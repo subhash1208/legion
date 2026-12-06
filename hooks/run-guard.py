@@ -20,6 +20,8 @@ UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name r
 TOO_LONG = ("Legion cannot check this command: it is too long, its command is hidden in a variable, or it has an open quote, "
             "substitution or brace, or an unmatched quote such as an apostrophe. Quote the text, write the command out, "
             "or use the Write tool for files.")
+OVER_BUDGET = ("This command is too long for Legion to check. Split it into shorter commands, or write it to a script file "
+               "with the Write tool and run that.")
 SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
           "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
@@ -106,6 +108,8 @@ def check(tool, args, data):
         # an install is approved per tool; one whose tool cannot be named needs an approval for `config`
         shell = tool in ("Bash", "PowerShell", "Monitor")
         targets = (approvals.install_targets(shell_command(tool, args)) if kind == "install" and shell else []) or [None]
+        if isinstance(targets, approvals.UncheckedTargets):  # out of checking budget, not an unknown tool
+            return OVER_BUDGET
         for target in targets:
             if approvals.allowed(run, kind, now, target):
                 continue

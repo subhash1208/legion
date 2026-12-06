@@ -84,6 +84,27 @@ class RunGuard(unittest.TestCase):
         self.say(said)
         self.assertEqual(self.cli('approve', 'install', '--said', said, '--target', target), 0)
 
+    def test_running_out_of_checking_budget_says_too_long_not_unknown_install(self):
+        import runpy
+        from unittest import mock
+        real, calls = approvals._within_budget, []
+
+        def spent_second_time(command, work, spent):  # kinds() gets its budget; install_targets() runs out
+            calls.append(command)
+            return spent if len(calls) > 1 else real(command, work, spent)
+        payload = {'tool_name': 'Bash', 'tool_input': {'command': 'claude mcp add ctx x'}, 'cwd': str(self.project)}
+        stdin = mock.Mock(buffer=io.BytesIO(json.dumps(payload).encode()))
+        err = io.BytesIO()
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(approvals, '_within_budget', spent_second_time),                 mock.patch.object(sys, 'path', [str(HOOK.parent)] + sys.path), mock.patch.object(sys, 'stdin', stdin), mock.patch.object(sys, 'stderr', mock.Mock(buffer=err)):
+            with self.assertRaises(SystemExit) as raised:
+                runpy.run_path(str(HOOK), run_name='__main__')
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn('too long for Legion to check', err.getvalue().decode())
+        self.assertNotIn("can't tell which tool", err.getvalue().decode())
+
+    def test_a_real_unknown_install_keeps_its_message(self):
+        self.blocked(self.run_('Bash', command='claude mcp add "$X"'), "I can't tell which tool this installs")
+
     def test_a_command_too_long_to_read_is_blocked_with_a_plain_message(self):
         self.say('Yes, ship it')
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
