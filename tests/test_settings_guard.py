@@ -281,6 +281,26 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
 
+    def unix_style(self, path):  # C:\Users\x -> /c/Users/x (Git Bash)
+        return '/' + path[0].lower() + path[2:].replace(chr(92), '/')
+
+    @unittest.skipUnless(os.name == 'nt', 'Git Bash style paths are a Windows form')
+    def test_cd_to_a_git_bash_style_path_passes_on_windows(self):
+        proj, home = self.project(), os.path.expanduser('~')
+        for target in (self.unix_style(proj), self.unix_style(proj).replace('/c/', '/C/', 1)):
+            with self.subTest(target=target):
+                self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{target}" && mkdir -p .legion && ls -la'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "{self.unix_style(home)}" && mkdir .legion'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "/tmp/x" && echo x > ~/.legion/python'))
+
+    @unittest.skipIf(os.name == 'nt', 'a Unix path is pinned only on Unix')
+    def test_cd_to_a_unix_project_path_passes(self):
+        proj, home = os.path.realpath(self.project()), os.path.expanduser('~')
+        self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{proj}" && mkdir -p .legion && ls -la'))
+        self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{proj}" && npm test; echo "exit=$?"'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "{home}" && mkdir .legion'))
+        self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" ; rm .legion/python'))
+
     def test_a_cd_that_does_not_lead_the_command_with_and_is_not_pinned(self):
         home, proj = os.path.expanduser('~'), self.project()
         for command in (f'(cd "{proj}") && rm .legion/python', f'cd "{proj}" ; rm .legion/python',

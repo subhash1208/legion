@@ -7,6 +7,7 @@ The plugin files hold this guard, so writing them could switch it off.
 import fnmatch
 import json
 import ntpath
+import posixpath
 import os
 import re
 
@@ -52,10 +53,15 @@ def windows_name(path):
     return drive + "".join(parts)
 
 
+def real(path):
+    """realpath of an ntpath-normalised path (backslashes) on the platform it runs on, so links are seen through on Unix too."""
+    return os.path.realpath(path if os.name == "nt" else path.replace(chr(92), "/"))
+
+
 def legion_homes(cwd):
     """Legion's folder (the Python pin the launcher trusts, the security record, the MCP install, the memory file)."""
     home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
-    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
+    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, real(home))}
 
 
 def glob_reaches_legion(token, cwd):
@@ -114,7 +120,7 @@ def protected(path, cwd):
     bins = [os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")]
     shims = {ntpath.normpath(os.path.join(b, n)).replace("/", "\\").casefold() for b in bins for n in ("legion", "legion.cmd")}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
-    for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
+    for full in dict.fromkeys((lexical, real(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
         if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or full in shims or any(
@@ -135,10 +141,20 @@ def pin_cd(command, cwd):
     if not m or len(re.findall(CD_ANY, command, re.I)) != 1 or re.search(LINKS, command, re.I):
         return [cwd], command
     target = m.group(1).strip("\"'")
-    # shortcut: only a drive path (C:\x or C:/x) counts; a /c/x or ~ path keeps the old, strict reading
-    if not re.match(r"[a-z]:[\\/]", target, re.I) or re.search(r"[~$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
+    # shortcut: only a literal absolute path counts (C:\x, C:/x, a Unix /x, or /c/x from Git Bash on Windows); ~ or $ keeps the strict reading
+    if re.search(r"[~$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
         return [cwd], command
-    target = ntpath.normpath(windows_name(target))
+    if re.match(r"[a-z]:[\\/]", target, re.I) and os.name == "nt":
+        target = ntpath.normpath(windows_name(target))
+    elif target.startswith("/") and os.name == "nt":
+        drive = re.fullmatch(r"/([a-z])(/.*)?", target, re.I)  # /c/rest is C:\rest; any other /path is not pinned on Windows
+        if not drive:
+            return [cwd], command
+        target = ntpath.normpath(windows_name(drive.group(1) + ":" + (drive.group(2) or "/")))
+    elif target.startswith("/"):
+        target = posixpath.normpath(target)
+    else:
+        return [cwd], command
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
     others = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))).replace("/", "\\").casefold().rstrip("\\")
