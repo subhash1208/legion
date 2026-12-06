@@ -19,7 +19,7 @@ PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 # An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
-ABS = r"(?<![\w.~$%})\]])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+ABS = r"(?<![\w.~$%})\]\x00-\x0e])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -59,8 +59,8 @@ def windows_name(path):
 
 def real(path):
     """realpath of an ntpath-normalised path (backslashes) on the platform it runs on, so links are seen through on Unix too."""
-    if path[:2] in ("\\\\", "//"):
-        return path  # a share path is judged as written: resolving it could wait on the network
+    if re.match(r"[\\/]{2}[^\\/?.]", path):
+        return path  # a \\host\share path (a device path is refused earlier, in protected()) is judged as written: resolving it could wait on the network
     return os.path.realpath(path if os.name == "nt" else path.replace(chr(92), "/"))
 
 
@@ -132,6 +132,8 @@ def plain_path(path):
 def protected(path, cwd):
     """The block reason if path, as Windows would open it from cwd, is a settings file or a plugin file."""
     path = plain_path(path)
+    if re.match(r"[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/]", path):
+        return MESSAGE  # a device path (GLOBALROOT, Volume{..}) that is not a drive path: it could be any folder, so fail closed
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
@@ -198,8 +200,14 @@ LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_q
 
 
 def mask_quoted(text):
-    """text with the spaces (and ~ [ { ?) inside quotes turned to control characters: a quoted path with spaces stays one word."""
-    return re.sub(r"\"[^\"]*\"|'[^']*'", lambda m: m.group(0).translate({ord(c): i for i, c in enumerate(LITERAL)}), text)
+    """text with the spaces (and ~ [ { ? ...) inside quotes turned to control characters: a quoted path with spaces stays one word.
+    Single quotes are fully literal. Double quotes still expand $ ` and %, so a double-quoted string that holds one masks the
+    spaces only (its braces and parentheses may belong to an expansion)."""
+    def mask(m):
+        word = m.group(0)
+        keep = " " if word[0] == '"' and re.search(r"[$`%]", word) else LITERAL
+        return word.translate({ord(c): LITERAL.index(c) for c in keep})
+    return re.sub(r"\"[^\"]*\"|'[^']*'", mask, text)
 
 
 def unmask(text):

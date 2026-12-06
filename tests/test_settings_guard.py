@@ -463,6 +463,36 @@ class SettingsGuard(unittest.TestCase):
         self.assertNoDecision(r)
         self.assertLess(time.time() - start, 5)
 
+    def test_device_namespace_paths_fail_closed(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        guid = '{01234567-89ab-cdef-0123-456789abcdef}'
+        paths = (f'{bs}{bs}?{bs}GLOBALROOT{bs}Device{bs}HarddiskVolume3{bs}x{bs}.legion{bs}python',
+                 f'{bs}{bs}.{bs}Volume{guid}{bs}x{bs}python', f'{bs}{bs}?{bs}Volume{guid}{bs}x',
+                 f'{bs}{bs}.{bs}HarddiskVolume3{bs}x{bs}python', f'//?/GLOBALROOT/Device/HarddiskVolume3/x/python')
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+        self.assertAllowed(run('PowerShell', _cwd=proj, _home=home, command=f'Get-Content "{paths[0]}"'))
+
+    def test_double_quotes_never_hide_an_expansion(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for command in ('echo x > "/x{${HOME}}/.legion/python"', 'cp a "C:/proj/${HOME}/.legion/python"',
+                        'cp a "x/(${HOME})/.legion/python"', 'cp a "/x ${HOME}/.legion/python"',
+                        'cp a "/x(${HOME})/.legion/python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        for command in (f"echo x > '{fwd}/proj {{x}}/.legion/a.md'", f'echo x > "{fwd}/proj {{v2}}/.legion/a.md"',
+                        f'echo x > "{fwd}/proj (v2)/.legion/a.md"'):
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()
