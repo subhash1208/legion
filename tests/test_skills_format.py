@@ -132,6 +132,10 @@ class SkillsFormat(unittest.TestCase):
         self.assertIn(rule, core)
         self.assertIn(rule, self.read('run'))
 
+    def test_run_skill_never_skips_the_engine(self):
+        self.assertIn('Never make the change directly', self.read('run'))
+        self.assertIn('/legion:run`, it always goes through the engine', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
+
     def test_core_offers_a_run_and_waits_for_yes(self):
         core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
         for s in ('offer once', 'Start the run only after the user says yes', 'do not ask again'):

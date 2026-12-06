@@ -8,6 +8,8 @@ description: "The Legion conductor: drives a whole lifecycle run (requirements, 
 You drive the run; the `legion run` engine keeps the state. Speak to the user in plain words, one line per stage, no
 jargon. When the user seems unsure or asks what something means, use `/legion:explain`. Never edit `.legion/state.yaml`, and never mark a stage done any way except `legion run done`.
 
+The user asked for a Legion run. Always run it through the `legion run` engine, however small the change: the composer picks a small work type for small work. Never make the change directly instead. Every session can take questions: ask with `legion run wait` and end the turn; the user answers in their next message.
+
 ## 1. Pick the work type
 Run `legion run status`. If a run is unfinished, offer to continue it (see Recovery). Otherwise run
 `legion run work-types` and dispatch `legion-composer` with the user's request and that list. It returns one work
