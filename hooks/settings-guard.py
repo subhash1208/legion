@@ -59,6 +59,8 @@ def windows_name(path):
 
 def real(path):
     """realpath of an ntpath-normalised path (backslashes) on the platform it runs on, so links are seen through on Unix too."""
+    if path[:2] in ("\\\\", "//"):
+        return path  # a share path is judged as written: resolving it could wait on the network
     return os.path.realpath(path if os.name == "nt" else path.replace(chr(92), "/"))
 
 
@@ -116,11 +118,11 @@ def home_glob(token):
 
 def plain_path(path):
     """path with device, UNC and double-slash spellings (//?/C:/x, //localhost/C$/x, //x on Unix) folded to the usual one."""
-    if not re.match(r"[\\/]{2}", path):
+    if not re.match(r"[\\/]{2}|[\\/]\?\?[\\/]", path):
         return path
     if os.name != "nt":
         return "/" + path.lstrip("/") if path.startswith("//") else path
-    path = path.replace("/", "\\")
+    path = re.sub(r"^[\\/]\?\?[\\/]", r"\\\\?\\", path.replace("/", "\\"))  # \??\C:\x is \\?\C:\x
     path = re.sub(r"^\\\\[?.]\\UNC\\", r"\\\\", path, flags=re.I)  # \\?\UNC\host -> \\host
     path = re.sub(r"^\\\\[?.]\\(?=[a-z]:)", "", path, flags=re.I)  # \\?\C:\x and \\.\C:\x -> C:\x
     # \\any-host\C$\x -> C:\x: any host name may be this machine (an address, an FQDN, localhost.), so the check is conservative
@@ -192,9 +194,16 @@ def pin_cd(command, cwd):
     return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
 
 
+LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as chr(0), chr(1)..
+
+
 def mask_quoted(text):
-    """text with the spaces inside quotes turned to NUL, so a quoted path with spaces stays one word."""
-    return re.sub(r"\"[^\"]*\"|'[^']*'", lambda m: m.group(0).replace(" ", chr(0)), text)
+    """text with the spaces (and ~ [ { ?) inside quotes turned to control characters: a quoted path with spaces stays one word."""
+    return re.sub(r"\"[^\"]*\"|'[^']*'", lambda m: m.group(0).translate({ord(c): i for i, c in enumerate(LITERAL)}), text)
+
+
+def unmask(text):
+    return text.translate({i: c for i, c in enumerate(LITERAL)})
 
 
 def touched(text, cwd, masked=None):
@@ -216,11 +225,12 @@ def touched(text, cwd, masked=None):
     soft = None
     # (an absolute path is judged by where it resolves, in the token loop below)
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
-    # an absolute word is exempt only when it holds no expansion (a variable, ~, a glob, a second colon): protected() cannot expand it
-    text_rel = re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%~`{*?\[]", m.group(0)) or ":" in m.group(0)[2:] else " ",
-                      masked, flags=re.I).replace(chr(0), " ")
+    # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
+    # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
+    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%`{*?\[]", m.group(0)) or ":" in m.group(0)[2:] else " ",
+                             masked, flags=re.I))
     flat_rel = text_rel.replace(chr(92), "")
-    if could_be_home and re.search(LEGION_NAME, flat_rel, re.I):
+    if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
         if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
                 re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
@@ -236,8 +246,8 @@ def touched(text, cwd, masked=None):
         return PLUGIN_MESSAGE
     # an escaped spelling (C:/Us\ers/me/.legion/python) is the same path once Bash drops the backslashes
     # (a quoted path with spaces is one word, so it is judged whole)
-    abs_words = [t.replace(chr(0), " ") for t in re.findall(ABS, masked, re.I)]
-    flat_paths = [t.replace(chr(0), " ") for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
+    abs_words = [unmask(t) for t in re.findall(ABS, masked, re.I)]
+    flat_paths = [unmask(t) for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
     words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + abs_words + flat_paths
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]

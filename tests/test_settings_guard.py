@@ -410,12 +410,58 @@ class SettingsGuard(unittest.TestCase):
         os.makedirs(proj)
         bs = chr(92)
         tail = f'{home[0]}${home[2:]}{bs}.legion{bs}python'
-        for host in ('127.0.0.2', '[::ffff:127.0.0.1]', 'somehost.example', 'localhost.'):
+        for host in ('127.0.0.2', '127.1', '[::ffff:127.0.0.1]', 'somehost.example', 'localhost.'):
             for path in (f'{bs}{bs}{host}{bs}{tail}', f'//{host}/{tail}', f'{bs}{bs}?{bs}UNC{bs}{host}{bs}{tail}'):
                 with self.subTest(path=path):
                     self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
                     self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
         self.assertAllowed(run('Write', _cwd=proj, _home=home, file_path=os.path.join(proj, 'a.txt'), content='x'))
+
+    def test_literal_tilde_and_brackets_in_project_paths_pass(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for command in (f'echo x > "{fwd}/PROJEC~1/.legion/x.md"', f'echo x > "{fwd}/proj [old]/.legion/x.md"',
+                        f'echo x > "{fwd}/proj {{x}}/.legion/a.md"', f'cp a {fwd}/PROJEC~1/.legion/y',
+                        f'echo x > "{home}{chr(92)}PROJEC~1{chr(92)}.legion{chr(92)}x.md"'):
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        for command in ('cp a /tmp/x:~/.legion/python', 'p=/tmp/x:~/.legion/python; IFS=:; cp a $p',
+                         'cp a /tmp/$HOME/.legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows paths')
+    def test_a_variable_inside_a_windows_word_keeps_the_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for command in (f'Set-Content "C:{bs}x{bs}..$env:HOMEPATH{bs}.legion{bs}python" x',
+                        f'Set-Content "C:{bs}x{bs}..%USERPROFILE%{bs}.legion{bs}python" x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'an NT path prefix')
+    def test_the_nt_object_prefix_is_folded(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        path = f'{bs}??{bs}{home}{bs}.legion{bs}python'
+        self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+        self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_a_share_path_is_judged_without_the_network(self):
+        import time
+        proj = self.project()
+        bs = chr(92)
+        start = time.time()
+        r = run('PowerShell', _cwd=proj, command=f'Set-Content "{bs}{bs}192.0.2.1{bs}share{bs}x" x')
+        self.assertNoDecision(r)
+        self.assertLess(time.time() - start, 5)
 
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
