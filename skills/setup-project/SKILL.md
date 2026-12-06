@@ -14,7 +14,8 @@ If the user seems unsure about any question, point them to `/legion:explain`.
    setup offer in `/legion:run`, you were given the user's original request: add `--then "<the user's words>"`.
 3. Then follow `/legion:run` from its loop step until the setup run is done.
 4. When setup is done, run `legion run status --json`. If `then_request` is set, go straight on to `/legion:run`
-   step 1 with that request. Do not offer setup again: the project is now set up.
+   step 1 with that request, but only if it matches what the user asked in this conversation. If it does not (or
+   the conversation has no such request), ask the user what they want instead of starting it. Do not offer setup again: the project is now set up.
 
 Tell the user the one line each stage produces. The skill-generation stage asks about the skills it drafted and
 installs them itself; this skill does not handle that step.

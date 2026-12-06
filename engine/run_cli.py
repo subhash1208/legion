@@ -8,6 +8,7 @@ from engine.cli_common import Quiet, utf8_console
 from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+MAX_THEN = 2000
 BUSY = ('running', 'waiting', 'paused')
 NO_RUN = 'There is no run in progress. Start one with: legion run start --work-type NAME --request "TEXT"'
 
@@ -65,6 +66,9 @@ def start(project, args, root) -> int:
         return 2
     if args.then is not None and args.work_type != 'setup':
         print('--then only goes with --work-type setup: it is the request to start once setup is done.')
+        return 2
+    if args.then is not None and len(args.then) > MAX_THEN:
+        print(f'--then is too long ({len(args.then)} characters; the most is {MAX_THEN}). Shorten it.')
         return 2
     stages = graph.load_stages(root)
     order = graph.plan_for(args.work_type, stages)
@@ -317,7 +321,7 @@ def status(run, as_json) -> int:
     print(text)
     print(f'The request: {run["request"]}')
     if run['status'] == 'done' and run['work_type'] == 'setup' and run.get('then_request'):
-        print(f'Setup is done. Next: start the run for: {run["then_request"]}')
+        print(f'Setup is done. Next: start the run for the request recorded at setup: "{run["then_request"]}"')
     return 0
 
 

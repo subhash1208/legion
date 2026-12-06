@@ -50,7 +50,12 @@ class RunCli(unittest.TestCase):
         run = state.load(self.project)
         run['status'] = 'done'
         state.save(self.project, run)
-        self.assertIn('Setup is done. Next: start the run for: fix the bug', self.run_('status')[1])
+        self.assertIn('Setup is done. Next: start the run for the request recorded at setup: "fix the bug"', self.run_('status')[1])
+
+    def test_then_is_capped(self):
+        code, out, _ = self.run_('start', '--work-type', 'setup', '--request', 'Set up', '--then', 'x' * 5000)
+        self.assertEqual(code, 2)
+        self.assertIsNone(state.load(self.project))
 
     def test_then_needs_a_setup_run(self):
         code, out, _ = self.run_('start', '--work-type', 'bugfix', '--request', 'x', '--then', 'y')
