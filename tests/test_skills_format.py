@@ -48,7 +48,8 @@ class SkillsFormat(unittest.TestCase):
     def test_run_offers_setup(self):
         text = self.read('run')
         for s in ('`legion setup status --json`', '`set_up` is false', '`has_code` is true', '`legion setup decline`',
-                  'except `setup`', 'This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes.',
+                  'except `setup`', 'Before I start, I can spend a few minutes learning how this project is written, so my changes match it. Want me to do that first? '
+                  'Yes means I study it, then do what you asked. No means I start on your request now.', '--then "<the user',
                   '`/legion:setup-project`'):
             self.assertIn(s, text)
 
@@ -82,7 +83,8 @@ class SkillsFormat(unittest.TestCase):
             self.assertRegex(text, r'unsure.*/legion:explain|/legion:explain.*unsure', name)
 
     def test_run_offer_resumes_the_original_request(self):
-        self.assertIn('once setup finishes', self.read('run'))
+        self.assertIn('start the original run at once, without asking again', self.read('run'))
+        self.assertIn('`then_request`', self.read('setup-project'))
 
     def test_start_offers_setup(self):
         text = self.read('start')
@@ -123,6 +125,16 @@ class SkillsFormat(unittest.TestCase):
         for proto in re.findall(r'lifecycle/protocols/([\w-]+\.md)', text):
             self.assertTrue((ROOT / 'lifecycle' / 'protocols' / proto).exists(), proto)
         self.assertIn('/legion:run', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
+
+    def test_plain_questions_rule(self):
+        core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+        rule = 'at most two sentences on where things are, then the question, then what yes and what no will do'
+        self.assertIn(rule, core)
+        self.assertIn(rule, self.read('run'))
+
+    def test_run_skill_never_skips_the_engine(self):
+        self.assertIn('Never make the change directly', self.read('run'))
+        self.assertIn('/legion:run`, it always goes through the engine', (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8'))
 
     def test_core_offers_a_run_and_waits_for_yes(self):
         core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')

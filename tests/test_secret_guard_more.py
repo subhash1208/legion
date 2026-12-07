@@ -138,6 +138,17 @@ CASES = [
     # Grep: a .env path blocks (P1); a .env glob asks, as P12 does.
     ('P1', ('Grep', {'pattern': 'KEY', 'path': '.env'}), 'block'),
     ('P12', ('Grep', {'pattern': 'KEY', 'glob': '**/.env*'}), 'ask'),
+    ('P16', read('infra/terraform.tfstate'), 'block'),
+    ('P16', read('infra/terraform.tfstate.backup'), 'block'),
+    ('P16', read('~/.gnupg/pubring.kbx'), 'block'),
+    ('P16', read('site/.htpasswd'), 'block'),
+    ('P16', read('keys/AuthKey_ABC.p8'), 'block'),
+    ('P16', read('gcp/service-account.json'), 'block'),
+    ('P16', read('gcp/service_account_prod.json'), 'block'),
+    ('P16', read('.git/config'), 'block'),
+    ('P16', read('sub/.git/config'), 'block'),
+    ('P16', read('.github/workflows/x.yml'), 'allow'),
+    ('P16', read('src/config.py'), 'allow'),
 ]
 
 

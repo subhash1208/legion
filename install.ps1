@@ -25,7 +25,7 @@ function Test-Cmd([string]$Name) {
 function Test-Git { Test-Cmd 'git' }
 function Test-Mise { Test-Cmd 'mise' }
 
-# Returns "3.13.1" or $null. Rejects a non-zero exit and the Microsoft Store stub.
+# Returns "3.14.0" or $null. Rejects a non-zero exit and the Microsoft Store stub.
 function Get-PythonVersion([string]$Exe = 'python') {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -48,7 +48,7 @@ function Test-PythonFloor([string]$Exe) {
     $v = Get-PythonVersion $Exe
     if ($null -eq $v) { return $false }
     $p = $v.Split('.')
-    return ([int]$p[0] -eq 3 -and [int]$p[1] -ge 13)
+    return ([int]$p[0] -eq 3 -and [int]$p[1] -ge 9)
 }
 
 # Registry access lives in these two functions so tests can replace them.
@@ -228,7 +228,7 @@ try {
         exit 0
     }
     $py = Get-Python
-    if (-not $py) { throw 'No Python 3.13 or newer was found. Open a new terminal and run this again.' }
+    if (-not $py) { throw 'No Python 3.9 or newer was found. Open a new terminal and run this again.' }
     Write-Host 'Note: after this finishes, open a NEW terminal window so Claude Code and the new Path are picked up.'
     Set-Location $PSScriptRoot
     & $py -m installer @passthrough

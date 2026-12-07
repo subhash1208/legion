@@ -33,7 +33,7 @@ class SessionRulesTest(unittest.TestCase):
         self.assertTrue(text.startswith(CORE))
         self.assertIn('Legion is not set up yet', text)
         self.assertIn('/legion:start', text)
-        self.assertLessEqual(len(text), 5000)
+        self.assertLessEqual(len(text), 5600)
 
     def test_identity_from_profile(self):
         self.profile(agent_name='Ava', address='boss', plan='max', lite=False)

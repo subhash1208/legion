@@ -1,4 +1,5 @@
 """Step: add the marketplaces and install Legion's plugins. Existing ones are left alone."""
+from __future__ import annotations
 import json, re
 from pathlib import Path
 

@@ -192,6 +192,38 @@ class SkillInstall(unittest.TestCase):
         self.assertIn('Legion-X', err.getvalue())
 
 
+    def test_cli_install_skills_records_what_the_user_said(self):
+        self.make_draft('legion-python')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes', '--said', ' Yes, `go` "ahead" $now ' + 'x' * 600],
+                                            env=self.env), 0)
+        said = setup.load(self.project)['install_said']
+        self.assertTrue(said.startswith('Yes, go ahead now xxx'), said)
+        self.assertLessEqual(len(said), 300)
+        self.assertNotRegex(said, '["`$]')
+        self.assertIn('You said:', out.getvalue())
+        self.make_draft('legion-go')
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['install-skills', '--answer', 'yes'], env=self.env), 0)
+        self.assertNotIn('You said:', out.getvalue())
+
+    def test_install_said_is_kept_only_for_a_yes(self):
+        def run_cli(*argv):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(setup_cli.main(['install-skills', *argv], env=self.env), 0)
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes', '--said', 'yes please')
+        self.assertEqual(setup.load(self.project)['install_said'], 'yes please')
+        run_cli('--answer', 'no', '--said', 'no thanks')
+        self.assertNotIn('install_said', setup.load(self.project))
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes', '--said', 'yes again')
+        self.make_draft('legion-python')
+        run_cli('--answer', 'yes')
+        self.assertNotIn('install_said', setup.load(self.project))
+
     def test_clear_drafts_removes_planted_draft(self):
         self.make_draft('legion-stale')
         out = io.StringIO()
@@ -339,6 +371,20 @@ class SkillInstall(unittest.TestCase):
         self.assertTrue(si.clear_drafts(self.project))
         self.assertFalse(link.exists())
         self.assertTrue((real / 'keep.md').exists())
+
+    def test_is_junction_is_false_for_plain_things(self):
+        (self.project / 'd').mkdir()
+        (self.project / 'f').write_text('x', encoding='utf-8')
+        for name in ('d', 'f', 'missing'):
+            self.assertFalse(si._is_junction(self.project / name), name)
+
+    @unittest.skipUnless(os.name == 'nt', 'junctions exist on Windows only')
+    def test_is_junction_sees_a_junction(self):
+        import subprocess
+        (self.project / 'real').mkdir()
+        link = self.project / 'link'
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(self.project / 'real')], check=True, capture_output=True)
+        self.assertTrue(si._is_junction(link))
 
 
 if __name__ == '__main__':

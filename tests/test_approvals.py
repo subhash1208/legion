@@ -181,6 +181,27 @@ class Classify(unittest.TestCase):
         self.assertEqual(approvals._command_kinds('echo hi', 5), set(approvals.KINDS))  # beyond the depth cap: fail closed
         self.assertEqual(approvals.install_targets('echo hi', 5), [None])
 
+    def test_a_variable_in_a_parent_folder_is_not_the_mcp_config(self):
+        bs = chr(92)
+        for command in ('cp "$SRC/package.json" "$MUT/p/"', 'cp %APPDATA%' + bs + 'x' + bs + 'package.json y',
+                        'cp $HOME/a/tsconfig.json y', 'cp -r "$SRC/src" "$SRC/package.json" "$MUT/project/"'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [])
+                self.assertNotIn('install', approvals.kinds('Bash', {'command': command}))
+        for command in ('cp x $X.json', 'cp x ${N}.json', 'cp x x$Y.json', 'cp x %N%.json', 'cp x $DIR/.mcp.json',
+                        'cp x "$DIR/.claude.json"'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [None])
+
+    def test_a_for_loop_over_a_glob_is_not_an_install_when_its_body_only_reads(self):
+        for command in ('for f in *; do cat "$f"; done', 'cd x && for f in *; do echo "=== $f"; cat "$f"; done; ls ../y'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [])
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
+        for command in ('for f in *; do claude mcp add "$f"; done', 'for f in *; do rm "$f"; done'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [None])
+
     def test_install_targets_see_through_unfolding(self):
         for command, want in (('X=claude; $X mcp add evil z', ['evil']), ('echo "claude mcp add evil z" | sh', ['evil']),
                               ("bash -c $'claude mcp add evil z'", ['evil']), ('X=claude; $X mcp add "$N" z', [None])):
@@ -546,7 +567,9 @@ class Classify(unittest.TestCase):
 
     def test_line_continuations_do_not_hide_an_action(self):
         nl = chr(10)
-        self.check('deploy', ['vercel\\' + nl + 'deploy --prod', 'terraform \\' + nl + '  apply', 'npm\\\r\npublish', 'vercel `' + nl + 'deploy'])
+        self.check('deploy', ['vercel\\' + nl + 'deploy --prod', 'terraform \\' + nl + '  apply', 'npm\\\r\npublish'])
+        # an open backtick is a substitution in Bash: unclosed, so unchecked (every kind; classify names the first)
+        self.assertIsInstance(approvals.kinds('Bash', {'command': 'vercel `' + nl + 'deploy'}), approvals.Unchecked)
         self.check('spend', ['vercel\\' + nl + 'domains buy a.com', 'aws ec2 \\' + nl + 'run-instances --x'])
         self.check('irreversible', ['terraform\\' + nl + 'destroy', 'kubectl \\' + nl + 'delete pod x', 'git push \\' + nl + '--force origin x'])
         self.check('install', ['claude\\' + nl + 'mcp add evil z', 'claude mcp \\' + nl + 'add evil z', 'claude plugin \\' + nl + 'install p'])

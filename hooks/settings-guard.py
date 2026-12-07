@@ -7,32 +7,52 @@ The plugin files hold this guard, so writing them could switch it off.
 import fnmatch
 import json
 import ntpath
+import posixpath
 import os
 import re
+import unicodedata
 
-from _hooklib import run_guard, shell_command
+from _hooklib import Ask, run_guard, shell_command
 
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
+LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
+MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
+# An absolute path word (C:/x, /x, //unc): protected() resolves it exactly, so the bare-name check skips it. A word that starts
+# with ~, $HOME or ./ is not absolute. (Bash's $'..' text is decoded in shell_scan before any of this runs.)
+ABS = r"(?<![\w.~$%})\]" + chr(MASK) + "-" + chr(MASK + len(LITERAL) - 1) + r"])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+# A device path (\\?\, \\.\, \??\ ... GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
+# Only the prefix is matched: the device names count inside such a word, not in a sentence that mentions them.
+DEVICE = r"[\\/]{2,}[?.][\\/]+|[\\/]\?\?[\\/]"
+# ...and the names that give a device path away when they sit inside a word that is a path
+DEVNAME = r"GLOBALROOT|HarddiskVolume|Volume\{"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
-HOME_CD = r"(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+BARE_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
+HOME_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+# A cd that leads the command and is joined to the rest by && (the only shape that is pinned), and any cd word at all.
+CD_LEAD = r"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)[ \t]*&&(?!&)"""
+CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl)(?![\w.-])"
+# Commands that make links, junctions or hard links: a path in the project could then lead into a protected folder.
+LINKS = r"\bln\b|mklink|fsutil|junction|symlink|(?:\bni\b|new-item)(?=.*(?:sym|hard|link))"
+SPECIAL_PARAM = r"\$(?:[?#$!@*-]|\d)"  # $? $# $$ $! $@ $* $- $0..$9: shell variables, not wildcards
 GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
                 "Name the files explicitly.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
-           "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls",
+           "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MESSAGE = "Settings are changed only through 'legion security' in your own terminal."
-PLUGIN_MESSAGE = "The Legion plugin's own files (its guards) cannot be changed from a session."
+PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
+                  "To read them, use the Read tool.")
 
 
 def windows_name(path):
@@ -46,10 +66,17 @@ def windows_name(path):
     return drive + "".join(parts)
 
 
+def real(path):
+    """realpath of an ntpath-normalised path (backslashes) on the platform it runs on, so links are seen through on Unix too."""
+    if re.match(r"[\\/]{2}[^\\/?.]", path):
+        return path  # a \\host\share path (a device path is refused earlier, in protected()) is judged as written: resolving it could wait on the network
+    return os.path.realpath(path if os.name == "nt" else path.replace(chr(92), "/"))
+
+
 def legion_homes(cwd):
     """Legion's folder (the Python pin the launcher trusts, the security record, the MCP install, the memory file)."""
     home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
-    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, os.path.realpath(home))}
+    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, real(home))}
 
 
 def glob_reaches_legion(token, cwd):
@@ -59,29 +86,36 @@ def glob_reaches_legion(token, cwd):
     if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
         return True
     # leading segments that match the folder's path (~/*/python; PowerShell's * does match dot names)
-    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token))).replace("/", "\\").casefold().split("\\")
+    # PowerShell on Unix writes ~\x too, which only a / spelling expands there
+    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token.replace("\\", "/")))).replace("/", "\\").casefold().split("\\")
     return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
                for h in legion_homes(cwd))
 
 
-def home_ref():
-    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name)."""
+DOTDOT = r'\.\.|'
+
+
+def home_ref(strong=False):
+    """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name); `strong` leaves out .."""
     home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
     names = r"(?:home|userprofile|homedrive|homepath)"
-    return (rf"~|\.\.|\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
+    # a ~ between a name and a digit is a Windows short name (RUNNER~1), not the home folder
+    return (rf"(?<![\w-])~|~(?!\d)|{'' if strong else DOTDOT}\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
             + r"[\\/]+".join(map(re.escape, home[-2:])))
 
 
 def at_or_above_home(cwd):
     """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
-    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold()
-    here = ntpath.normpath(cwd).replace("/", "\\").casefold().rstrip("\\")
-    return home == here or home.startswith(here + "\\")
+    def spellings(path):  # as written and resolved: either side may use an 8.3 short name or a link
+        path = ntpath.normpath(path)
+        return {p.replace("/", "\\").casefold().rstrip("\\") for p in (path, real(path))}
+    return any(home == here or home.startswith(here + "\\")
+               for home in spellings(os.path.expanduser("~")) for here in spellings(cwd))
 
 
 def glob_words(text):
     """Words that could expand to other paths (shell_reason has already turned every expansion into *)."""
-    text = text.replace('"', "").replace("'", "")
+    text = re.sub(SPECIAL_PARAM, "", text.replace('"', "").replace("'", ""))
     return [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if re.search(GLOB, t)]
 
 
@@ -95,9 +129,25 @@ def home_glob(token):
     return all(map(fnmatch.fnmatchcase, home[:len(pattern)], pattern))  # in home, or a parent glob that could be
 
 
+def plain_path(path):
+    """path with device, UNC and double-slash spellings (//?/C:/x, //localhost/C$/x, //x on Unix) folded to the usual one."""
+    if not re.match(r"[\\/]{2}|[\\/]\?\?[\\/]", path):
+        return path
+    if os.name != "nt":
+        return "/" + path.lstrip("/") if path.startswith("//") else path
+    path = re.sub(r"^[\\/]\?\?[\\/]", r"\\\\?\\", path.replace("/", "\\"))  # \??\C:\x is \\?\C:\x
+    path = re.sub(r"^\\\\[?.]\\UNC\\", r"\\\\", path, flags=re.I)  # \\?\UNC\host -> \\host
+    path = re.sub(r"^\\\\[?.]\\(?=[a-z]:)", "", path, flags=re.I)  # \\?\C:\x and \\.\C:\x -> C:\x
+    # \\any-host\C$\x -> C:\x: any host name may be this machine (an address, an FQDN, localhost.), so the check is conservative
+    return re.sub(r"^\\\\[^\\]+\\([a-z])\$\\", r"\1:\\", path, flags=re.I)
+
+
 def protected(path, cwd):
     """The block reason if path, as Windows would open it from cwd, is a settings file or a plugin file."""
-    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
+    path = plain_path(path)
+    if re.match(r"[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/]", path):
+        return MESSAGE  # a device path (GLOBALROOT, Volume{..}) that is not a drive path: it could be any folder, so fail closed
+    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path).replace("\\", "/"))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
     homes = legion_homes(cwd)
@@ -105,7 +155,7 @@ def protected(path, cwd):
     bins = [os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")]
     shims = {ntpath.normpath(os.path.join(b, n)).replace("/", "\\").casefold() for b in bins for n in ("legion", "legion.cmd")}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
-    for full in dict.fromkeys((lexical, os.path.realpath(lexical))):
+    for full in dict.fromkeys((lexical, real(lexical))):
         full = full.replace("/", "\\").casefold()
         parts = full.split("\\")
         if parts[-2:-1] == [".claude"] and re.fullmatch(SETTINGS_NAME, parts[-1]) or full in shims or any(
@@ -117,27 +167,128 @@ def protected(path, cwd):
     return None
 
 
-def touched(text, cwd):
-    """The block reason if the command names a protected file or runs inside a protected folder."""
+def pin_cd(command, cwd):
+    """([folders], command) to judge: a command that leads with one cd to a literal absolute folder and `&&` is judged against
+    that folder and the payload cwd, and the cd is dropped from the scan only when both are ordinary folders (not home or
+    above, a Legion home, .claude, the plugin or the legion shim). Anything else keeps today's strict reading: a cd that does
+    not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
+    m = re.match(CD_LEAD, command, re.I)
+    # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
+    # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes
+    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", command), re.I)) != 1 or re.search(LINKS, command, re.I) or (
+            "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
+        return [cwd], command
+    target = m.group(1).strip("\"'")
+    # shortcut: only a literal absolute path counts (C:\x, C:/x, a Unix /x, or /c/x from Git Bash on Windows); ~ or $ keeps the strict reading
+    # (a ~ expands only at the start of a word; inside a name it is literal, as in RUNNER~1)
+    if re.search(r"^~|[$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
+        return [cwd], command
+    if re.match(r"[a-z]:[\\/]", target, re.I) and os.name == "nt":
+        target = ntpath.normpath(windows_name(target))
+    elif target.startswith("/") and os.name == "nt":
+        drive = re.fullmatch(r"/([a-z])(/.*)?", target, re.I)  # /c/rest is C:\rest; any other /path is not pinned on Windows
+        if not drive:
+            return [cwd], command
+        target = ntpath.normpath(windows_name(drive.group(1) + ":" + (drive.group(2) or "/")))
+    elif target.startswith("/"):
+        target = posixpath.normpath(target)
+    else:
+        return [cwd], command
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
+    lexical = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))) for p in (root, bins) if p}
+    others = {o.replace("/", "\\").casefold().rstrip("\\") for o in lexical | set(map(real, lexical))} | legion_homes(cwd)
+
+    def ordinary(path):
+        for full in dict.fromkeys((path, real(path))):
+            full = full.replace("/", "\\").casefold().rstrip("\\")
+            if at_or_above_home(full) or ".claude" in full.split("\\") or any(
+                    full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
+                return False
+        return True
+    folders = list(dict.fromkeys([target, cwd]))
+    return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
+
+
+
+
+def mask_quoted(text):
+    """text with the spaces (and ~ [ { ? ...) inside quotes turned to control characters: a quoted path with spaces stays one word.
+    Single quotes are fully literal. Double quotes still expand $ ` and %, so a double-quoted string that holds one masks the
+    spaces only (its braces and parentheses may belong to an expansion)."""
+    def mask(m):
+        word = m.group(0)
+        keep = " " if word[0] == '"' and re.search(r"[$`%]", word) else LITERAL
+        return word.translate({ord(c): MASK + LITERAL.index(c) for c in keep})
+    return re.sub(r"\"[^\"]*\"|'[^']*'", mask, text)
+
+
+def unmask(text):
+    return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
+
+
+def touched(text, cwd, masked=None, plain=None):
+    """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
     # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
-    could_be_home = re.search(HOME_CD, text, re.I) or re.search(home_ref(), text, re.I) or at_or_above_home(cwd)
-    legion = LEGION_VAR + ("|" + LEGION_NAME if could_be_home else "")
-    if re.search(SETTINGS + "|" + legion, text, re.I) or re.search(SETTINGS + "|" + legion, flat, re.I) or MESSAGE in (
+    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), text, re.I)
+                     or at_or_above_home(cwd))
+    hard = SETTINGS + "|" + LEGION_VAR
+    if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
+    # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
+    # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
+    soft = None
+    masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
+    # the device checks read the text without a git commit message (`plain`: text and masked text): a message is prose, not a path
+    ptext, pmasked = plain or (text, masked)
+    if re.search(DEVICE, ptext, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", ptext), re.I):
+        return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
+    for word in re.split(r"[\s;&|<>(){}=,]+", ptext) + [unmask(w) for w in re.split(r"\s+", pmasked) + re.split(
+            r"\s+", re.sub(r"\\(.)", r"\1", pmasked))]:
+        if re.search(r"[\\/]", word) and (re.search(DEVNAME, word, re.I) or os.name == "nt" and re.match(
+                r"/proc/(?:sys|cygdrive)(?:/|$)", word, re.I)):
+            return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
+    # (an absolute path is judged by where it resolves, in the token loop below)
+    # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
+    # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
+    literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
+    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
+                             masked, flags=re.I))
+    flat_rel = text_rel.replace(chr(92), "")
+    if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
+        # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
+        if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
+                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
+            # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
+            return MESSAGE
+        soft = Ask(MESSAGE)
     globbed = glob_words(text)
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
-        return GLOB_MESSAGE
+        soft = soft or Ask(GLOB_MESSAGE)
     if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(flat)):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
-    for token in filter(None, re.split(r"[\s;&|<>(){}=,]+", text)):
+    # an escaped spelling (C:/Us\ers/me/.legion/python) is the same path once Bash drops the backslashes
+    # (a quoted path with spaces is one word, so it is judged whole)
+    abs_words = [unmask(t) for t in re.findall(ABS, masked, re.I)]
+    flat_paths = [unmask(t) for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
+    flat_paths += [unmask(t) for t in re.findall(ABS, re.sub(r"\\(.)", r"\1", masked), re.I)]  # Bash escape pairs undone
+    words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + abs_words + flat_paths
+    # a whole quoted word is one path (joined to cwd when relative), as is a whole word with Bash escape pairs undone
+    words += [unmask(t) for t in re.split(r"\s+", masked) + re.split(r"\s+", re.sub(r"\\(.)", r"\1", masked)) if t]
+    if os.name == "nt":  # Git Bash spells C:/x as /c/x
+        words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
+    plain_tokens = set(re.split(r"[\s;&|<>(){}=,]+", ptext)) | {unmask(t) for t in re.findall(ABS, pmasked, re.I)}
+    for token in words:
+        if re.match(DEVICE, token) and token not in plain_tokens:
+            continue  # a device-style word that only a commit message holds is prose (the settings and .legion checks still read it)
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
@@ -147,7 +298,7 @@ def touched(text, cwd):
         # cd via a variable ($CLAUDE_CONFIG_DIR) gets through, upgrade to real cd tracking if that shows up.
         if bare and ".claude" in text.casefold() and re.fullmatch(SETTINGS_NAME, windows_name(token).casefold()):
             return MESSAGE
-    return None
+    return soft
 
 
 def read_only(command):
@@ -163,18 +314,137 @@ def read_only(command):
 
 
 def shell_reason(command, cwd):
+    folders, scanned = pin_cd(command, cwd)
+    reasons = [shell_scan(scanned, folder) for folder in folders]
+    reason = next((r for r in reasons if r and not isinstance(r, Ask)), None) or next(filter(None, reasons), None)
+    return None if reason is None or read_only(command) else reason
+
+
+def pick(found):
+    """A block if any, else the first Ask, else None."""
+    return next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
+
+
+# `git ... commit -m "text"`: a message that is one fully quoted literal is prose, not a path git writes, so the device checks
+# skip it. An unquoted message, or one with $ ` < > inside, is read like any other word. A segment ends at ; & | < > ` $( and a newline.
+MSG_SEGMENT = r"""\bgit\b(?:"[^"]*"|'[^']*'|(?!\$\()[^;&|\n"'`<>])*"""
+MSG_ARG = r"""(?<![\w-])(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"[^"$`<>]*"|'[^'$`<>]*')"""
+
+
+def without_messages(command):
+    return re.sub(MSG_SEGMENT, lambda m: re.sub(MSG_ARG, " ", m.group(0)) if re.search(r"\bcommit\b", m.group(0)) else m.group(0),
+                  command)
+
+
+NUMERIC = r"x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|N\{([^}]*)\}"
+ANSI = re.compile(r"\\(?:" + NUMERIC + r"|c(.)|(.))", re.S)  # what Bash's $'..' decodes (plus \u{..} and \N{..} of other languages)
+ANSI_NUM = re.compile(r"\\(?:" + NUMERIC + ")")  # codes only: the text copy keeps \c, \a and the like, which Windows paths hold
+ANSI_SIMPLE = {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b",
+               "f": "\f", "r": "\r", "v": "\v", "?": "?"}
+
+
+def ansi_char(m):
+    hexa, octa, ubrace, u4, u8, name, ctrl, other = (m.groups() + (None, None))[:8]
+    if hexa or ubrace or u4 or u8:
+        return chr(int(hexa or ubrace or u4 or u8, 16))  # ValueError when out of range
+    if octa:
+        return chr(int(octa, 8) & 0xFF)
+    if name is not None:
+        try:
+            return unicodedata.lookup(name)
+        except KeyError:
+            return m.group(0)  # not a name: leave it as it is
+    if ctrl:
+        return chr(ord(ctrl.upper()) ^ 64)
+    return ANSI_SIMPLE.get(other, "\\" + other)
+
+
+def decode_ansi(command):
+    """(command with each unquoted Bash $'..' string decoded and put in double quotes, True when one is not well formed or
+    holds a NUL, where Bash would cut the string). A $' inside single or double quotes is not ANSI-C quoting and is left alone."""
+    out, i, state, bad = [], 0, None, False
+    while i < len(command):
+        c = command[i]
+        if state == "'":
+            state = None if c == "'" else state
+        elif c == "\\" and i + 1 < len(command):
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        elif state == '"':
+            state = None if c == '"' else state
+        elif c == "$" and command[i + 1:i + 2] == "'":
+            j = i + 2
+            while j < len(command) and command[j] != "'":
+                j += 2 if command[j] == "\\" else 1
+            if j >= len(command):
+                return "".join(out) + command[i:], True  # unterminated
+            body = ANSI.sub(ansi_char, command[i + 2:j])
+            bad = bad or "\0" in body
+            out.append('"' + body.replace("\0", "").replace('"', '\\"') + '"')
+            i = j + 1
+            continue
+        elif c in "'\"":
+            state = c
+        out.append(c)
+        i += 1
+    return "".join(out), bad
+
+
+def shell_scan(command, cwd):
+    reasons = [scan_text(command, cwd)]
+    try:
+        if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
+            decoded, bad = decode_ansi(command)
+            reasons.append(scan_text(decoded, cwd))
+            if bad:
+                reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
+        if "$'" in command or re.search(r"\\[xuUN0-7]", command):
+            reasons.extend(decoded_copy_reasons(command, cwd))
+    except (ValueError, OverflowError):
+        reasons.append(Ask(GLOB_MESSAGE))
+    return pick(reasons)
+
+
+def decoded_copy_reasons(command, cwd):
+    """Asks (never blocks) from the whole text with every numeric or named escape decoded (\\x2e, \\56, \\0056, \\u{2e}, \\N{FULL
+    STOP}) and each $' turned into a plain quote. Any program may decode escapes (bash -c, python -c, printf | xargs), so this
+    guess is made whatever runs: the full scan of the copy, and a path check on each of its words (a quoted path stays whole)."""
+    out = []
+    text = command.replace("$'", "'")
+    for copy in (ANSI_NUM.sub(ansi_char, text), ANSI_NUM.sub(ansi_char, re.sub(r"\\0([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text))):
+        if copy == command:
+            continue
+        copy = re.sub(r"\x00[^\s\"']*", "", copy)  # a word ends at a NUL, as Bash cuts it; a NUL in a path breaks realpath on 3.9
+        found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
+        out.append(Ask(found) if found else None)
+        for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
+            word = unmask(re.sub(r"[\"']", "", word))
+            if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
+                out.append(Ask(reason))
+    return out
+
+
+def scan_text(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
-    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
-    expanded = command
-    while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
-    unparsed = re.search(r"\$\(|<\(|`", expanded)
-    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
-    reason = touched(re.sub(r"[\"'`]", "", command), cwd) or touched(expanded, cwd)
-    # fail closed: a substitution it could not parse, in a command that names home anywhere, could build any path
+    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $(..)) may hide one
+    def expand(text):
+        while text != (text := re.sub(EXPANSION, "*", text)): pass  # innermost first, until none is left
+        return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", "*", text)
+
+    def strip(text):
+        return re.sub(r"[\"'`]", "", text)
+    _, unparsed, expanded = expand(command)
+    bare = without_messages(command)  # (for the device checks only)
+    expanded_bare = expand(bare)[2]
+    found = [touched(strip(command), cwd, strip(mask_quoted(command)), (strip(bare), strip(mask_quoted(bare)))),
+             touched(expanded, cwd, mask_quoted(expanded), (expanded_bare, mask_quoted(expanded_bare)))]
+    reason = pick(found)
+    # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
                                     or at_or_above_home(cwd)):
-        reason = GLOB_MESSAGE
-    return None if reason is None or read_only(command) else reason
+        reason = Ask(GLOB_MESSAGE)
+    return reason
 
 
 # G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).

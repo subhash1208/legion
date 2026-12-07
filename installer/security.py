@@ -1,4 +1,5 @@
 """Security mode: chosen in the terminal, recorded in LEGION_HOME, applied to user settings only."""
+from __future__ import annotations
 import copy, datetime, json, shutil
 from pathlib import Path
 

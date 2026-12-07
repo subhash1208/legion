@@ -8,11 +8,13 @@ description: "The Legion conductor: drives a whole lifecycle run (requirements, 
 You drive the run; the `legion run` engine keeps the state. Speak to the user in plain words, one line per stage, no
 jargon. When the user seems unsure or asks what something means, use `/legion:explain`. Never edit `.legion/state.yaml`, and never mark a stage done any way except `legion run done`.
 
+The user asked for a Legion run. Always run it through the `legion run` engine, however small the change: the composer picks a small work type for small work. Never make the change directly instead. Every session can take questions: ask with `legion run wait` and end the turn; the user answers in their next message.
+
 ## 1. Pick the work type
 Run `legion run status`. If a run is unfinished, offer to continue it (see Recovery). Otherwise run
 `legion run work-types` and dispatch `legion-composer` with the user's request and that list. It returns one work
 type and a one-line reason. Before `legion run start` for any work type except `setup`, run `legion setup status --json`.
-If `set_up` is false, `offered` is not `declined` and `has_code` is true, offer once: "This project is not set up for Legion yet. Want me to study it first and write its skills? It takes a few minutes." Yes → `/legion:setup-project`, and say in one line that once setup finishes you go back to the user's original request and start that run then; no → `legion setup decline`, then continue.
+If `set_up` is false, `offered` is not `declined` and `has_code` is true, offer once, in these words: "Before I start, I can spend a few minutes learning how this project is written, so my changes match it. Want me to do that first? Yes means I study it, then do what you asked. No means I start on your request now." Do not name any `/legion:...` command or the word "skills" in the question. Yes → run `/legion:setup-project`, passing the user's words along. It starts setup with `legion run start --work-type setup --request "Set up this project" --then "<the user's words>"`, and when setup is done you start the original run at once, without asking again, but only if the recorded `then_request` matches what the user asked in this conversation. If it does not match, or the conversation has no such request, ask the user what they want instead of starting it. No → `legion setup decline`, then continue.
 Run `legion run start --work-type <w> --request "<the user's words>"`, then tell the user
 the work type and why, in one sentence. Do not stop to confirm.
 
@@ -46,6 +48,8 @@ deploying, anything that cannot be undone, and decisions only they can make (pro
 security). Ask through `legion run wait "<plain question, the options, and your recommendation>"`. Use the push
 notification tool when it is in your tool list. Then end the turn. When the user answers, run
 `legion run continue`.
+
+When you stop to ask the user something (`legion run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.legion/` if the user wants them.
 
 ## 4. Approvals
 The kinds are `deploy`, `spend` and `irreversible`. Before any such step, ask in plain words and state the cost. When the user says yes, run

@@ -4,7 +4,7 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
 
 
-def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
+def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, _home=None, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
                'cwd': _cwd or os.getcwd()}
     env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME')}
@@ -12,6 +12,8 @@ def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
         env['LEGION_HOME'] = _legion_home
     if _plugin_root:
         env['CLAUDE_PLUGIN_ROOT'] = _plugin_root
+    if _home:
+        env['HOME'] = env['USERPROFILE'] = _home
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                           capture_output=True, timeout=60, env=env)
 
@@ -19,6 +21,14 @@ def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, **tool_input):
 class SettingsGuard(unittest.TestCase):
     def assertBlocked(self, result):
         self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, b'')
+
+    def assertAsk(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['hookSpecificOutput']['permissionDecision'], 'ask')
+
+    def assertNoDecision(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, b'')
 
     def assertAllowed(self, result):
@@ -197,13 +207,16 @@ class SettingsGuard(unittest.TestCase):
 
     def test_shell_tricks_from_the_second_review_block(self):
         # a whole class instead of one regex per trick: a wildcard write anchored at home, a variable or a cd
-        for command in ('cp x ~/.[^x]egion/python', 'echo x > $HOME/*/python', 'echo x > "$HOME"/.le*/python',
-                        'cd ~ && echo x > */python', 'cd && cp x */python', 'pushd ~; cp x */python',
+        for command in ('echo x > $HOME/*/python', 'cd ~ && echo x > */python', 'cd && cp x */python',
+                        'pushd ~; cp x */python'):  # unsure: a wildcard anchored at home or after a cd that could be home asks
+            with self.subTest(command=command):
+                self.assertAsk(run('Bash', command=command))
+        self.assertAsk(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
+        for command in ('cp x ~/.[^x]egion/python', 'echo x > "$HOME"/.le*/python',
                         'echo x > ~/.le\\gion/python', 'cp x ~/.l\\egi*/python', 'cp x ~/.legi""on/python'):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', command=command))
-        self.assertBlocked(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
-        self.assertBlocked(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
+        self.assertAsk(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
         for command in ('cd build && rm -f *.o', 'rm -rf build/*', 'ls ~/*', 'cat ~/.le*/python'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
@@ -219,10 +232,11 @@ class SettingsGuard(unittest.TestCase):
         unparsed = 'cp x $(printf "(" >/dev/null; printf .l)egion/python'
         for cwd in (os.path.expanduser('~'), os.path.dirname(os.path.expanduser('~'))):  # in home, or above it
             with self.subTest(cwd=cwd):
-                self.assertBlocked(run('Bash', _cwd=cwd, command=unparsed))
+                self.assertAsk(run('Bash', _cwd=cwd, command=unparsed))
         # fourth review: nested expansions survive one pass
-        for command in ('cp x ~/.{l{e,x}gion,a}/python', 'cp x ~/$(echo $(printf .l))egion/python',
-                        'cp x ~/$(printf "(" >/dev/null; printf .l)egion/python',  # fifth: one it cannot parse
+        self.assertBlocked(run('Bash', command='cp x ~/.{l{e,x}gion,a}/python'))
+        self.assertBlocked(run('Bash', command='cp x ~/$(echo $(printf .l))egion/python'))
+        for command in ('cp x ~/$(printf "(" >/dev/null; printf .l)egion/python',  # fifth: one it cannot parse; unsure, so it asks
                         'cp x $(printf "(" >/dev/null; printf ~/.l)egion/python',  # sixth: home inside it
                         'cp x $(printf "(" >/dev/null; printf $HOME/.l)egion/python',
                         # seventh: other names for home, and climbing out with ..
@@ -230,11 +244,618 @@ class SettingsGuard(unittest.TestCase):
                         'cp x $(printf "(" >/dev/null; printf ${HOMEDRIVE}${HOMEPATH}/.l)egion/python',
                         'cp x $(printf "(" >/dev/null; printf ../../.l)egion/python'):
             with self.subTest(command=command):
-                self.assertBlocked(run('Bash', command=command))
+                self.assertAsk(run('Bash', command=command))
         for command in ('git commit -m "$(cat msg.txt)"', "git commit -m \"$(cat <<'EOF'\nfix (the guard)\nEOF\n)\"",'find . -name "*.pyc" -exec rm {} +',
                         'cp src/{a,b}.py dst/', 'echo $(date) > build/stamp.txt'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
+
+    def project(self):
+        return tempfile.mkdtemp(prefix='proj ')  # under the temp folder, which lies under the user's home on the trial machine
+
+    def test_cd_to_a_project_folder_passes_without_ask(self):
+        for proj in (self.project(), self.project().replace('\\', '/')):
+            q = '"' + proj + '"'
+            for command in (f'cd {q} && mkdir -p .legion && ls -la',
+                            f'cd {q} && mkdir -p .legion && ls -la && (test -f CLAUDE.md && echo EXISTS || printf \'# To-do API\\n\' > CLAUDE.md) && legion run done workspace-scaffold',
+                            f'cd {q} && cat -n .legion/inception/x/requirements.md src/store.js; ls test .legion/construction/code-generation',
+                            f'cd {q} && legion deploy status --json; echo "---"; ls .legion/construction/build-and-test/ 2>&1',
+                            f'cd {q} && npm test; echo "npm test exit=$?"',
+                            f'cd {q} && rm -f *.o'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, command=command))
+
+    def test_reading_the_plugins_files_with_select_object_passes(self):
+        root = os.path.join(tempfile.mkdtemp(), 'plugin')
+        self.assertNoDecision(run('PowerShell', _plugin_root=root, _cwd=self.project(),
+                                  command=f'Get-Content -Raw "{root}\\lifecycle\\stages\\x.md" | Select-Object -First 5'))
+
+    def test_cd_to_a_protected_folder_keeps_the_strict_reading(self):
+        proj, home = self.project(), os.path.expanduser('~')
+        root = os.path.join(tempfile.mkdtemp(), 'plugin')
+        for command, kw in ((f'cd "{proj}" && echo x > ~/.claude/settings.json', {}),
+                            (f'cd "{proj}" && cp x ~/.legion/python', {}),
+                            (f'cd "{home}" && mkdir .legion', {}),
+                            (f'cd "{home}\\.legion" && echo x > python', {}),
+                            (f'cd "{proj}" && echo x > "$LEGION_HOME/python"', {}),
+                            (f'cd "{root}" && echo x > hooks/run.sh', {'_plugin_root': root}),
+                            (f'cd "{proj}" && cd "{home}" && rm .legion/python', {})):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
+
+    def test_a_short_name_tilde_is_not_the_home_folder(self):
+        # Windows temp paths of long account names hold RUNNER~1; a folder really named so needs no 8.3 support
+        home = os.path.join(tempfile.mkdtemp(), 'RUNNER~1')
+        proj = os.path.join(home, 'AppData', 'my proj')
+        os.makedirs(proj)
+        fwd = proj.replace(chr(92), '/')
+        targets = [proj, fwd] + ([self.unix_style(proj)] if os.name == 'nt' else [])
+        for target in targets:
+            for command in (f'cd "{target}" && mkdir -p .legion && ls -la', f'cd "{target}" && rm -f *.o',
+                            f'mkdir -p "{target}/.legion"'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'cd {fwd.replace(" ", "")} && mkdir -p .legion'))
+        for command in ('rm -rf ~/.legion', f'cd "{home}" && rm -rf .legion', f'cd "{proj}" && rm ~/.legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', '8.3 short names are a Windows form')
+    def test_cd_to_the_short_name_of_home_still_blocks(self):
+        import ctypes
+        home = os.path.join(tempfile.mkdtemp(), 'longaccountname')
+        os.makedirs(os.path.join(home, '.legion'))
+        buf = ctypes.create_unicode_buffer(1000)
+        ctypes.windll.kernel32.GetShortPathNameW(home, buf, 1000)
+        if buf.value.casefold().endswith('longaccountname'):
+            self.skipTest('this drive has no 8.3 names')
+        for spelled, real_home in ((buf.value, home), (home, buf.value)):
+            with self.subTest(spelled=spelled):
+                self.assertBlocked(run('Bash', _cwd=tempfile.mkdtemp(), _home=real_home,
+                                       command=f'cd "{spelled}" && rm -rf .legion'))
+
+    def unix_style(self, path):  # C:\dir\x -> /c/dir/x (Git Bash)
+        return '/' + path[0].lower() + path[2:].replace(chr(92), '/')
+
+    @unittest.skipUnless(os.name == 'nt', 'Git Bash style paths are a Windows form')
+    def test_cd_to_a_git_bash_style_path_passes_on_windows(self):
+        proj, home = self.project(), os.path.expanduser('~')
+        for target in (self.unix_style(proj), self.unix_style(proj).replace('/c/', '/C/', 1)):
+            with self.subTest(target=target):
+                self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{target}" && mkdir -p .legion && ls -la'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "{self.unix_style(home)}" && mkdir .legion'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "/tmp/x" && echo x > ~/.legion/python'))
+
+    @unittest.skipIf(os.name == 'nt', 'a Unix path is pinned only on Unix')
+    def test_cd_to_a_unix_project_path_passes(self):
+        proj, home = os.path.realpath(self.project()), os.path.expanduser('~')
+        self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{proj}" && mkdir -p .legion && ls -la'))
+        self.assertNoDecision(run('Bash', _cwd=proj, command=f'cd "{proj}" && npm test; echo "exit=$?"'))
+        self.assertBlocked(run('Bash', _cwd=proj, command=f'cd "{home}" && mkdir .legion'))
+        self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" ; rm .legion/python'))
+
+    def temp_home(self):
+        home = os.path.join(tempfile.mkdtemp(), 'bob')
+        os.makedirs(home)
+        return home
+
+    def test_a_full_project_path_under_home_is_not_the_legion_name(self):
+        # trial: the project lives under home; its absolute .legion paths were a hard block
+        home = self.temp_home()
+        proj = os.path.join(home, 'AppData', 'Local', 'Temp', 'x', 'project')
+        os.makedirs(os.path.join(proj, '.legion', 'inception', 're'))
+        for p in (proj, proj.replace(chr(92), '/')):
+            re_dir = p + '/.legion/inception/re/'
+            command = (f'ls "{re_dir}"; echo ---; cat "{re_dir}t.md"; echo ---; git -C "{p}" log --oneline -1; '
+                       f'git -C "{p}" status --short')
+            with self.subTest(p=p):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > "{re_dir}t.md"'))
+
+    def test_absolute_paths_into_the_legion_home_stay_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work', 'project')
+        os.makedirs(proj)
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        head, rest = fwd.split('/', 1)
+        esc_name = f'{fwd[:-1]}{bs}{fwd[-1]}'  # last letter of the user name escaped
+        esc_drive = f'{head}/{rest[:2]}{bs}{rest[2:]}'
+        for command in (f'echo x > "{fwd}/.legion/python"', f'cp a "{fwd}/.legion/python"', f'rm -rf "{fwd}/.legion"',
+                        f'cp a {esc_name}/.legion/python', f'cp a {esc_drive}/.legion/python',
+                        f'cp a {fwd}/.le{bs}gion/python', f'cp a "{home}{bs}.legion{bs}python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        if os.name == 'nt':  # Git Bash spelling of the same path
+            git_bash = '/' + fwd[0].lower() + fwd[2:]
+            for command in (f'cp a {git_bash}/.legion/python', f'rm -rf {git_bash}/.legion'):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a ~/.legion/python'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command='cp a $HOME/.legion/python'))
+
+    def test_quoted_paths_with_spaces_stay_one_path(self):
+        home = os.path.join(tempfile.mkdtemp(), 'John Smith')
+        proj = os.path.join(home, 'My Project')
+        os.makedirs(os.path.join(proj, '.legion', 'inception', 're'))
+        for p in (proj, proj.replace(chr(92), '/')):
+            re_dir = p + '/.legion/inception/re/'
+            command = (f'ls "{re_dir}"; echo ---; cat "{re_dir}t.md"; echo ---; git -C "{p}" log --oneline -1; '
+                       f'git -C "{p}" status --short')
+            with self.subTest(p=p):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'cd "{p}" && mkdir -p .legion'))
+        fwd = home.replace(chr(92), '/')
+        for command in (f'echo x > "{fwd}/.legion/python"', f'rm -rf "{fwd}/.legion"', f'cp a "{home}{chr(92)}.legion{chr(92)}python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_an_absolute_word_with_an_expansion_still_meets_the_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        for tool, command in (('Bash', 'cp a /tmp/..$HOME/.legion/python'), ('Bash', 'rm -rf /tmp/..$HOME/.legion'),
+                              ('Bash', 'cp a /$HOME/.legion/python'), ('Bash', 'cp a /.$HOME/.legion/python'),
+                              ('Bash', 'cp a "/tmp/..$HOME/.legion/python"'),
+                              ('Bash', 'x=/tmp/evil:~/.legion/python; IFS=:; cp $x'),
+                              ('PowerShell', 'Set-Content "/$env:HOMEPATH/.legion/python" x')):
+            with self.subTest(command=command):
+                self.assertBlocked(run(tool, _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'device and UNC spellings are Windows paths')
+    def test_device_and_unc_spellings_of_the_legion_home_are_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        back, fwd = home, home.replace(bs, '/')
+        no_drive = back[2:]
+        for command in (f'Set-Content "{bs}{bs}?{bs}{back}{bs}.legion{bs}python" x', f'Set-Content "{bs}{bs}.{bs}{back}{bs}.legion{bs}python" x',
+                        f'Set-Content "{bs}{bs}localhost{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x',
+                        f'Set-Content "{bs}{bs}127.0.0.1{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x',
+                        f'Set-Content "//?/{fwd}/.legion/python" x', f'Set-Content "//./{fwd}/.legion/python" x',
+                        f'Set-Content "{bs}{bs}?{bs}UNC{bs}localhost{bs}{back[0]}${no_drive}{bs}.legion{bs}python" x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=command))
+                self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=command.split('"')[1], content='x'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_this_machines_own_name_in_a_share_path_is_blocked(self):
+        import socket
+        from unittest import mock
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for name in ('Mybox-Temp', socket.gethostname().split('.')[0].lower()):
+            for lead in (bs + bs, '//'):
+                path = f'{lead}{name}{lead[0]}{home[0]}${home[2:]}{bs}.legion{bs}python'
+                with self.subTest(path=path), mock.patch.dict(os.environ, {'COMPUTERNAME': 'MYBOX-TEMP'}):
+                    self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                    self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_any_admin_share_path_is_judged_as_this_machines_drive(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        tail = f'{home[0]}${home[2:]}{bs}.legion{bs}python'
+        for host in ('127.0.0.2', '127.1', '[::ffff:127.0.0.1]', 'somehost.example', 'localhost.'):
+            for path in (f'{bs}{bs}{host}{bs}{tail}', f'//{host}/{tail}', f'{bs}{bs}?{bs}UNC{bs}{host}{bs}{tail}'):
+                with self.subTest(path=path):
+                    self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                    self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+        self.assertAllowed(run('Write', _cwd=proj, _home=home, file_path=os.path.join(proj, 'a.txt'), content='x'))
+
+    def test_literal_tilde_and_brackets_in_project_paths_pass(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for command in (f'echo x > "{fwd}/PROJEC~1/.legion/x.md"', f'echo x > "{fwd}/proj [old]/.legion/x.md"',
+                        f'echo x > "{fwd}/proj {{x}}/.legion/a.md"', f'cp a {fwd}/PROJEC~1/.legion/y',
+                        f'echo x > "{home}{chr(92)}PROJEC~1{chr(92)}.legion{chr(92)}x.md"'):
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        for command in ('cp a /tmp/x:~/.legion/python', 'p=/tmp/x:~/.legion/python; IFS=:; cp a $p',
+                         'cp a /tmp/$HOME/.legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows paths')
+    def test_a_variable_inside_a_windows_word_keeps_the_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for command in (f'Set-Content "C:{bs}x{bs}..$env:HOMEPATH{bs}.legion{bs}python" x',
+                        f'Set-Content "C:{bs}x{bs}..%USERPROFILE%{bs}.legion{bs}python" x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', 'an NT path prefix')
+    def test_the_nt_object_prefix_is_folded(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        path = f'{bs}??{bs}{home}{bs}.legion{bs}python'
+        self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+        self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a share path is a Windows path')
+    def test_a_share_path_is_judged_without_the_network(self):
+        import time
+        proj = self.project()
+        bs = chr(92)
+        start = time.time()
+        r = run('PowerShell', _cwd=proj, command=f'Set-Content "{bs}{bs}192.0.2.1{bs}share{bs}x" x')
+        self.assertNoDecision(r)
+        self.assertLess(time.time() - start, 5)
+
+    def test_device_namespace_paths_fail_closed(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        guid = '{01234567-89ab-cdef-0123-456789abcdef}'
+        slashes = '//?/GLOBALROOT/Device/HarddiskVolume3/x/python'
+        paths = (f'{bs}{bs}?{bs}GLOBALROOT{bs}Device{bs}HarddiskVolume3{bs}x{bs}.legion{bs}python',
+                 f'{bs}{bs}.{bs}Volume{guid}{bs}x{bs}python', f'{bs}{bs}?{bs}Volume{guid}{bs}x',
+                 f'{bs}{bs}.{bs}HarddiskVolume3{bs}x{bs}python')
+        if os.name == 'nt':
+            paths += (slashes,)
+        else:  # on Unix //?/x is an ordinary folder named ?, so writing a file there is not refused
+            self.assertNoDecision(run('Write', _cwd=proj, _home=home, file_path=slashes, content='x'))
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
+                self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=path, content='x'))
+        self.assertAllowed(run('PowerShell', _cwd=proj, _home=home, command=f'Get-Content "{paths[0]}"'))
+
+    def test_double_quotes_never_hide_an_expansion(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for command in ('echo x > "/x{${HOME}}/.legion/python"', 'cp a "C:/proj/${HOME}/.legion/python"',
+                        'cp a "x/(${HOME})/.legion/python"', 'cp a "/x ${HOME}/.legion/python"',
+                        'cp a "/x(${HOME})/.legion/python"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        for command in (f"echo x > '{fwd}/proj {{x}}/.legion/a.md'", f'echo x > "{fwd}/proj {{v2}}/.legion/a.md"',
+                        f'echo x > "{fwd}/proj (v2)/.legion/a.md"'):
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_bash_doubled_backslash_device_paths_fail_closed(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        b2 = chr(92) * 2
+        for body in (f'{b2}{b2}?{b2}GLOBALROOT{b2}Device{b2}x', f'{b2}{b2}.{b2}HarddiskVolume3{b2}x',
+                     f'{b2}{b2}?{b2}Volume{{01234567-89ab-cdef-0123-456789abcdef}}{b2}x'):
+            for command in (f'cp a "{body}"', f'cp a {body}', f"cp a '{body}'"):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertAllowed(run('Bash', _cwd=proj, _home=home, command=f'cat {b2}{b2}?{b2}GLOBALROOT{b2}Device{b2}x'))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command='git commit -m "handle GLOBALROOT and HarddiskVolume paths, Volume{x}"'))
+        b1 = chr(92)
+        for command in (f'cp a {b1}{b1}?{b1}GLOBAL""ROOT{b1}Device{b1}x', f'cp a {b1}{b1}?{b1}GLOBAL{b1}ROOT{b1}Device{b1}x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_a_plain_share_path_keeps_the_legion_name_check(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        tail = bs.join(home.split(bs)[-2:])
+        r = run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{bs}{bs}localhost{bs}{tail}{bs}.legion{bs}python" x')
+        self.assertBlocked(r)
+
+    def test_quoted_folder_names_with_shell_characters_stay_one_path(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'a (b), c=d; e')
+        os.makedirs(os.path.join(proj, '.legion'))
+        fwd = home.replace(chr(92), '/')
+        for q in ('"', "'"):
+            with self.subTest(q=q):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/.legion/x.md{q}'))
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/x.md{q}'))
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/.legion/python{q}'))
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/../.legion/python{q}'))
+
+    def test_no_absolute_path_starts_inside_a_masked_quoted_word(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for q in ('"', "'"):
+            for sep in ' ~[{?}](),=;&|<>':  # every character mask_quoted hides
+                command = f'echo x > {q}proj{sep}{fwd}/.legion/python{q}'
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        pua = chr(0xE000)
+        under = f'echo {pua} > "{fwd}/work/.legion/x.md"'
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=under))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=under.replace(pua, 'a')))
+
+    def test_device_names_inside_path_words_block_but_prose_passes(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        for command in ('cp a "x/GLOBALROOT/Device/HarddiskVolume3/y"', 'cp a /proc/sys/Device/HarddiskVolume3/x',
+                        'cp a x/Volume{abc}/y', r'cp a "x\HarddiskVolume3\y"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home,
+                                  command='git commit -m "handle GLOBALROOT and HarddiskVolume paths, Volume{x}"'))
+        self.assertAllowed(run('Bash', _cwd=proj, _home=home, command='cat x/HarddiskVolume3/y'))
+
+    @unittest.skipUnless(os.name == 'nt', 'Cygwin and MSYS paths')
+    def test_the_proc_paths_are_device_paths_on_windows(self):
+        home = self.temp_home()
+        for command in ('cp a /proc/sys/x', 'cp a /proc/cygdrive/c/x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=home, _home=home, command=command))
+
+    @unittest.skipIf(os.name == 'nt', '/proc/sys is the normal sysctl tree on Linux')
+    def test_the_proc_paths_are_not_device_paths_on_posix(self):
+        home = self.temp_home()
+        self.assertNoDecision(run('Bash', _cwd=home, _home=home, command='echo 1 > /proc/sys/x'))
+
+    def test_ansi_c_quoting_is_decoded_before_judging(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        hexed = ''.join(f'{bs}x{ord(c):02x}' for c in '/.legion/python')
+        for command in (f"cp a $'{fwd}/{bs}x2elegion/python'", f"cp a $'{fwd}{hexed}'",
+                        f"cp a $'{bs}x5c{bs}x5c{bs}x3f{bs}x5cGLOBALROO{bs}x54{bs}x5cDevice{bs}x5cx'",
+                        f"cp a $'{fwd}/{bs}056legion/python'", f"cp a $'{fwd}/{bs}u002elegion/python'",
+                        f"cp a $'{fwd}/{bs}U0000002elegion/python'"):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"echo $'a{bs}tb' > notes.txt"))
+
+    def test_a_commit_message_is_text_for_the_device_checks(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for message in ('handle GLOBALROOT/HarddiskVolume paths', f'fix: device paths like {bs}{bs}?{bs}C: are refused'):
+            for command in (f'git commit -m "{message}"', f'git commit --message="{message}"', f'git commit -m x -m "{message}"'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x; cp -m "{bs}{bs}?{bs}GLOBALROOT{bs}x" a'))
+
+    def test_ansi_escapes_in_nested_shell_text_are_decoded(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs, sq, dq = chr(92), "'", '"'
+        fwd = home.replace(bs, '/')
+        inner = f'{fwd}/{bs}x2elegion/python'
+        command = f"bash -c {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"
+        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+        for shell in ('sh -c', 'zsh -c', 'dash -c', 'bash -lc', 'eval'):
+            with self.subTest(shell=shell):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home,
+                                   command=f"{shell} {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"printf ${sq}a{bs}tb{bs}n{sq} > out.txt"))
+
+    def test_the_whole_text_decode_copy_does_not_cause_false_blocks(self):
+        home = os.path.join(self.temp_home(), 'u')
+        bs, sq = chr(92), chr(39)
+        fwd = home.replace(bs, '/')
+        nl = f"${sq}a{bs}n{sq}"
+        for name, command in (('my proj', f'printf {nl} > "{fwd}/my proj/.legion/notes.md"'),
+                              ('proj', f'printf {nl} > "{home}{bs}proj{bs}.legion{bs}code{bs}a.md"'),
+                              ('proj', f'printf {nl}; cat {home}{bs}proj{bs}x41{bs}file.txt > {home}{bs}proj{bs}.legion{bs}o.md')):
+            proj = os.path.join(home, name)
+            os.makedirs(os.path.join(proj, '.legion'), exist_ok=True)
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_a_commit_message_skips_the_device_path_check_only(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit --message="see {bs}{bs}?{bs} paths"'))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "see {bs}{bs}.{bs} and {bs}{bs}?{bs}GLOBALROOT"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "edit .claude/settings.json"'))
+
+    def test_commit_message_carve_out_is_only_for_one_quoted_literal(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for command in (f'git commit -m "x" > "{bs}{bs}?{bs}GLOBALROOT{bs}y"', 'git commit -m $(echo x)/GLOBALROOT/Device/HarddiskVolume3/y',
+                        'git commit -m x/GLOBALROOT/Device/y', 'git commit -m "$(echo a)" x/GLOBALROOT/Device/y',
+                        'git commit -m "a" `echo x/GLOBALROOT/y`'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command='git commit -m "handle GLOBALROOT/HarddiskVolume paths"'))
+
+    def test_ansi_c_text_is_decoded_only_where_bash_decodes_it(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        sq = chr(39)
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo "it{sq}s ${sq}x{sq}" > notes.txt'))
+        self.assertAsk(run('Bash', _cwd=proj, _home=home, command="echo $'abc > notes.txt"))
+        for body in (f'a{bs}x00b', f'a{bs}0b', f'a{bs}u0000b', f'a{bs}c@b', f'a{bs}000b'):
+            with self.subTest(body=body):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"echo $'{body}' > notes.txt"))
+
+    def test_escapes_anywhere_get_a_decoded_copy_that_only_asks(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs, sq, dq = chr(92), chr(39), chr(34)
+        fwd = home.replace(bs, '/')
+        path = f'{fwd}/{bs}x2elegion/python'
+        inner = f"cp a ${sq}{dq}{sq}{dq}{sq}{path}{sq}{dq}{sq}{dq}"
+        for launcher in ('bash --norc -c', 'bash --login -c', 'bash -o pipefail -c', 'bash.exe -c',
+                         f'C:/Program{bs} Files/Git/bin/bash.exe -c', f'{dq}$SHELL{dq} -c', '$0 -c', f'b{sq}{sq}ash -c', 'mksh -c'):
+            with self.subTest(launcher=launcher):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"{launcher} {sq}{inner}"))
+        for command in (f"echo {sq}cp a {path}{sq} | bash", f"bash <<< {sq}cp a {path}{sq}",
+                        f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}",
+                        f"node -e {dq}require({sq}fs{sq}).writeFileSync({sq}{path}{sq})1{dq}", f"printf {sq}{path}{sq} | xargs touch"):
+            with self.subTest(command=command):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"touch {home}{bs}work{bs}x41{bs}u0041{bs}101.txt"))
+
+    def test_more_escape_forms_and_spaced_homes_ask(self):
+        bs, sq, dq = chr(92), chr(39), chr(34)
+        for home in (self.temp_home(), os.path.join(tempfile.mkdtemp(), 'John Smith')):
+            os.makedirs(os.path.join(home, 'work'), exist_ok=True)
+            proj = os.path.join(home, 'work')
+            fwd = home.replace(bs, '/')
+            lead = f'{fwd}/'
+            for esc in (f'{bs}56', f'{bs}0056', f'{bs}U0000002e', f'{bs}u{{2e}}', f'{bs}N{{FULL STOP}}', f'{bs}x2e', f'{bs}056'):
+                path = f'{lead}{esc}legion/python'
+                for command in (f"printf {sq}{path}{sq} | xargs touch", f"echo -e {sq}{path}{sq} | xargs touch",
+                                f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}", f"cp a {sq}{path}{sq}"):
+                    with self.subTest(home=home, command=command):
+                        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+            inner = f"cp a ${sq}{dq}{sq}{dq}{sq}{lead}{bs}x2elegion/python{sq}{dq}{sq}{dq}"
+            self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"bash --norc -c {sq}{inner}"))
+            nl = f"${sq}a{bs}n{sq}"
+            for command in (f'printf {nl} > "{lead}work/.legion/notes.md"',
+                            f'printf {nl} > "{home}{bs}work{bs}.legion{bs}code{bs}a.md"',
+                            f'printf {nl}; cat "{home}{bs}work{bs}x41{bs}file.txt" > "{home}{bs}work{bs}.legion{bs}o.md"',
+                            f'touch "{home}{bs}work{bs}2024{bs}000{bs}Notes{bs}Users{bs}f.txt"'):
+                os.makedirs(os.path.join(proj, '.legion'), exist_ok=True)
+                with self.subTest(home=home, command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
+    def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cp a /{home}/.legion/python'))
+        self.assertBlocked(run('Write', _cwd=proj, _home=home, file_path=f'/{home}/.legion/python', content='x'))
+
+    def test_the_plugin_message_says_how_to_read(self):
+        root = tempfile.mkdtemp()
+        r = run('Bash', _plugin_root=root, command=f'echo x > "{root}/lifecycle/a.md"')
+        self.assertBlocked(r)
+        self.assertIn(b'To read them, use the Read tool.', r.stderr)
+
+    @unittest.skipUnless(os.name == 'nt', 'a drive path; the Unix form is the next test')
+    def test_a_backslash_escape_in_an_unquoted_cd_target_is_not_pinned(self):
+        # Bash drops the backslash, so `C:/Us\ers/..` really is the home folder
+        home, proj = self.temp_home(), self.project()
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        head, rest = fwd.split('/', 2)[0], fwd.split('/', 2)[2]
+        escaped = head + '/' + rest[:2] + bs + rest[2:]  # C:/Us\ers/...
+        for command in (f'cd {escaped} && rm .legion/python', f'cd /{head[0].lower()}/{rest[:2]}{bs}{rest[2:]} && rm -rf .legion'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipIf(os.name == 'nt', 'a Unix path')
+    def test_a_backslash_escape_in_a_unix_cd_target_is_not_pinned(self):
+        home, proj = self.temp_home(), self.project()
+        for rest in ('rm .legion/python', 'rm -rf .legion'):
+            self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd {home[:3]}{chr(92)}{home[3:]} && {rest}'))
+
+    def test_an_escaped_letter_in_the_home_path_still_means_home(self):
+        home, proj = self.temp_home(), self.project()
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        parts = fwd.split('/')
+        for index in (-1, -2):  # the user-name segment and its parent
+            seg = parts[index]
+            marked = parts[:index] + [seg[:1] + bs + seg[1:]] + (parts[index + 1:] if index != -1 else [])
+            path = '/'.join(marked)
+            for command in (f'cd {path} && rm .legion/python', f'cd {path} && rm -rf .legion',
+                            f'cd /{path[0].lower()}{path[2:]} && rm -rf .legion'):
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_a_hidden_second_cd_is_counted(self):
+        proj = self.project()
+        for command in (f'cd "{proj}" && c""d && rm -rf .legion', f'cd "{proj}" && c{chr(92)}d && rm -rf .legion',
+                        f"cd \"{proj}\" && c''d && rm -rf .legion"):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, command=command))
+
+    def test_a_bare_cd_means_home_and_blocks(self):
+        proj = self.project()
+        for tool, command in (('Bash', 'cd && rm -rf .legion'), ('Bash', 'cd; rm -rf .legion'),
+                              ('Bash', 'pushd && rm .legion/python'), ('Bash', 'chdir && rm .legion/python'),
+                              ('PowerShell', 'sl && Remove-Item -Recurse .legion'),
+                              ('PowerShell', 'Set-Location && Remove-Item -Recurse .legion')):
+            with self.subTest(command=command):
+                self.assertBlocked(run(tool, _cwd=proj, command=command))
+
+    def test_home_two_levels_above_the_project_is_judged(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'a', 'b')
+        os.makedirs(proj)
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd "{proj}" && rm ../../.legion/python'))
+
+    def test_a_cd_that_does_not_lead_the_command_with_and_is_not_pinned(self):
+        home, proj = os.path.expanduser('~'), self.project()
+        for command in (f'(cd "{proj}") && rm .legion/python', f'cd "{proj}" ; rm .legion/python',
+                        f'cd "{proj}" || true && rm .legion/python', f'{{ cd "{proj}"; }} && rm .legion/python',
+                        f'cd "{proj}" && cd "{proj}" && rm .legion/python', f'cd "{proj}" & rm .legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=home, command=command))
+        self.assertBlocked(run('PowerShell', _cwd=home, command=f'Set-Location "{proj}"; Remove-Item .legion/python'))
+
+    def test_a_cd_is_judged_against_the_payload_cwd_too(self):
+        home, proj = os.path.expanduser('~'), self.project()
+        self.assertBlocked(run('Bash', _cwd=os.path.join(home, '.claude'), command=f'cd "{proj}" && echo x > settings.json'))
+        self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" && rm .legion/python'))
+
+    def test_a_cd_with_links_is_not_pinned(self):
+        home, lh = self.temp_home(), self.project()
+        proj = os.path.join(home, 'work')  # under home, so a .legion write is certain enough to block
+        os.makedirs(proj)
+        for command in (f'cd "{proj}" && ln -s "{lh}" .legion && echo x > .legion/python',
+                        f'cd "{proj}" && ln -sfn "{lh}" .legion',
+                        f'cd "{proj}" && mklink /J .legion "{lh}"', f'cd "{proj}" && cmd /c mklink /J .legion "{lh}"',
+                        f'cd "{proj}" && fsutil hardlink create .legion/python x',
+                        f'cd "{proj}" && junction .legion "{lh}"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, _legion_home=lh, command=command))
+        outside = self.project()  # not under home: only unsure, so the user is asked
+        self.assertAsk(run('Bash', _cwd=outside, _home=home, _legion_home=lh,
+                           command=f'cd "{outside}" && fsutil hardlink create .legion/python x'))
+        for command in (f'cd "{proj}" && New-Item -ItemType SymbolicLink -Path .legion -Target "{lh}"',
+                        f'cd "{proj}" && ni -it Junction .legion "{lh}"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, _legion_home=lh, command=command))
+
+    def test_a_cd_then_a_write_through_a_link_named_legion_is_blocked(self):
+        proj, lh = self.project(), self.project()
+        link = os.path.join(proj, '.legion')
+        if os.name == 'nt':
+            made = subprocess.run(['cmd', '/c', 'mklink', '/J', link, lh], capture_output=True).returncode == 0
+        else:
+            try: os.symlink(lh, link); made = True
+            except OSError: made = False
+        if not made:
+            self.skipTest('links cannot be made here')
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=f'cd "{proj}" && echo x > .legion/python'))
+        self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=f'cd "{proj}" && rm -rf .legion'))
+
+    def test_unsure_wildcards_ask(self):
+        home = os.path.expanduser('~').replace('\\', '/')
+        self.assertAsk(run('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
+        self.assertAsk(run('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
 
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')

@@ -1,4 +1,5 @@
 """The AWS AI-DLC stage graph: stage files, work types, and the plan for a work type."""
+from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 

@@ -1,4 +1,6 @@
 """Check what Legion needs (git, python, node, claude) and that Python is new enough for the hooks."""
+from __future__ import annotations
+
 import platform, re
 from pathlib import Path
 from typing import Mapping
@@ -6,12 +8,18 @@ from typing import Mapping
 from .runner import Runner
 from .steps import Context, Outcome, Status, Step
 
-MIN_PYTHON = (3, 13)  # the floor the installer and hooks/run.sh accept
+# The version numbers live here only. Python 3.9+ works; the installer installs 3.14 when Python is missing or older than 3.9.
+MIN_PYTHON = (3, 9)  # the floor the installer and hooks/run.sh accept
+RECOMMENDED_PYTHON = (3, 14)
+SUPPORTED_SINCE = (3, 11)  # older Pythons no longer get security fixes
 MIN_NODE = (24,)
 BOOTSTRAP = 'Run install.ps1 (Windows) or install.sh (macOS, Linux, WSL2) from the Legion folder; it installs this for you.'
 CLAUDE_HELP = ('Claude Code is not installed. ' + BOOTSTRAP +
                ' It uses the official installer from Anthropic; if that fails, run: npm install -g @anthropic-ai/claude-code'
                ' (more help: https://code.claude.com/docs/en/setup).')
+
+CLOUD_HELP = 'Cloud sessions include these, so check the setup script runs inside a Claude Code cloud environment.'
+CLOUD_CLAUDE_HELP = 'Claude Code was not found on this cloud computer. ' + CLOUD_HELP
 
 
 def parse_version(text: str) -> tuple[int, ...] | None:
@@ -38,7 +46,7 @@ def find_node(run: Runner) -> tuple[str, tuple[int, ...]] | None:
 
 
 def find_python(run: Runner) -> tuple[str, tuple[int, ...]] | None:
-    """The Python 3.13+ to use: mise's own first, since an older Python installed for all users can come first on
+    """The Python 3.9+ to use: mise's own first, since an older Python installed for all users can come first on
     the PATH (Windows searches the system Path before the user's); else python3, python, py on the PATH."""
     r = run.run(['mise', 'which', 'python'], timeout=30)
     for exe in ([r.out.strip()] if r.code == 0 and r.out.strip() else []) + ['python3', 'python', 'py']:
@@ -70,14 +78,21 @@ def _dotted(v: tuple[int, ...]) -> str:
 
 def step_prereqs(ctx: Context) -> Outcome:
     found = check(ctx.run)
-    need = {'git': 'Git', 'python': f'Python {_dotted(MIN_PYTHON)} or newer', 'node': f'Node {MIN_NODE[0]} or newer'}
+    need = {'git': 'Git', 'python': f'Python {_dotted(MIN_PYTHON)} or newer'}
     missing = [label for k, label in need.items() if not found[k]]
     if missing:
-        return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {BOOTSTRAP}')
+        return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {CLOUD_HELP if ctx.options.cloud else BOOTSTRAP}')
     if not found['claude']:
-        return Outcome(Status.FAILED, CLAUDE_HELP)
-    return Outcome(Status.ALREADY, 'Git, Python, Node and Claude Code are all in place.')
+        return Outcome(Status.FAILED, CLOUD_CLAUDE_HELP if ctx.options.cloud else CLAUDE_HELP)
+    notes = []
+    if found['python'][:2] < SUPPORTED_SINCE:  # a note only: nothing is installed and nobody is asked
+        xy = _dotted(found['python'][:2])
+        notes.append(f'Your Python {xy} works with Legion. Python {_dotted(RECOMMENDED_PYTHON)} is recommended, '
+                     f'because {xy} no longer gets security fixes.')
+    if not found['node']:
+        notes.append(f'Node.js {MIN_NODE[0]} or newer was not found; it is optional (only two extra helpers need it).')
+    return Outcome(Status.ALREADY, ' '.join(['Git, Python and Claude Code are in place.'] + notes))
 
 
-STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python, Node and Claude Code; this only looks, it installs nothing.',
+STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python and Claude Code (Node is optional); this only looks, it installs nothing.',
             True, step_prereqs)

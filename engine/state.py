@@ -1,4 +1,5 @@
 """The run state: <project>/.legion/state.yaml. Only `legion run` writes it."""
+from __future__ import annotations
 import datetime
 import os
 from pathlib import Path

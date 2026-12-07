@@ -197,10 +197,10 @@ class StepTests(unittest.TestCase):
         self.assertTrue((self.home.parent / 'legion' / 'python').exists())
 
     def test_pin_that_does_not_run_is_a_problem_and_not_written(self):
-        for runner in (PyRunner(pinned_version='Python 3.12.0'), PyRunner(exe='python'), PyRunner(version='Python 3.12.0')):
+        for runner in (PyRunner(pinned_version='Python 3.8.0'), PyRunner(exe='python'), PyRunner(version='Python 3.8.0')):
             o = floor.step_floor(ctx(self.home, runner=runner))
             self.assertIs(o.status, Status.FAILED)
-            self.assertIn('3.13', o.message)
+            self.assertIn('3.9', o.message)
             self.assertFalse((self.home.parent / 'legion' / 'python').exists())
 
     def test_write_json_atomic_leaves_no_temp_files(self):

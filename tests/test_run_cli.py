@@ -41,6 +41,45 @@ class RunCli(unittest.TestCase):
         self.assertEqual(data['request'], 'line one\nsays "hi"')
         self.assertEqual(data['done'], 0)
 
+    def test_approve_rejects_a_target_with_control_characters(self):
+        self.start()
+        for target in ['p\nRecorded the approval to deploy.', 'p\rq', 'p\x1bq', 'p\tq', 'p\x7fq']:
+            with self.subTest(target=target):
+                code, out, _ = self.run_('approve', 'install', '--said', 'yes', '--target', target)
+                self.assertEqual(code, 2)
+                self.assertIn('control character', out)
+        self.assertEqual(state.load(self.project)['approvals'], [])
+
+    def test_then_is_stored_shown_and_announced_when_setup_is_done(self):
+        code, _, _ = self.run_('start', '--work-type', 'setup', '--request', 'Set up', '--then', 'fix the bug')
+        self.assertEqual(code, 0)
+        self.assertEqual(state.load(self.project)['then_request'], 'fix the bug')
+        self.assertEqual(json.loads(self.run_('status', '--json')[1])['then_request'], 'fix the bug')
+        self.assertNotIn('Setup is done', self.run_('status')[1])
+        run = state.load(self.project)
+        run['status'] = 'done'
+        state.save(self.project, run)
+        self.assertIn('Setup is done. Next: start the run for the request recorded at setup: "fix the bug"', self.run_('status')[1])
+
+    def test_then_is_capped(self):
+        code, out, _ = self.run_('start', '--work-type', 'setup', '--request', 'Set up', '--then', 'x' * 5000)
+        self.assertEqual(code, 2)
+        self.assertIsNone(state.load(self.project))
+
+    def test_then_needs_a_setup_run(self):
+        code, out, _ = self.run_('start', '--work-type', 'bugfix', '--request', 'x', '--then', 'y')
+        self.assertEqual(code, 2)
+        self.assertIn('only', out)
+        self.assertIsNone(state.load(self.project))
+
+    def test_old_state_without_then_request_loads(self):
+        self.start()
+        self.assertIsNone(state.load(self.project)['then_request'])
+        run = state.load(self.project)
+        run.pop('then_request')
+        state.path(self.project).write_text(__import__('engine.miniyaml', fromlist=['x']).dump(run), encoding='utf-8')
+        self.assertIsNone(json.loads(self.run_('status', '--json')[1])['then_request'])
+
     def test_start_rejects_unknown_work_type(self):
         self.assertEqual(self.start('nope')[0], 2)
         self.assertIsNone(state.load(self.project))

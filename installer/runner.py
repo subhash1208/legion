@@ -1,4 +1,5 @@
 """The one place that starts other programs: no shell, never raises."""
+from __future__ import annotations
 import shutil, subprocess
 from dataclasses import dataclass
 from typing import Mapping

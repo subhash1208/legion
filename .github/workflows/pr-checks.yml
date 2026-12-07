@@ -14,8 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ['3.13', '3.14']
+        include:
+          - {os: ubuntu-22.04, python: '3.9'}  # newer Ubuntu images have no 3.9
+          - {os: ubuntu-latest, python: '3.14'}
+          - {os: windows-latest, python: '3.13'}
+          - {os: macos-latest, python: '3.14'}
     defaults:
       run:
         shell: bash

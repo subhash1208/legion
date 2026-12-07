@@ -1,4 +1,5 @@
 """Plain-words output and the only two kinds of question the installer asks."""
+from __future__ import annotations
 from typing import Callable
 
 

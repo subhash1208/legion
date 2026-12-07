@@ -1,4 +1,6 @@
-"""Two MCP servers, installed once with npm from a lock file and run with node (never npx)."""
+"""Two MCP servers, installed once with npm from a lock file and run with node (never npx). Node is optional."""
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
@@ -39,8 +41,8 @@ def step_mcp(ctx: Context) -> Outcome:
         else: todo[name] = s
     node = find_node(ctx.run) if todo else None
     if todo and not node:
-        return Outcome(Status.FAILED, f'Node.js {MIN_NODE[0]} or newer is needed for the MCP servers and was not found. '
-                                      'Run the installer again after Node.js is installed.')
+        return Outcome(Status.SKIPPED, 'Skipped two optional helpers (memory and step-by-step thinking): '
+                                       f'Node.js {MIN_NODE[0]} or newer was not found.')
     if todo and ctx.options.dry_run:  # no folder, no npm: say what would happen
         return Outcome(Status.DONE, f'Would add: {", ".join(todo)}.')
     npm_err = None

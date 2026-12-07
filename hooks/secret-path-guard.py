@@ -24,7 +24,12 @@ FRAGMENT_SPLIT_RE = re.compile(r"[\s;|&()<>\"'`=,]+")
 
 PATH_RULES = [(re.compile(p, re.I), why) for p, why in (
     (r"(^|[\\/])\.env(\.|$)", "Environment files hold secrets."),
-    (r"\.(pem|p12|pfx|keystore|jks)$", "Key material must never be read or written by an agent."),
+    (r"\.(pem|p12|pfx|p8|keystore|jks)$", "Key material must never be read or written by an agent."),
+    (r"\.tfstate(\.|$)", "Terraform state holds secrets in clear text."),
+    (r"(^|[\\/])\.gnupg[\\/]", "GPG keys are out of bounds."),
+    (r"(^|[\\/])\.htpasswd$", "Password files are out of bounds."),
+    (r"(^|[\\/])service[-_]account[^\\/]*\.json$", "Cloud service-account keys are out of bounds."),
+    (r"(^|[\\/])\.git[\\/]config$", "Git config can hold tokens in remote URLs."),
     (r"(^|[\\/])[^\\/]*\.key$", "Key material must never be read or written by an agent."),
     (r"(^|[\\/])(id_rsa|id_ed25519|id_ecdsa|id_dsa)", "SSH private keys must never be read or written by an agent."),
     (r"(^|[\\/])\.ssh[\\/]", "SSH configuration is out of bounds."),

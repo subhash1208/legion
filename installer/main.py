@@ -1,4 +1,5 @@
 """Entry point: parse flags, run each step, print plain words, return the exit code."""
+from __future__ import annotations
 import argparse, json, os, sys
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument('--with', dest='with_optional', default='', help='extra plugins, e.g. superpowers,pstack')
     p.add_argument('--marketplace-source', default=None, help="override Legion's marketplace source")
     p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
+    p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security')
     return p.parse_args(argv)
 
 
@@ -39,9 +41,11 @@ def line(o: Outcome) -> str:
 def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui | None = None, env=None) -> int:
     args = parse(argv)
     env = os.environ if env is None else env
+    if args.cloud:  # the cloud computer has everything but Legion: never ask, and take the safest security mode
+        args.yes, args.security = True, args.security or 'manual'
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
-                   args.marketplace_source or default_source(), args.security)
-    ui = ui or Ui(args.yes, sys.stdin.isatty())
+                   args.marketplace_source or default_source(), args.security, args.cloud)
+    ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
     runner = runner or Runner()
     if opts.dry_run:
         runner = DryRunner()

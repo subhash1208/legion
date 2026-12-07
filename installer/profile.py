@@ -1,5 +1,6 @@
 """The onboarding answers, kept in <LEGION_HOME>/profile.json. Only the legion command, the installer and hooks
 write it: Claude cannot write Legion's folder (settings-guard)."""
+from __future__ import annotations
 import datetime, json, re
 from pathlib import Path
 

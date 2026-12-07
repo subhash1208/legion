@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 
+from engine import shell_words
 from installer import paths
 from installer.floor import write_atomic
 
@@ -75,6 +76,8 @@ MAX_VALUE = 1_000  # a variable longer than this is unknown: fail closed if it i
 
 MAX_COMMAND = 100_000  # a longer command is not parsed (the hook runs on every call, and nothing real is this long): fail closed
 PER_PART = 270  # plus this per command part (a line, or one side of ; & |), for up to MAX_PARTS parts: a 2,000-line heredoc fits
+SUB_COST = 4  # parts' worth of budget per substitution, for up to MAX_SUBS of them
+MAX_SUBS = 200
 MAX_PARTS = 900  # bounds the time one call may take (about 1 s per million units)
 
 # Readers: commands that only print or search, so the text they name is not a command. A reader with one of its options below
@@ -138,7 +141,8 @@ PREFIXES = {'env', 'sudo', 'time', 'nohup', 'exec', 'command', 'nice', 'xargs'}
 
 # Patterns for reading the text of a command
 WIN_PATH = re.compile(r"""^[("'`{$]*(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)|(?<=[\w.-])\\[\w.-]+\.(?:exe|cmd|bat|ps1|com)\b""", re.I)  # linear at any length
-SUBSTITUTION = re.compile(r'[$<>]\(')
+SUBSTITUTION = re.compile(r'[$<>]\(|`')
+SUBSTITUTION_PS = re.compile(r'[$<>]\(')
 SUBSTITUTIONS = re.compile(r'\$\(|`|<\(|>\(')
 QUOTE_MARKS = re.compile('[' + chr(34) + chr(39) + ']')
 ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
@@ -153,6 +157,11 @@ QUOTED = re.compile(r"'([^']*)'|" + chr(34) + '([^' + chr(34) + ']*)' + chr(34))
 class Unchecked(set):
     """What kinds() returns for a command too long or too costly to check: every kind (fail closed), marked so the hook
     can say why instead of asking for four yeses."""
+
+
+class UncheckedTargets(list):
+    """What install_targets() returns when the budget ran out: [None], marked so the hook can say the command is too long
+    instead of that the tool's name is unknown."""
 
 
 class _Spent(Exception):
@@ -171,10 +180,12 @@ def _charge(units=1):
 
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
-    _left[0] = BUDGET + PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)), MAX_PARTS)
     try:
+        # one budget for the Bash and the PowerShell reading (so twice the per-reading terms); lines count too (PowerShell reads
+        # a backtick-newline as one part); each substitution body is classified on its own
+        _left[0] = BUDGET + 2 * (PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)) + command.count(chr(10)), MAX_PARTS))             + SUB_COST * PER_PART * min(len(SUBSTITUTION.findall(command)), MAX_SUBS)
         return work()
-    except _Spent:
+    except (_Spent, shell_words.Unclear):  # out of budget, or an unclosed quote: fail closed
         return spent
     finally:
         _left[0] = None
@@ -206,34 +217,26 @@ def _split_command(command):
     return _scan(command)[0]
 
 
-@functools.lru_cache(maxsize=256)
-def _scan(command):
-    """(the command's parts, the separator before each part after the first), split on ; & | and newlines outside quotes
-    only (an & in 2>&1 or &> does not split)."""
-    out, seps, cur, quote, i = [], [], [], None, 0
-    while i < len(command):
-        ch = command[i]
-        if ch == chr(92) and quote != "'" and command[i + 1:i + 2] in ('"', "'", chr(92)):
-            cur.append(command[i:i + 2])
-            i += 2
-            continue
-        if quote:
-            quote = None if ch == quote else quote
-        elif ch in (chr(34), chr(39)):
-            quote = ch
-        elif ch in (';', chr(10), '|') or ch == '&' and command[i - 1:i] not in ('>', '<', '|') and command[i + 1:i + 2] != '>':
-            out.append(''.join(cur))
-            seps.append(ch)
-            cur = []
-            i += 1
-            continue
-        cur.append(ch)
-        i += 1
-    if quote:  # an unterminated quote: cannot tell what is quoted, so split everywhere
-        pieces = re.split('([;&|' + chr(10) + ']+)', command)
-        return tuple(pieces[0::2]), tuple(pieces[1::2])
-    return tuple(out + [''.join(cur)]), tuple(seps)
+_dialect = [shell_words.BASH]  # how split_command reads the command now; under_each_dialect() runs a check under both
 
+
+def under_each_dialect(check):
+    """[check() read as Bash, check() read as PowerShell]: Bash and PowerShell split the same text differently, so every
+    check runs under both and the caller combines the results (kinds: the union)."""
+    try:
+        return [(_dialect.__setitem__(0, d), check())[1] for d in shell_words.DIALECTS]
+    finally:
+        _dialect[0] = shell_words.BASH
+
+
+def _scan(command):
+    return _scan_in(command, _dialect[0])
+
+
+@functools.lru_cache(maxsize=256)
+def _scan_in(command, dialect):
+    """(the command's parts, the separator before each part after the first); see shell_words.split. Raises Unclear."""
+    return shell_words.split(command, dialect)
 
 
 def is_reader(raw):
@@ -338,9 +341,14 @@ def _command_index(words):
 
 
 def _substitutions(text):
-    """The bodies of the outermost $( ), <( ) and >( ) in the text, parentheses matched (a nested one stays inside its body)."""
+    """The bodies of the outermost $( ), <( ), >( ) and backticks in the text, parentheses matched (a nested one stays inside its body)."""
     out, pos = [], 0
-    while (m := SUBSTITUTION.search(text, pos)):
+    while (m := (SUBSTITUTION if _dialect[0] == shell_words.BASH else SUBSTITUTION_PS).search(text, pos)):  # PowerShell: a backtick is an escape
+        if m.group() == '`':  # up to the next backtick (an unclosed one runs to the end)
+            end = next((j for j in range(m.end(), len(text)) if text[j] == '`' and text[j - 1] != chr(92)), len(text))
+            out.append(text[m.end():end])
+            pos = end + 1
+            continue
         depth, end = 1, m.end()
         while end < len(text) and depth:
             depth += {'(': 1, ')': -1}.get(text[end], 0)
@@ -471,7 +479,12 @@ def _names_config_by_pattern(word):
     name = word.split('/')[-1].casefold()
     if any(c in name for c in '*?[') and any(fnmatch.fnmatchcase(n, name) for n in ('.mcp.json', '.claude.json')):
         return True
-    return bool(re.search(r'[$%]', word)) and word.rstrip('.: ').casefold().endswith('.json')
+    # only the last segment can become the config's name; a variable in a parent folder cannot
+    last = re.split(r'[\\/]', word)[-1]
+    # shortcut: a %VAR% counts only when a dot or another variable follows it; the Bash reading of a Windows path drops its
+    # backslashes (%APPDATA%/x/p.json becomes %APPDATA%xp.json), and neither Bash nor PowerShell expands %VAR% anyway
+    variable = '$' in last or re.search(r'%[^%\s]+%(?=[.%$]|$)', last)
+    return bool(variable) and last.rstrip('.: ').casefold().endswith('.json')
 
 
 def _names_mcp_config(raw):
@@ -540,8 +553,11 @@ def _install_part_target(raw):
 def install_targets(command, depth=0):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
-    continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: [None]."""
-    return _within_budget(command, lambda: _install_targets(command, depth), [None])
+    continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: UncheckedTargets([None])."""
+    found = _within_budget(command, lambda: under_each_dialect(lambda: _install_targets(command, depth)), None)
+    if found is None:
+        return UncheckedTargets([None])
+    return list(dict.fromkeys(t for targets in found for t in targets))
 
 
 def _install_targets(command, depth):
@@ -557,10 +573,22 @@ def _install_targets(command, depth):
     return base + [t for t in dict.fromkeys(more) if t not in base]
 
 
+FOR_HEADER = re.compile(r'\s*for\s+\w+\s+in\b')
+
+
 def _targets(command):
     out = []
-    for raw in split_command(command):
-        if not raw.strip() or is_legion_run(raw):
+    parts = split_command(command)
+    # `for f in *` only lists words (a glob there is not an edit of .mcp.json) when the loop's own parts, up to `done`, are readers
+    plain = set()
+    for n, p in enumerate(parts):
+        if FOR_HEADER.match(p):
+            rest = parts[n + 1:]
+            body = [re.sub(r'^\s*(?:do|then|else)\s+', '', q) for q in rest[:rest.index(' done') if ' done' in rest else len(rest)]]
+            if all(not q.strip() or is_reader(q) for q in body):
+                plain.add(n)
+    for n, raw in enumerate(parts):
+        if not raw.strip() or is_legion_run(raw) or n in plain:
             continue
         _charge(20)  # each part costs about 20 word-steps of time, as in kinds
         is_install, target = (False, None) if is_reader(raw) else _install_part_target(raw)
@@ -708,6 +736,9 @@ def _command_kinds(command, depth=0):
                 raise _Spent
     for text in inner:
         found |= _command_kinds(text, depth + 1)
+    for text in dict.fromkeys(shown + unfolded):  # what runs inside $( ), backticks, <( ), >( ) is a command of its own
+        for body in dict.fromkeys(_substitutions(text)):
+            found |= _command_kinds(body, depth + 1)
     return found
 
 
@@ -729,7 +760,8 @@ def kinds(tool_name, tool_input):
 
         def work():
             return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
-        found = _within_budget(command, work, Unchecked(KINDS))
+        results = _within_budget(command, lambda: under_each_dialect(work), None)  # one budget for both readings
+        found = Unchecked(KINDS) if results is None else set().union(*results)
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()

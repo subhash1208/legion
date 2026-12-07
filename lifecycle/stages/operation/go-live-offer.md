@@ -51,6 +51,8 @@ Ask one question with `legion run wait "<question>"`:
 - When `live` is not true, the question is `Want to put this on the internet now?`
 - When `live` is true, the question is exactly `Put these changes live at <url>?`
 
+The message shown with the question is short and plain: one or two sentences on what was built and whether the tests pass, then the question, what "yes" leads to (Legion helps pick where to host it and shows the cost before anything is paid) and what "not now" means (nothing is put online; `/legion:deploy` any time). File names, commands, status codes, stage names and agent names stay out of that message; they are in `.legion/`.
+
 When the user answers, run `legion run continue`. Keep their answer in their words. When `live` is true and they said yes, ask the follow-up only now: `legion run wait "Are the host, <host>, and this address still right?"`, then `legion run continue`.
 
 If the user says the app is gone, run `legion deploy record --forget-url`, treat the app as not live, and ask the first question instead.
