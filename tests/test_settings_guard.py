@@ -678,6 +678,30 @@ class SettingsGuard(unittest.TestCase):
                 self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"touch {home}{bs}work{bs}x41{bs}u0041{bs}101.txt"))
 
+    def test_more_escape_forms_and_spaced_homes_ask(self):
+        bs, sq, dq = chr(92), chr(39), chr(34)
+        for home in (self.temp_home(), os.path.join(tempfile.mkdtemp(), 'John Smith')):
+            os.makedirs(os.path.join(home, 'work'), exist_ok=True)
+            proj = os.path.join(home, 'work')
+            fwd = home.replace(bs, '/')
+            lead = f'{fwd}/'
+            for esc in (f'{bs}56', f'{bs}0056', f'{bs}U0000002e', f'{bs}u{{2e}}', f'{bs}N{{FULL STOP}}', f'{bs}x2e', f'{bs}056'):
+                path = f'{lead}{esc}legion/python'
+                for command in (f"printf {sq}{path}{sq} | xargs touch", f"echo -e {sq}{path}{sq} | xargs touch",
+                                f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}", f"cp a {sq}{path}{sq}"):
+                    with self.subTest(home=home, command=command):
+                        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+            inner = f"cp a ${sq}{dq}{sq}{dq}{sq}{lead}{bs}x2elegion/python{sq}{dq}{sq}{dq}"
+            self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"bash --norc -c {sq}{inner}"))
+            nl = f"${sq}a{bs}n{sq}"
+            for command in (f'printf {nl} > "{lead}work/.legion/notes.md"',
+                            f'printf {nl} > "{home}{bs}work{bs}.legion{bs}code{bs}a.md"',
+                            f'printf {nl}; cat "{home}{bs}work{bs}x41{bs}file.txt" > "{home}{bs}work{bs}.legion{bs}o.md"',
+                            f'touch "{home}{bs}work{bs}2024{bs}000{bs}Notes{bs}Users{bs}f.txt"'):
+                os.makedirs(os.path.join(proj, '.legion'), exist_ok=True)
+                with self.subTest(home=home, command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()

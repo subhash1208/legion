@@ -10,6 +10,7 @@ import ntpath
 import posixpath
 import os
 import re
+import unicodedata
 
 from _hooklib import Ask, run_guard, shell_command
 
@@ -330,17 +331,24 @@ def without_messages(command):
                   command)
 
 
-ANSI = re.compile(r"\\(?:x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|c(.)|(.))", re.S)
+NUMERIC = r"x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|N\{([^}]*)\}"
+ANSI = re.compile(r"\\(?:" + NUMERIC + r"|c(.)|(.))", re.S)  # what Bash's $'..' decodes (plus \u{..} and \N{..} of other languages)
+ANSI_NUM = re.compile(r"\\(?:" + NUMERIC + ")")  # codes only: the text copy keeps \c, \a and the like, which Windows paths hold
 ANSI_SIMPLE = {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b",
                "f": "\f", "r": "\r", "v": "\v", "?": "?"}
 
 
 def ansi_char(m):
-    hexa, octa, u4, u8, ctrl, other = m.groups()
-    if hexa or u4 or u8:
-        return chr(int(hexa or u4 or u8, 16))  # ValueError when out of range
+    hexa, octa, ubrace, u4, u8, name, ctrl, other = (m.groups() + (None, None))[:8]
+    if hexa or ubrace or u4 or u8:
+        return chr(int(hexa or ubrace or u4 or u8, 16))  # ValueError when out of range
     if octa:
         return chr(int(octa, 8) & 0xFF)
+    if name is not None:
+        try:
+            return unicodedata.lookup(name)
+        except KeyError:
+            return m.group(0)  # not a name: leave it as it is
     if ctrl:
         return chr(ord(ctrl.upper()) ^ 64)
     return ANSI_SIMPLE.get(other, "\\" + other)
@@ -386,20 +394,29 @@ def shell_scan(command, cwd):
             reasons.append(scan_text(decoded, cwd))
             if bad:
                 reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
-        if "$'" in command or re.search(r"\\x[0-9a-fA-F]{2}|\\[0-7]{3}|\\u[0-9a-fA-F]{4}", command):
-            reasons.append(decoded_paths(command, cwd))
+        if "$'" in command or re.search(r"\\[xuUN0-7]", command):
+            reasons.extend(decoded_copy_reasons(command, cwd))
     except (ValueError, OverflowError):
         reasons.append(Ask(GLOB_MESSAGE))
     return pick(reasons)
 
 
-def decoded_paths(command, cwd):
-    """An Ask when a word of the whole text, quotes and $' dropped and every escape decoded, resolves to a protected file. Any
-    program may decode escapes (bash -c, python -c, printf | xargs), so this guess is made whatever runs; it never blocks."""
-    copy = ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", "")))
-    for word in re.split(r"[\s;&|<>(){}=,]+", copy):
-        if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
-            return Ask(reason)
+def decoded_copy_reasons(command, cwd):
+    """Asks (never blocks) from the whole text with every numeric or named escape decoded (\\x2e, \\56, \\0056, \\u{2e}, \\N{FULL
+    STOP}) and each $' turned into a plain quote. Any program may decode escapes (bash -c, python -c, printf | xargs), so this
+    guess is made whatever runs: the full scan of the copy, and a path check on each of its words (a quoted path stays whole)."""
+    out = []
+    text = command.replace("$'", "'")
+    for copy in (ANSI_NUM.sub(ansi_char, text), ANSI_NUM.sub(ansi_char, re.sub(r"\\0([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text))):
+        if copy == command:
+            continue
+        found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
+        out.append(Ask(found) if found else None)
+        for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
+            word = unmask(re.sub(r"[\"']", "", word))
+            if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
+                out.append(Ask(reason))
+    return out
 
 
 def scan_text(command, cwd):
