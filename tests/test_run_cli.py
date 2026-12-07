@@ -66,6 +66,11 @@ class RunCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIsNone(state.load(self.project))
 
+    def test_work_types_says_which_size_of_job_each_is_for(self):
+        out = self.run_('work-types')[1]
+        self.assertIn('How to pick', out)
+        self.assertIn('express: one small, clear thing', out)
+
     def test_then_needs_a_setup_run(self):
         code, out, _ = self.run_('start', '--work-type', 'bugfix', '--request', 'x', '--then', 'y')
         self.assertEqual(code, 2)
@@ -87,7 +92,7 @@ class RunCli(unittest.TestCase):
     def test_work_types(self):
         code, out, _ = self.run_('work-types')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.strip().splitlines()), 13)
+        self.assertEqual(len(out.split('How to pick')[0].strip().splitlines()), 13)
         self.assertIn('bugfix', out)
 
     def test_start_refuses_a_second_run(self):
