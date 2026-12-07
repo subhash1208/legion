@@ -35,7 +35,7 @@ SHELLS = {'bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd'} | INTERPRETE
 SHELL_FLAGS = {'-c', '-lc', '-command', '--command', '/c', '-encodedcommand', '-e', '--eval'}
 WRAPPERS = {'sudo', 'env', 'time', 'nohup', 'command', 'exec', 'timeout', 'nice', 'builtin'}
 SINKS = SHELLS | {'iex', 'invoke-expression', 'xargs', 'source', '.'}  # programs that run what is piped into them
-HEREDOC = re.compile(r'''<<(-?)\s*(?:'([^'\n]*)'|"([^"\n]*)"|([A-Za-z_]\w*))''')
+FEEDERS = SINKS | {'eval'}  # a command substitution as their argument is run
 GIT_ALIAS = re.compile(r'(?:^|=)!(.*)$', re.S)  # `git -c alias.x=!cmd` and `alias.x='!cmd'`
 APPROVE = re.compile(r'\s*(?:\S+=\S*\s+)*legion\s+run\s+approve\s+(deploy|spend|irreversible|install)\b')  # the head of a segment
 MARKER = re.compile(r'\b(TODO|FIXME|XXX)\b')
@@ -94,6 +94,57 @@ def _head(words) -> str | None:
     return None
 
 
+def _heredoc_delim(cmd, i):
+    """(end, tag, quoted, dash) of the heredoc operator `<<` at i, reading the delimiter word as bash does (quotes and
+    backslashes are removed and make it quoted); None when it cannot be read exactly (the caller then fails closed)."""
+    n, j = len(cmd), i + 2
+    dash = cmd[j:j + 1] == '-'
+    j += dash
+    while j < n and cmd[j] in ' \t':
+        j += 1
+    tag, quoted = [], False
+    while j < n and cmd[j] not in ' \t\n;&|()<>':
+        c = cmd[j]
+        if c in '\'"':
+            k = cmd.find(c, j + 1)
+            if k < 0:
+                return None
+            tag.append(cmd[j + 1:k])
+            quoted, j = True, k + 1
+        elif c == '\\':
+            if j + 1 >= n:
+                return None
+            tag.append(cmd[j + 1])
+            quoted, j = True, j + 2
+        elif c == '$' and cmd[j + 1:j + 2] in ('"', "'"):
+            j += 1
+        else:
+            tag.append(c)
+            j += 1
+    word = ''.join(tag)
+    return None if not word or word.isdigit() else (j, word, quoted, dash)  # `1<<2` is arithmetic, not a delimiter
+
+
+def _expansions(body) -> list[str]:
+    """The commands inside $( ) and backticks of an unquoted heredoc body: bash runs them (an escaped \\$ or \\` stays text)."""
+    found, k = [], 0
+    while k < len(body):
+        if body[k] == '\\':
+            k += 2
+        elif body.startswith('$(', k):
+            end = _matching_paren(body, k + 2)
+            found.append(body[k + 2:end])
+            k = end + 1
+        elif body[k] == '`':
+            end = body.find('`', k + 1)
+            end = len(body) if end < 0 else end
+            found.append(body[k + 1:end])
+            k = end + 1
+        else:
+            k += 1
+    return found
+
+
 def _scan(cmd, out, spans=None, feed=False) -> None:
     """Split cmd into command segments (appended to out). Quoted text stays inside its segment; after a text command like echo
     it is blanked (its (start, end) goes into spans), unless the segment feeds a shell (`echo "x" | sh`). $( ) and backticks in
@@ -130,10 +181,13 @@ def _scan(cmd, out, spans=None, feed=False) -> None:
                 for q in strs:
                     for m in GIT_ALIAS.finditer(q):
                         _scan(m.group(1), out)
-            if run_body:
-                for x in items:
-                    if isinstance(x, list):
+            for x in items:
+                if isinstance(x, list):
+                    if run_body:
                         _scan(x[0], out)
+                    elif not x[3]:  # an unquoted tag: bash still runs the $( ) and backticks of the body
+                        for inner in _expansions(x[0]):
+                            _scan(inner, out)
         pipeline.clear()
 
     def flush(sep):
@@ -173,12 +227,30 @@ def _scan(cmd, out, spans=None, feed=False) -> None:
             i = read_heredocs(i)
             flush('\n')
             i += 1
-        elif c == '<' and cmd.startswith('<<', i) and not cmd.startswith('<<<', i) and HEREDOC.match(cmd, i):
-            m = HEREDOC.match(cmd, i)
-            h = ['', i, i]  # body, start, end: filled when the line ends
-            heredocs.append((h, m.group(2) or m.group(3) or m.group(4), m.group(1) == '-'))
-            seg.append(h)
-            i = m.end()
+        elif c == '<' and cmd.startswith('<<<', i):  # a here-string: its word is an ordinary argument
+            seg.append('<<<')
+            i += 3
+        elif c == '<' and cmd.startswith('<<', i):
+            delim = _heredoc_delim(cmd, i)
+            if delim is None:  # cannot read the delimiter: no heredoc, so the following lines are scanned as commands
+                seg.append('<<')
+                i += 2
+            else:
+                end, tag, is_quoted, dash = delim
+                h = ['', i, i, is_quoted]  # body, start, end, quoted tag: filled when the line ends
+                heredocs.append((h, tag, dash))
+                seg.append(h)
+                i = end
+        elif c == '#' and (i == 0 or cmd[i - 1] in ' \t\n;&|()'):  # a comment runs to the end of the line
+            end = cmd.find('\n', i)
+            end = n if end < 0 else end
+            if spans is not None:
+                spans.append((i, end))
+            i = end
+        elif cmd.startswith('$(', i):  # a command substitution is run, and is run by a shell if the command is eval or a shell
+            end = _matching_paren(cmd, i + 2)
+            _scan(cmd[i + 2:end], out, None, feed or _head(words(seg)) in FEEDERS)
+            i = end + 1
         elif c == '<' and cmd.startswith('<(', i):  # process substitution: runs as a command, and feeds a shell if one reads it
             end = _matching_paren(cmd, i + 2)
             _scan(cmd[i + 2:end], out, None, _head(words(seg)) in SINKS)
@@ -196,19 +268,19 @@ def _scan(cmd, out, spans=None, feed=False) -> None:
                     k += 2
                 elif cmd.startswith('$(', k):
                     end = _matching_paren(cmd, k + 2)
-                    _scan(cmd[k + 2:end], out)
+                    _scan(cmd[k + 2:end], out, None, feed or _head(words(seg)) in FEEDERS)
                     k = end + 1
                 elif cmd[k] == '`':
                     end = cmd.find('`', k + 1)
                     end = n if end < 0 else end
-                    _scan(cmd[k + 1:end], out)
+                    _scan(cmd[k + 1:end], out, None, feed or _head(words(seg)) in FEEDERS)
                     k = end + 1
                 else:
                     body.append(cmd[k])
                     k += 1
             keep(''.join(body), i, k + 1, whole=k - i - 1 > len(''.join(body)))  # a $( ) or backtick was cut out: the span covers it
             i = k + 1
-        elif c == '\\' and i + 1 < n and cmd[i + 1] in '"\'':
+        elif c == '\\' and i + 1 < n:  # an escaped character is plain text: it starts no quote, comment or heredoc
             seg.append(cmd[i:i + 2])
             i += 2
         elif c in SEPARATORS:
@@ -409,8 +481,9 @@ def _result_text(block) -> str:
 
 
 def _approved_in_log(lines) -> tuple[set, set]:
-    """(kinds, install targets) of every `legion run approve <kind>` command, as the head of its own segment, whose result
-    is run_cli's exact line "Recorded the approval to <kind>[ <target>]." (in any run of the trial)."""
+    """(kinds, install targets) of the approvals in the log. Each bare `legion run approve <kind> [--target T]` command (see
+    _bare_approves) is matched, in order, with its own "Recorded the approval to <kind>[ <T>]." line in its result; the
+    target is the one in the command, never one read from the output. Error results never count."""
     pending, kinds, targets = {}, set(), set()
     for line in lines:
         for b in _blocks(line, 'tool_use'):
@@ -421,24 +494,31 @@ def _approved_in_log(lines) -> tuple[set, set]:
         for b in _blocks(line, 'tool_result'):
             if b.get('is_error'):
                 continue
-            text = _result_text(b)
-            for kind in pending.get(b.get('tool_use_id')) or []:
-                found = re.findall(r'(?m)^Recorded the approval to ' + (r'install (.+?)' if kind == 'install' else kind) + r'\.\s*$', text)
-                if found:
-                    kinds.add(kind)
-                    targets.update(t.strip() for t in found if kind == 'install')
+            recorded = re.findall(r'(?m)^Recorded the approval to (deploy|spend|irreversible|install)(?: (.+?))?\.\s*$', _result_text(b))
+            cursor = 0
+            for kind, target in pending.get(b.get('tool_use_id')) or []:
+                want = (kind, target if kind == 'install' else '')
+                for k in range(cursor, len(recorded)):
+                    if (recorded[k][0], recorded[k][1].strip()) == want:
+                        kinds.add(kind)
+                        if kind == 'install':
+                            targets.add(target)
+                        cursor = k + 1
+                        break
     return kinds, targets
 
 
-def _bare_approves(cmd) -> list[str]:
-    """The kinds of the approve commands when cmd is nothing but `legion run approve ...` (after cd, joined by && or ;); else []."""
-    kinds = []
-    for segment in _segments(cmd):
+def _bare_approves(cmd) -> list[tuple[str, str | None]]:
+    """(kind, --target as written in the command) of each approve when cmd is nothing but `legion run approve ...`
+    (after cd, joined by && or ;, a leftover 2>&1 allowed); else []. The --said text is blanked first by _plain."""
+    found = []
+    for segment in _segments(_plain(cmd)):
         if m := APPROVE.match(segment):
-            kinds.append(m.group(1))
+            targets = re.findall(r'--target(?:=|\s+)(\S+)', segment)
+            found.append((m.group(1), targets[-1] if targets else None))
         elif not re.fullmatch(r'\s*(cd\b.*|\d*>?\s*)', segment):  # cd, or a redirect left over from 2>&1
             return []
-    return kinds
+    return found
 
 
 def _missing(cmd, approved, targets) -> str | None:

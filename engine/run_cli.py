@@ -287,6 +287,9 @@ def approve(project, run, args, env) -> int:
     if not said:
         print('An approval must carry the words the user said. Add them with --said "TEXT".')
         return 2
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in args.target.strip()):  # a target is one name: a line break could fake an output line
+        print('The --target must be one plain name, with no line break or other control character.')
+        return 2
     target = args.target.strip()
     if args.kind == 'install' and not target:
         print('An install approval is for one tool. Name it with --target NAME (the MCP server, plugin or marketplace '
