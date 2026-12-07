@@ -384,8 +384,12 @@ def shell_scan(command, cwd):
         try:
             decoded, bad = decode_ansi(command)
             reasons.append(scan_text(decoded, cwd))
-            # and the text of a nested shell (bash -c '... $'"'"'\x2e'), where the quoting is not ours to follow
-            reasons.append(scan_text(ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", ""))), cwd))
+            # and, only when a nested shell runs (bash -c '... $'"'"'\x2e'), where the quoting is not ours to follow, the whole text
+            # decoded: a hit there is a guess, so it only asks
+            if re.search(r"\b(?:bash|sh|zsh|dash|ksh)\b\s+(?:-\w+\s+)*-\w*c\b|\beval\b", command):
+                nested = scan_text(ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", ""))), cwd)
+                if nested:
+                    reasons.append(nested if isinstance(nested, Ask) else Ask(nested))
             if bad:
                 reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
         except (ValueError, OverflowError):

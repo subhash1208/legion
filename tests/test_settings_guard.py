@@ -605,8 +605,25 @@ class SettingsGuard(unittest.TestCase):
         fwd = home.replace(bs, '/')
         inner = f'{fwd}/{bs}x2elegion/python'
         command = f"bash -c {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"
-        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+        for shell in ('sh -c', 'zsh -c', 'dash -c', 'bash -lc', 'eval'):
+            with self.subTest(shell=shell):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home,
+                                   command=f"{shell} {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"printf ${sq}a{bs}tb{bs}n{sq} > out.txt"))
+
+    def test_the_whole_text_decode_copy_does_not_cause_false_blocks(self):
+        home = os.path.join(self.temp_home(), 'u')
+        bs, sq = chr(92), chr(39)
+        fwd = home.replace(bs, '/')
+        nl = f"${sq}a{bs}n{sq}"
+        for name, command in (('my proj', f'printf {nl} > "{fwd}/my proj/.legion/notes.md"'),
+                              ('proj', f'printf {nl} > "{home}{bs}proj{bs}.legion{bs}code{bs}a.md"'),
+                              ('proj', f'printf {nl}; cat {home}{bs}proj{bs}x41{bs}file.txt > {home}{bs}proj{bs}.legion{bs}o.md')):
+            proj = os.path.join(home, name)
+            os.makedirs(os.path.join(proj, '.legion'), exist_ok=True)
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
 
     def test_a_commit_message_skips_the_device_path_check_only(self):
         home = self.temp_home()
