@@ -410,6 +410,7 @@ def decoded_copy_reasons(command, cwd):
     for copy in (ANSI_NUM.sub(ansi_char, text), ANSI_NUM.sub(ansi_char, re.sub(r"\\0([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text))):
         if copy == command:
             continue
+        copy = re.sub(r"\x00[^\s\"']*", "", copy)  # a word ends at a NUL, as Bash cuts it; a NUL in a path breaks realpath on 3.9
         found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
         out.append(Ask(found) if found else None)
         for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
