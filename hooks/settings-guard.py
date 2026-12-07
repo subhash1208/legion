@@ -18,9 +18,10 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
-# An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
 LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
 MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
+# An absolute path word (C:/x, /x, //unc): protected() resolves it exactly, so the bare-name check skips it. A word that starts
+# with ~, $HOME or ./ is not absolute. (Bash's $'..' text is decoded in shell_scan before any of this runs.)
 ABS = r"(?<![\w.~$%})\]" + chr(MASK) + "-" + chr(MASK + len(LITERAL) - 1) + r"])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
 # A device path (\\?\, \\.\, \??\ ... GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
 # Only the prefix is matched: the device names count inside such a word, not in a sentence that mentions them.
@@ -220,7 +221,7 @@ def unmask(text):
     return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
-def touched(text, cwd, masked=None):
+def touched(text, cwd, masked=None, plain=None):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
@@ -237,10 +238,17 @@ def touched(text, cwd, masked=None):
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
-    if re.search(DEVICE, text, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", text), re.I):
-        return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
-    # (an absolute path is judged by where it resolves, in the token loop below)
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
+    # the device checks read the text without a git commit message (`plain`: text and masked text): a message is prose, not a path
+    ptext, pmasked = plain or (text, masked)
+    if re.search(DEVICE, ptext, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", ptext), re.I):
+        return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
+    for word in re.split(r"[\s;&|<>(){}=,]+", ptext) + [unmask(w) for w in re.split(r"\s+", pmasked) + re.split(
+            r"\s+", re.sub(r"\\(.)", r"\1", pmasked))]:
+        if re.search(r"[\\/]", word) and (re.search(DEVNAME, word, re.I) or os.name == "nt" and re.match(
+                r"/proc/(?:sys|cygdrive)(?:/|$)", word, re.I)):
+            return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
+    # (an absolute path is judged by where it resolves, in the token loop below)
     # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
     literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
@@ -273,8 +281,6 @@ def touched(text, cwd, masked=None):
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
     for token in words:
         bare = not re.search(r"[\\/]", token)
-        if not bare and (re.search(DEVNAME, token, re.I) or os.name == "nt" and re.match(r"/proc/(?:sys|cygdrive)(?:/|$)", token, re.I)):
-            return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
         if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
@@ -305,16 +311,66 @@ def shell_reason(command, cwd):
     return None if reason is None or read_only(command) else reason
 
 
+def pick(found):
+    """A block if any, else the first Ask, else None."""
+    return next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
+
+
+# `git ... commit -m "text"`: the message is prose, not a path git writes, so the device checks skip it.
+MSG_SEGMENT = r"""\bgit\b(?:"[^"]*"|'[^']*'|[^;&|\n"'])*"""
+MSG_ARG = r"""(?<![\w-])(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"[^"]*"|'[^']*'|[^\s;&|]+)"""
+
+
+def without_messages(command):
+    return re.sub(MSG_SEGMENT, lambda m: re.sub(MSG_ARG, " ", m.group(0)) if re.search(r"\bcommit\b", m.group(0)) else m.group(0),
+                  command)
+
+
+ANSI = re.compile(r"\\(?:x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|c(.)|(.))", re.S)
+ANSI_SIMPLE = {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b",
+               "f": "\f", "r": "\r", "v": "\v", "?": "?"}
+
+
+def decode_ansi(command):
+    """command with every Bash $'..' string decoded and put in double quotes (ValueError when a code point is out of range)."""
+    def one(m):
+        hexa, octa, u4, u8, ctrl, other = m.groups()
+        if hexa or u4 or u8:
+            return chr(int(hexa or u4 or u8, 16))
+        if octa:
+            return chr(int(octa, 8) & 0xFF)
+        if ctrl:
+            return chr(ord(ctrl.upper()) ^ 64)
+        return ANSI_SIMPLE.get(other, "\\" + other)
+    return re.sub(r"\$'((?:[^'\\]|\\.)*)'", lambda m: '"' + ANSI.sub(one, m.group(1)).replace("\0", "").replace('"', '\\"') + '"',
+                  command, flags=re.S)
+
+
 def shell_scan(command, cwd):
+    reasons = [scan_text(command, cwd)]
+    if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
+        try:
+            reasons.append(scan_text(decode_ansi(command), cwd))
+        except (ValueError, OverflowError):
+            reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
+    return pick(reasons)
+
+
+def scan_text(command, cwd):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
-    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $'\x2e', $(..)) may hide one
-    expanded = command
-    while expanded != (expanded := re.sub(EXPANSION, "*", expanded)): pass  # innermost first, until none is left
-    unparsed = re.search(r"\$\(|<\(|`", expanded)
-    expanded = re.sub(r"\$\(|<\(|`", "*", expanded)
-    found = [touched(re.sub(r"[\"'`]", "", command), cwd, re.sub(r"[\"'`]", "", mask_quoted(command))),
-             touched(expanded, cwd, mask_quoted(expanded))]
-    reason = next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
+    # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $(..)) may hide one
+    def expand(text):
+        while text != (text := re.sub(EXPANSION, "*", text)): pass  # innermost first, until none is left
+        return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", "*", text)
+
+    def strip(text):
+        return re.sub(r"[\"'`]", "", text)
+    _, unparsed, expanded = expand(command)
+    bare = without_messages(command)  # (for the device checks only)
+    expanded_bare = expand(bare)[2]
+    found = [touched(strip(command), cwd, strip(mask_quoted(command)), (strip(bare), strip(mask_quoted(bare)))),
+             touched(expanded, cwd, mask_quoted(expanded), (expanded_bare, mask_quoted(expanded_bare)))]
+    reason = pick(found)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
                                     or at_or_above_home(cwd)):

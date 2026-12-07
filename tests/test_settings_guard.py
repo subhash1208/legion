@@ -570,6 +570,33 @@ class SettingsGuard(unittest.TestCase):
         home = self.temp_home()
         self.assertNoDecision(run('Bash', _cwd=home, _home=home, command='echo 1 > /proc/sys/x'))
 
+    def test_ansi_c_quoting_is_decoded_before_judging(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        fwd = home.replace(bs, '/')
+        hexed = ''.join(f'{bs}x{ord(c):02x}' for c in '/.legion/python')
+        for command in (f"cp a $'{fwd}/{bs}x2elegion/python'", f"cp a $'{fwd}{hexed}'",
+                        f"cp a $'{bs}x5c{bs}x5c{bs}x3f{bs}x5cGLOBALROO{bs}x54{bs}x5cDevice{bs}x5cx'",
+                        f"cp a $'{fwd}/{bs}056legion/python'", f"cp a $'{fwd}/{bs}u002elegion/python'",
+                        f"cp a $'{fwd}/{bs}U0000002elegion/python'"):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"echo $'a{bs}tb' > notes.txt"))
+
+    def test_a_commit_message_is_text_for_the_device_checks(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for message in ('handle GLOBALROOT/HarddiskVolume paths', f'fix: device paths like {bs}{bs}?{bs}C: are refused'):
+            for command in (f'git commit -m "{message}"', f'git commit --message="{message}"', f'git commit -m x -m "{message}"'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x; cp -m "{bs}{bs}?{bs}GLOBALROOT{bs}x" a'))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()
