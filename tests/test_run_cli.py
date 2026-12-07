@@ -187,7 +187,7 @@ class RunCli(unittest.TestCase):
     def test_wait_and_continue(self):
         self.start()
         self.run_('next')
-        self.run_('wait', 'Which database?')
+        self.assertIn('nothing else', self.run_('wait', 'Which database?')[1])
         run = state.load(self.project)
         self.assertEqual((run['status'], run['waiting_for']), ('waiting', 'Which database?'))
         self.assertIn('Which database?', self.run_('status')[1])

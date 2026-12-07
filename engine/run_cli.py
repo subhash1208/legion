@@ -244,7 +244,10 @@ def wait(project, run, question) -> int:
         return 1
     run['status'], run['waiting_for'] = 'waiting', question
     state.save(project, run)
-    print('Waiting for the user. Ask them, then run: legion run continue')
+    # said here, right before the reply is written: a rule in a stage file did not stop a long report around the question
+    print('Waiting for the user. End your turn now. Reply with the question you just recorded and nothing else: no heading, '
+          'recap, list or notes, unless the stage file tells you to show something with it. When they answer, run: '
+          'legion run continue')
     return 0
 
 
