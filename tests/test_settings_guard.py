@@ -597,6 +597,51 @@ class SettingsGuard(unittest.TestCase):
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x; cp -m "{bs}{bs}?{bs}GLOBALROOT{bs}x" a'))
 
+    def test_ansi_escapes_in_nested_shell_text_are_decoded(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs, sq, dq = chr(92), "'", '"'
+        fwd = home.replace(bs, '/')
+        inner = f'{fwd}/{bs}x2elegion/python'
+        command = f"bash -c {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"printf ${sq}a{bs}tb{bs}n{sq} > out.txt"))
+
+    def test_a_commit_message_skips_the_device_path_check_only(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit --message="see {bs}{bs}?{bs} paths"'))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "see {bs}{bs}.{bs} and {bs}{bs}?{bs}GLOBALROOT"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "edit .claude/settings.json"'))
+
+    def test_commit_message_carve_out_is_only_for_one_quoted_literal(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        for command in (f'git commit -m "x" > "{bs}{bs}?{bs}GLOBALROOT{bs}y"', 'git commit -m $(echo x)/GLOBALROOT/Device/HarddiskVolume3/y',
+                        'git commit -m x/GLOBALROOT/Device/y', 'git commit -m "$(echo a)" x/GLOBALROOT/Device/y',
+                        'git commit -m "a" `echo x/GLOBALROOT/y`'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command='git commit -m "handle GLOBALROOT/HarddiskVolume paths"'))
+
+    def test_ansi_c_text_is_decoded_only_where_bash_decodes_it(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs = chr(92)
+        sq = chr(39)
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo "it{sq}s ${sq}x{sq}" > notes.txt'))
+        self.assertAsk(run('Bash', _cwd=proj, _home=home, command="echo $'abc > notes.txt"))
+        for body in (f'a{bs}x00b', f'a{bs}0b', f'a{bs}u0000b', f'a{bs}c@b', f'a{bs}000b'):
+            with self.subTest(body=body):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"echo $'{body}' > notes.txt"))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()

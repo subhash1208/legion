@@ -279,7 +279,10 @@ def touched(text, cwd, masked=None, plain=None):
     words += [unmask(t) for t in re.split(r"\s+", masked) + re.split(r"\s+", re.sub(r"\\(.)", r"\1", masked)) if t]
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
+    plain_tokens = set(re.split(r"[\s;&|<>(){}=,]+", ptext)) | {unmask(t) for t in re.findall(ABS, pmasked, re.I)}
     for token in words:
+        if re.match(DEVICE, token) and token not in plain_tokens:
+            continue  # a device-style word that only a commit message holds is prose (the settings and .legion checks still read it)
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
@@ -316,9 +319,10 @@ def pick(found):
     return next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
 
 
-# `git ... commit -m "text"`: the message is prose, not a path git writes, so the device checks skip it.
-MSG_SEGMENT = r"""\bgit\b(?:"[^"]*"|'[^']*'|[^;&|\n"'])*"""
-MSG_ARG = r"""(?<![\w-])(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"[^"]*"|'[^']*'|[^\s;&|]+)"""
+# `git ... commit -m "text"`: a message that is one fully quoted literal is prose, not a path git writes, so the device checks
+# skip it. An unquoted message, or one with $ ` < > inside, is read like any other word. A segment ends at ; & | < > ` $( and a newline.
+MSG_SEGMENT = r"""\bgit\b(?:"[^"]*"|'[^']*'|(?!\$\()[^;&|\n"'`<>])*"""
+MSG_ARG = r"""(?<![\w-])(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"[^"$`<>]*"|'[^'$`<>]*')"""
 
 
 def without_messages(command):
@@ -331,28 +335,61 @@ ANSI_SIMPLE = {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "a": "\a", 
                "f": "\f", "r": "\r", "v": "\v", "?": "?"}
 
 
+def ansi_char(m):
+    hexa, octa, u4, u8, ctrl, other = m.groups()
+    if hexa or u4 or u8:
+        return chr(int(hexa or u4 or u8, 16))  # ValueError when out of range
+    if octa:
+        return chr(int(octa, 8) & 0xFF)
+    if ctrl:
+        return chr(ord(ctrl.upper()) ^ 64)
+    return ANSI_SIMPLE.get(other, "\\" + other)
+
+
 def decode_ansi(command):
-    """command with every Bash $'..' string decoded and put in double quotes (ValueError when a code point is out of range)."""
-    def one(m):
-        hexa, octa, u4, u8, ctrl, other = m.groups()
-        if hexa or u4 or u8:
-            return chr(int(hexa or u4 or u8, 16))
-        if octa:
-            return chr(int(octa, 8) & 0xFF)
-        if ctrl:
-            return chr(ord(ctrl.upper()) ^ 64)
-        return ANSI_SIMPLE.get(other, "\\" + other)
-    return re.sub(r"\$'((?:[^'\\]|\\.)*)'", lambda m: '"' + ANSI.sub(one, m.group(1)).replace("\0", "").replace('"', '\\"') + '"',
-                  command, flags=re.S)
+    """(command with each unquoted Bash $'..' string decoded and put in double quotes, True when one is not well formed or
+    holds a NUL, where Bash would cut the string). A $' inside single or double quotes is not ANSI-C quoting and is left alone."""
+    out, i, state, bad = [], 0, None, False
+    while i < len(command):
+        c = command[i]
+        if state == "'":
+            state = None if c == "'" else state
+        elif c == "\\" and i + 1 < len(command):
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        elif state == '"':
+            state = None if c == '"' else state
+        elif c == "$" and command[i + 1:i + 2] == "'":
+            j = i + 2
+            while j < len(command) and command[j] != "'":
+                j += 2 if command[j] == "\\" else 1
+            if j >= len(command):
+                return "".join(out) + command[i:], True  # unterminated
+            body = ANSI.sub(ansi_char, command[i + 2:j])
+            bad = bad or "\0" in body
+            out.append('"' + body.replace("\0", "").replace('"', '\\"') + '"')
+            i = j + 1
+            continue
+        elif c in "'\"":
+            state = c
+        out.append(c)
+        i += 1
+    return "".join(out), bad
 
 
 def shell_scan(command, cwd):
     reasons = [scan_text(command, cwd)]
     if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
         try:
-            reasons.append(scan_text(decode_ansi(command), cwd))
+            decoded, bad = decode_ansi(command)
+            reasons.append(scan_text(decoded, cwd))
+            # and the text of a nested shell (bash -c '... $'"'"'\x2e'), where the quoting is not ours to follow
+            reasons.append(scan_text(ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", ""))), cwd))
+            if bad:
+                reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
         except (ValueError, OverflowError):
-            reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
+            reasons.append(Ask(GLOB_MESSAGE))
     return pick(reasons)
 
 
