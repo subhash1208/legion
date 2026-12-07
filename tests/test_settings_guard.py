@@ -659,6 +659,25 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"echo $'{body}' > notes.txt"))
 
+    def test_escapes_anywhere_get_a_decoded_copy_that_only_asks(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        bs, sq, dq = chr(92), chr(39), chr(34)
+        fwd = home.replace(bs, '/')
+        path = f'{fwd}/{bs}x2elegion/python'
+        inner = f"cp a ${sq}{dq}{sq}{dq}{sq}{path}{sq}{dq}{sq}{dq}"
+        for launcher in ('bash --norc -c', 'bash --login -c', 'bash -o pipefail -c', 'bash.exe -c',
+                         f'C:/Program{bs} Files/Git/bin/bash.exe -c', f'{dq}$SHELL{dq} -c', '$0 -c', f'b{sq}{sq}ash -c', 'mksh -c'):
+            with self.subTest(launcher=launcher):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"{launcher} {sq}{inner}"))
+        for command in (f"echo {sq}cp a {path}{sq} | bash", f"bash <<< {sq}cp a {path}{sq}",
+                        f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}",
+                        f"node -e {dq}require({sq}fs{sq}).writeFileSync({sq}{path}{sq})1{dq}", f"printf {sq}{path}{sq} | xargs touch"):
+            with self.subTest(command=command):
+                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"touch {home}{bs}work{bs}x41{bs}u0041{bs}101.txt"))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()

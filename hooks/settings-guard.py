@@ -380,21 +380,26 @@ def decode_ansi(command):
 
 def shell_scan(command, cwd):
     reasons = [scan_text(command, cwd)]
-    if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
-        try:
+    try:
+        if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
             decoded, bad = decode_ansi(command)
             reasons.append(scan_text(decoded, cwd))
-            # and, only when a nested shell runs (bash -c '... $'"'"'\x2e'), where the quoting is not ours to follow, the whole text
-            # decoded: a hit there is a guess, so it only asks
-            if re.search(r"\b(?:bash|sh|zsh|dash|ksh)\b\s+(?:-\w+\s+)*-\w*c\b|\beval\b", command):
-                nested = scan_text(ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", ""))), cwd)
-                if nested:
-                    reasons.append(nested if isinstance(nested, Ask) else Ask(nested))
             if bad:
                 reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
-        except (ValueError, OverflowError):
-            reasons.append(Ask(GLOB_MESSAGE))
+        if "$'" in command or re.search(r"\\x[0-9a-fA-F]{2}|\\[0-7]{3}|\\u[0-9a-fA-F]{4}", command):
+            reasons.append(decoded_paths(command, cwd))
+    except (ValueError, OverflowError):
+        reasons.append(Ask(GLOB_MESSAGE))
     return pick(reasons)
+
+
+def decoded_paths(command, cwd):
+    """An Ask when a word of the whole text, quotes and $' dropped and every escape decoded, resolves to a protected file. Any
+    program may decode escapes (bash -c, python -c, printf | xargs), so this guess is made whatever runs; it never blocks."""
+    copy = ANSI.sub(ansi_char, re.sub(r"[\"']", "", command.replace("$'", "")))
+    for word in re.split(r"[\s;&|<>(){}=,]+", copy):
+        if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
+            return Ask(reason)
 
 
 def scan_text(command, cwd):
