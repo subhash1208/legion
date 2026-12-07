@@ -73,7 +73,7 @@ def _judge(folder: Path) -> dict:
     prompt = PROMPT + '<questions>\n' + json.dumps(listed, indent=2) + '\n</questions>'
     argv = claude.claude_argv() + ['-p', '--output-format', 'json', '--model', 'sonnet', '--max-turns', '1']
     with tempfile.TemporaryDirectory() as empty:
-        code, stdout, stderr, timed_out = claude._run(argv, cwd=empty, env=None, prompt=prompt, timeout_s=TIMEOUT_S)
+        code, stdout, stderr, timed_out, _ = claude._run(argv, cwd=empty, env=None, prompt=prompt, timeout_s=TIMEOUT_S)
     raw = stdout if stdout.strip() else stderr
     if code != 0 or timed_out:
         return {'error': 'the judge did not finish', 'raw': raw}
