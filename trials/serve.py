@@ -2,7 +2,7 @@
 Usage: python -m trials.serve <project_results>   (prints the URL, then stops the app when stdin gives a line or EOF)
 The app's output goes to serve.log in the results folder. It is never a pipe: an unread pipe would hang the app."""
 from __future__ import annotations
-import json, os, socket, subprocess, sys, time, urllib.error, urllib.request
+import contextlib, json, os, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +57,12 @@ def stop(proc: subprocess.Popen) -> None:
         proc.wait(timeout=claude.WAIT_S)
     except subprocess.TimeoutExpired:
         pass
+    if os.name != 'nt':  # only the shell is waited for; the app it started may still hold the port for a moment
+        deadline = time.monotonic() + claude.WAIT_S
+        with contextlib.suppress(OSError):  # raised once the group is gone
+            while time.monotonic() < deadline:
+                os.killpg(proc.pid, 0)
+                time.sleep(0.05)
 
 
 def main(argv: list[str]) -> int:

@@ -36,9 +36,10 @@ class BinLegion(unittest.TestCase):
     @unittest.skipUnless(SH, 'needs sh')
     def test_old_python_gets_a_plain_message(self):
         with tempfile.TemporaryDirectory() as tmp:
-            stub = Path(tmp) / 'python3'
-            stub.write_bytes(('#!/bin/sh\nexit 1\n').encode())  # fails the 3.9 probe
-            stub.chmod(0o755)
+            for name in ('python3', 'python', 'py'):  # sh's own folder (/usr/bin) can hold any of them
+                stub = Path(tmp) / name
+                stub.write_bytes(('#!/bin/sh\nexit 1\n').encode())  # fails the 3.9 probe
+                stub.chmod(0o755)
             home = Path(tmp) / 'home'
             home.mkdir()
             env = {**os.environ, 'LEGION_HOME': home.as_posix(), 'PATH': tmp + os.pathsep + os.path.dirname(SH)}

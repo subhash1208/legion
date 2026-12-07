@@ -39,9 +39,10 @@ class LauncherTest(unittest.TestCase):
         (Path(self.legion) / 'python').write_bytes((text + '\n').encode())
 
     def no_python_path(self, empty):
-        # only sh on PATH: on Linux and macOS its folder (/usr/bin) also holds python3, so link sh alone
+        # no Python on PATH: on Linux and macOS sh's folder (/usr/bin) also holds python3, so link only what run.sh uses
         if os.name == 'nt': return empty + os.pathsep + os.path.dirname(SH)  # Git's sh folder has no Python
-        os.symlink(SH, os.path.join(empty, 'sh'))
+        for tool in ('sh', 'cat', 'grep', 'wc', 'tr', 'sed', 'head'):
+            os.symlink(SH if tool == 'sh' else shutil.which(tool), os.path.join(empty, tool))
         return empty
 
     def test_guard_runs_with_python(self):

@@ -98,6 +98,7 @@ class ExportTest(unittest.TestCase):
         (self.base / 'outside.txt').write_text('SECRET', encoding='utf-8')
         sha = subprocess.run([*GIT, 'hash-object', '-w', '--stdin'], cwd=self.root, input=b'../outside.txt',
                              capture_output=True, check=True).stdout.decode('ascii').strip()
+        self.git('config', 'core.symlinks', 'false')  # so a plain file can stand for the link on every machine
         self.git('update-index', '--add', '--cacheinfo', f'120000,{sha},link')
         (self.root / 'link').write_bytes(b'../outside.txt')  # matches the recorded link, so the tree stays clean
         self.write('README.md', 'hello')
