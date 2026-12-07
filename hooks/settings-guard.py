@@ -273,7 +273,7 @@ def touched(text, cwd, masked=None):
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
     for token in words:
         bare = not re.search(r"[\\/]", token)
-        if not bare and (re.search(DEVNAME, token, re.I) or re.match(r"/proc/(?:sys|cygdrive)(?:/|$)", token, re.I)):
+        if not bare and (re.search(DEVNAME, token, re.I) or os.name == "nt" and re.match(r"/proc/(?:sys|cygdrive)(?:/|$)", token, re.I)):
             return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason

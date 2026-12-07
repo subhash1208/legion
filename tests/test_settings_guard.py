@@ -551,12 +551,24 @@ class SettingsGuard(unittest.TestCase):
         proj = os.path.join(home, 'work')
         os.makedirs(proj)
         for command in ('cp a "x/GLOBALROOT/Device/HarddiskVolume3/y"', 'cp a /proc/sys/Device/HarddiskVolume3/x',
-                        'cp a /proc/sys/x', 'cp a /proc/cygdrive/c/x', 'cp a x/Volume{abc}/y', 'cp a "x\HarddiskVolume3\y"'):
+                        'cp a x/Volume{abc}/y', 'cp a "x\HarddiskVolume3\y"'):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home,
                                   command='git commit -m "handle GLOBALROOT and HarddiskVolume paths, Volume{x}"'))
         self.assertAllowed(run('Bash', _cwd=proj, _home=home, command='cat x/HarddiskVolume3/y'))
+
+    @unittest.skipUnless(os.name == 'nt', 'Cygwin and MSYS paths')
+    def test_the_proc_paths_are_device_paths_on_windows(self):
+        home = self.temp_home()
+        for command in ('cp a /proc/sys/x', 'cp a /proc/cygdrive/c/x'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=home, _home=home, command=command))
+
+    @unittest.skipIf(os.name == 'nt', '/proc/sys is the normal sysctl tree on Linux')
+    def test_the_proc_paths_are_not_device_paths_on_posix(self):
+        home = self.temp_home()
+        self.assertNoDecision(run('Bash', _cwd=home, _home=home, command='echo 1 > /proc/sys/x'))
 
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
