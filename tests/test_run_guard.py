@@ -38,6 +38,15 @@ class RunGuard(unittest.TestCase):
         self.assertIn(text, r.stderr.decode())
         self.assertNotIn('Traceback', r.stderr.decode())
 
+    def asked(self, r, text=''):
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'], 'ask')
+        self.assertIn(text, out['permissionDecisionReason'])
+
+    def refused(self, r):  # blocked, or sent to the user as a question: anything but allowed
+        self.assertTrue(r.returncode == 2 or r.returncode == 0 and b'"ask"' in r.stdout, (r.returncode, r.stdout, r.stderr))
+
     def allowed(self, r):
         self.assertEqual((r.returncode, r.stdout), (0, b''), r.stderr)
 
@@ -58,8 +67,30 @@ class RunGuard(unittest.TestCase):
 
     def test_unclosed_quote_is_blocked_with_a_reason(self):
         for tool in ('Bash', 'PowerShell'):
-            self.blocked(self.run_(tool, command='echo "a; surge .'), 'unmatched quote')
-            self.blocked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'unmatched quote')
+            self.asked(self.run_(tool, command='echo "a; surge .'), 'unmatched quote')
+            self.asked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'unmatched quote')
+
+    def test_a_for_loop_over_files_is_not_an_install(self):
+        self.allowed(self.run_('Bash', command='for f in *; do cat "$f"; done'))
+        self.allowed(self.run_('Bash', command='cd x && for f in *; do echo "=== $f"; cat "$f"; done; ls ../y'))
+        self.asked(self.run_('Bash', command='for f in *; do claude mcp add "$f"; done'), "can't tell which tool")
+        self.asked(self.run_('Bash', command='for f in *; do "$f"; done'), 'cannot check')
+
+    def test_unsure_long_or_quoted_commands_ask_instead_of_blocking(self):
+        nl = chr(10)
+        heredoc = ('TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) && echo "Discovered: $TS" > notes.md' + nl +
+                   "cat > team-practices.md <<'E'" + nl + "It's a team's note" + nl + 'E')
+        self.assertEqual(self.run_('Bash', command=heredoc).returncode, 0)  # checkable, or at worst a question
+        ps = ('Set-Location \'C:/p\'; $t = $env:TEMP; python report.py > "$t\before.txt" 2>&1; Get-Content "$t\before.txt"')
+        self.asked(self.run_('PowerShell', command=ps), 'cannot check')
+        git = ('git show HEAD:report.py > "$TEMP/head_report.py" && python -I -c "import sys; sys.path.insert(0,r\'$TEMP\'); '
+               'import head_report as h" && rm -rf __pycache__')
+        self.asked(self.run_('Bash', command=git), 'cannot check')
+        self.asked(self.run_('Bash', command='echo "a; surge .'), 'cannot check')
+        self.asked(self.run_('Bash', command='x' * 120000), 'cannot check')
+        self.asked(self.run_('Bash', command='claude mcp add "$X"'), "can't tell which tool")
+        self.blocked(self.run_('Bash', command='vercel --prod'), 'This would deploy')
+        self.blocked(self.run_('Bash', command='echo x > .legion/state.yaml'), 'legion run')
 
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
@@ -78,7 +109,7 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes, ship it'), 0)
         for command in ('$X .', 'printf -v X surge; $X .', '"$EDITOR" file'):
             with self.subTest(command=command):
-                self.blocked(self.run_('Bash', command=command), 'hidden in a variable')
+                self.asked(self.run_('Bash', command=command), 'hidden in a variable')
 
     def approve_install(self, target, said='yes, go ahead'):
         self.say(said)
@@ -94,26 +125,27 @@ class RunGuard(unittest.TestCase):
             return spent if len(calls) > 1 else real(command, work, spent)
         payload = {'tool_name': 'Bash', 'tool_input': {'command': 'claude mcp add ctx x'}, 'cwd': str(self.project)}
         stdin = mock.Mock(buffer=io.BytesIO(json.dumps(payload).encode()))
-        err = io.BytesIO()
+        out = io.StringIO()
         patches = (mock.patch.dict(os.environ, self.env),
                    mock.patch.object(approvals, '_within_budget', spent_second_time),
                    mock.patch.object(sys, 'path', [str(HOOK.parent)] + sys.path),
                    mock.patch.object(sys, 'stdin', stdin),
-                   mock.patch.object(sys, 'stderr', mock.Mock(buffer=err)))
+                   mock.patch.object(sys, 'stdout', out))
         with contextlib.ExitStack() as stack:  # 3.9 has no parenthesised with
             for patch in patches:
                 stack.enter_context(patch)
             with self.assertRaises(SystemExit) as raised:
                 runpy.run_path(str(HOOK), run_name='__main__')
-        self.assertEqual(raised.exception.code, 2)
-        self.assertIn('too long for Legion to check', err.getvalue().decode())
-        self.assertNotIn("can't tell which tool", err.getvalue().decode())
+        self.assertEqual(raised.exception.code, 0)  # a question, not a block
+        self.assertIn('"ask"', out.getvalue())
+        self.assertIn('too long for Legion to check', out.getvalue())
+        self.assertNotIn("can't tell which tool", out.getvalue())
 
     def test_a_variable_in_a_parent_folder_of_a_json_file_is_not_blocked(self):
         self.allowed(self.run_('Bash', command='cp -r "$SRC/src" "$SRC/package.json" "$MUT/project/"'))
 
     def test_a_real_unknown_install_keeps_its_message(self):
-        self.blocked(self.run_('Bash', command='claude mcp add "$X"'), "I can't tell which tool this installs")
+        self.asked(self.run_('Bash', command='claude mcp add "$X"'), "I can't tell which tool this installs")
 
     def test_a_command_too_long_to_read_is_blocked_with_a_plain_message(self):
         self.say('Yes, ship it')
@@ -121,9 +153,9 @@ class RunGuard(unittest.TestCase):
         for kind in ('deploy', 'spend', 'irreversible', 'install'):  # even with every yes recorded
             self.say('yes ' + kind)
             self.cli('approve', kind, '--said', 'yes ' + kind, *(['--target', 'config'] if kind == 'install' else []))
-        self.blocked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long')
-        self.blocked(self.run_('Bash', command='x' * 120000), 'Write tool')
-        self.blocked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
+        self.asked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long')
+        self.asked(self.run_('Bash', command='x' * 120000), 'cannot check')
+        self.asked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
         self.assertNotIn('This would deploy', self.run_('Bash', command='x' * 120000).stderr.decode())
 
     def test_an_ordinary_code_heredoc_is_not_a_false_deploy(self):
@@ -160,7 +192,7 @@ class RunGuard(unittest.TestCase):
                         'claude mcp add -e A=1 ctx evil -- cmd', 'claude mcp add -H "A: b" name',
                         'claude mcp add ctx x claude mcp add evil y', 'echo {} > .mcp.json', 'claude mcp add-from-claude-desktop'):
             with self.subTest(command=command):
-                self.blocked(self.run_('Bash', command=command), "I can't tell which tool this installs")
+                self.asked(self.run_('Bash', command=command), "I can't tell which tool this installs")
         self.allowed(self.run_('Bash', command='claude mcp add ctx -e A=1 -- npx x'))
 
     def test_a_second_install_hidden_in_a_substitution_is_blocked(self):
@@ -169,7 +201,7 @@ class RunGuard(unittest.TestCase):
                         'claude mcp add ctx y; x=`claude mcp add evil z`', 'claude mcp add ctx y; {claude mcp add evil z}',
                         'claude mcp add ctx y && evil=$(claude mcp add evil z)', 'claude plugins i evil'):
             with self.subTest(command=command):
-                self.blocked(self.run_('Bash', command=command))
+                self.refused(self.run_('Bash', command=command))
         self.allowed(self.run_('Bash', command='claude mcp add ctx y'))
 
     def test_installs_behind_unfolding_are_blocked(self):
@@ -177,14 +209,14 @@ class RunGuard(unittest.TestCase):
         for command in ('X=claude; $X mcp add evil z', 'echo "claude mcp add evil z" | sh', "bash -c $'claude mcp add evil z'"):
             with self.subTest(command=command):
                 self.blocked(self.run_('Bash', command=command), '--target evil')
-        self.blocked(self.run_('Bash', command='X=claude; $X mcp add "$N" z'), "I can't tell which tool this installs")
+        self.asked(self.run_('Bash', command='X=claude; $X mcp add "$N" z'), "I can't tell which tool this installs")
         self.allowed(self.run_('Bash', command='X=claude; $X mcp add ctx z'))
 
     def test_a_glob_or_variable_naming_the_mcp_config_is_blocked(self):
         self.approve_install('ctx')
         for command in ('echo x > .m*.json', 'echo x > .?cp.json', 'echo x > $f.json'):
             with self.subTest(command=command):
-                self.blocked(self.run_('Bash', command=command), "I can't tell")
+                self.asked(self.run_('Bash', command=command), "I can't tell")
         self.allowed(self.run_('Bash', command='cat *.json'))
 
     def test_hidden_by_a_continuation_or_an_escaped_letter_is_blocked(self):
@@ -212,13 +244,13 @@ class RunGuard(unittest.TestCase):
                         self.blocked(self.run_('Bash', command=command))
 
     def test_config_approval_covers_unnamed_installs(self):
-        self.blocked(self.run_('Bash', command="echo '{}' > .mcp.json"), '--target config')
-        self.blocked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
-        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')), "I can't tell")
+        self.asked(self.run_('Bash', command="echo '{}' > .mcp.json"), "can't tell")
+        self.refused(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
+        self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json')), "can't tell")
         self.allowed(self.run_('Bash', command='cat .mcp.json'))
         self.approve_install('ctx')
-        self.blocked(self.run_('Bash', command='echo {} > .mcp.json'))
-        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json')))
+        self.refused(self.run_('Bash', command='echo {} > .mcp.json'))
+        self.refused(self.run_('Write', file_path=str(self.project / '.mcp.json')))
         self.approve_install('config', 'yes, add the server')
         self.allowed(self.run_('Bash', command="echo '{}' > .mcp.json"))
         self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))
@@ -226,7 +258,7 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='claude mcp add evil y'), '--target evil')
 
     def test_stream_name_for_the_mcp_config_needs_a_yes(self):
-        self.blocked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), "I can't tell")
+        self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), "I can't tell")
 
     def test_approval_in_a_run_ends_with_the_stage(self):
         self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
@@ -418,7 +450,7 @@ class RunGuard(unittest.TestCase):
                 self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
         self.allowed(self.run_('Bash', command="legion run approve deploy --said 'yes; terraform apply'"))
         # PowerShell reads the backslash as text, so the quote closes there and `terraform apply` would run: blocked in both
-        self.blocked(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
+        self.refused(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
         for c in ('legion run status; terraform apply', 'legion run status && kubectl delete pod x',
                   'echo "a" ; terraform destroy', 'echo "a; b" ; terraform destroy',
                   'legion run approve deploy --said "ok" && terraform apply'):

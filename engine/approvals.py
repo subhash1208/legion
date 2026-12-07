@@ -573,10 +573,22 @@ def _install_targets(command, depth):
     return base + [t for t in dict.fromkeys(more) if t not in base]
 
 
+FOR_HEADER = re.compile(r'\s*for\s+\w+\s+in\b')
+
+
 def _targets(command):
     out = []
-    for raw in split_command(command):
-        if not raw.strip() or is_legion_run(raw):
+    parts = split_command(command)
+    # `for f in *` only lists words (a glob there is not an edit of .mcp.json) when the loop's own parts, up to `done`, are readers
+    plain = set()
+    for n, p in enumerate(parts):
+        if FOR_HEADER.match(p):
+            rest = parts[n + 1:]
+            body = [re.sub(r'^\s*(?:do|then|else)\s+', '', q) for q in rest[:rest.index(' done') if ' done' in rest else len(rest)]]
+            if all(not q.strip() or is_reader(q) for q in body):
+                plain.add(n)
+    for n, raw in enumerate(parts):
+        if not raw.strip() or is_legion_run(raw) or n in plain:
             continue
         _charge(20)  # each part costs about 20 word-steps of time, as in kinds
         is_install, target = (False, None) if is_reader(raw) else _install_part_target(raw)

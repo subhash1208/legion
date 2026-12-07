@@ -193,6 +193,15 @@ class Classify(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(approvals.install_targets(command), [None])
 
+    def test_a_for_loop_over_a_glob_is_not_an_install_when_its_body_only_reads(self):
+        for command in ('for f in *; do cat "$f"; done', 'cd x && for f in *; do echo "=== $f"; cat "$f"; done; ls ../y'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [])
+                self.assertEqual(approvals.kinds('Bash', {'command': command}), set())
+        for command in ('for f in *; do claude mcp add "$f"; done', 'for f in *; do rm "$f"; done'):
+            with self.subTest(command=command):
+                self.assertEqual(approvals.install_targets(command), [None])
+
     def test_install_targets_see_through_unfolding(self):
         for command, want in (('X=claude; $X mcp add evil z', ['evil']), ('echo "claude mcp add evil z" | sh', ['evil']),
                               ("bash -c $'claude mcp add evil z'", ['evil']), ('X=claude; $X mcp add "$N" z', [None])):

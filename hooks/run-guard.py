@@ -7,21 +7,18 @@ import re
 import sys
 from pathlib import Path
 
-from _hooklib import run_guard, shell_command
+from _hooklib import Ask, run_guard, shell_command
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 STATE_MESSAGE = ("The run state (.legion/state.yaml) is written only by `legion run`, never by editing it. "
                  "Use `legion run done <stage>`, `next`, `wait` or `continue` instead.")
 WHAT = {"deploy": "deploy", "spend": "spend money", "irreversible": "do something that can't be undone",
         "install": "install a plugin or MCP server"}
-UNKNOWN_INSTALL = ("I can't tell which tool this installs. Put the tool's name right after `mcp add` (or `plugin install`), "
-                   "before any flags and without quotes, or ask the user and record "
-                   '`legion run approve install --target config --said "..."`.')
+UNKNOWN_INSTALL = ("I can't tell which tool this installs, so Legion is asking you. (Naming the tool right after `mcp add` or "
+                   "`plugin install`, before any flags and without quotes, lets Legion check it.)")
 TOO_LONG = ("Legion cannot check this command: it is too long, its command is hidden in a variable, or it has an open quote, "
-            "substitution or brace, or an unmatched quote such as an apostrophe. Quote the text, write the command out, "
-            "or use the Write tool for files.")
-OVER_BUDGET = ("This command is too long for Legion to check. Split it into shorter commands, or write it to a script file "
-               "with the Write tool and run that.")
+            "substitution or brace, or an unmatched quote such as an apostrophe. So it is asking you.")
+OVER_BUDGET = "This command is too long for Legion to check, so it is asking you."
 SECRET = ("This command would print secret values into the chat, so it is blocked. If you really want to see them, ask the "
           "user to run it themselves by typing `! <the command>` in the prompt, or in their own terminal.")
 PROTECTED = r"state\.yaml"
@@ -87,13 +84,13 @@ def check(tool, args, data):
         found = approvals.under_each_dialect(reading)
         if True in found:
             return STATE_MESSAGE
-        if None in found:  # no yes can make an unchecked command safe
-            return TOO_LONG
+        if None in found:  # no recorded yes can make an unchecked command safe: ask the user
+            return Ask(TOO_LONG)
     needed = approvals.kinds(tool, args)
     if not needed:
         return None
-    if isinstance(needed, approvals.Unchecked):  # no yes can make an unchecked command safe: block it, and say why
-        return TOO_LONG
+    if isinstance(needed, approvals.Unchecked):  # no recorded yes can make an unchecked command safe: ask the user
+        return Ask(TOO_LONG)
     if "secret" in needed:  # no yes of the user's can allow Claude to print secret values
         return SECRET
     project = os.environ.get("CLAUDE_PROJECT_DIR") or (data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd())
@@ -109,12 +106,12 @@ def check(tool, args, data):
         shell = tool in ("Bash", "PowerShell", "Monitor")
         targets = (approvals.install_targets(shell_command(tool, args)) if kind == "install" and shell else []) or [None]
         if isinstance(targets, approvals.UncheckedTargets):  # out of checking budget, not an unknown tool
-            return OVER_BUDGET
+            return Ask(OVER_BUDGET)
         for target in targets:
             if approvals.allowed(run, kind, now, target):
                 continue
             if kind == "install" and not target:
-                return UNKNOWN_INSTALL
+                return Ask(UNKNOWN_INSTALL)
             extra = f" --target {target}" if kind == "install" else ""
             return (f"This would {WHAT[kind]}. Ask the user first, in plain words with the cost if any; when they say yes, "
                     f'record it with `legion run approve {kind} --said "<their words>"{extra}`.')
