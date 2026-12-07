@@ -283,6 +283,37 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, command=command, **kw))
 
+    def test_a_short_name_tilde_is_not_the_home_folder(self):
+        # Windows temp paths of long account names hold RUNNER~1; a folder really named so needs no 8.3 support
+        home = os.path.join(tempfile.mkdtemp(), 'RUNNER~1')
+        proj = os.path.join(home, 'AppData', 'my proj')
+        os.makedirs(proj)
+        fwd = proj.replace(chr(92), '/')
+        targets = [proj, fwd] + ([self.unix_style(proj)] if os.name == 'nt' else [])
+        for target in targets:
+            for command in (f'cd "{target}" && mkdir -p .legion && ls -la', f'cd "{target}" && rm -f *.o',
+                            f'mkdir -p "{target}/.legion"'):
+                with self.subTest(command=command):
+                    self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'cd {fwd.replace(" ", "")} && mkdir -p .legion'))
+        for command in ('rm -rf ~/.legion', f'cd "{home}" && rm -rf .legion', f'cd "{proj}" && rm ~/.legion/python'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    @unittest.skipUnless(os.name == 'nt', '8.3 short names are a Windows form')
+    def test_cd_to_the_short_name_of_home_still_blocks(self):
+        import ctypes
+        home = os.path.join(tempfile.mkdtemp(), 'longaccountname')
+        os.makedirs(os.path.join(home, '.legion'))
+        buf = ctypes.create_unicode_buffer(1000)
+        ctypes.windll.kernel32.GetShortPathNameW(home, buf, 1000)
+        if buf.value.casefold().endswith('longaccountname'):
+            self.skipTest('this drive has no 8.3 names')
+        for spelled, real_home in ((buf.value, home), (home, buf.value)):
+            with self.subTest(spelled=spelled):
+                self.assertBlocked(run('Bash', _cwd=tempfile.mkdtemp(), _home=real_home,
+                                       command=f'cd "{spelled}" && rm -rf .legion'))
+
     def unix_style(self, path):  # C:\dir\x -> /c/dir/x (Git Bash)
         return '/' + path[0].lower() + path[2:].replace(chr(92), '/')
 
@@ -469,9 +500,14 @@ class SettingsGuard(unittest.TestCase):
         os.makedirs(proj)
         bs = chr(92)
         guid = '{01234567-89ab-cdef-0123-456789abcdef}'
+        slashes = '//?/GLOBALROOT/Device/HarddiskVolume3/x/python'
         paths = (f'{bs}{bs}?{bs}GLOBALROOT{bs}Device{bs}HarddiskVolume3{bs}x{bs}.legion{bs}python',
                  f'{bs}{bs}.{bs}Volume{guid}{bs}x{bs}python', f'{bs}{bs}?{bs}Volume{guid}{bs}x',
-                 f'{bs}{bs}.{bs}HarddiskVolume3{bs}x{bs}python', f'//?/GLOBALROOT/Device/HarddiskVolume3/x/python')
+                 f'{bs}{bs}.{bs}HarddiskVolume3{bs}x{bs}python')
+        if os.name == 'nt':
+            paths += (slashes,)
+        else:  # on Unix //?/x is an ordinary folder named ?, so writing a file there is not refused
+            self.assertNoDecision(run('Write', _cwd=proj, _home=home, file_path=slashes, content='x'))
         for path in paths:
             with self.subTest(path=path):
                 self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f'Set-Content "{path}" x'))
@@ -716,6 +752,7 @@ class SettingsGuard(unittest.TestCase):
         self.assertBlocked(r)
         self.assertIn(b'To read them, use the Read tool.', r.stderr)
 
+    @unittest.skipUnless(os.name == 'nt', 'a drive path; the Unix form is the next test')
     def test_a_backslash_escape_in_an_unquoted_cd_target_is_not_pinned(self):
         # Bash drops the backslash, so `C:/Us\ers/..` really is the home folder
         home, proj = self.temp_home(), self.project()
@@ -730,7 +767,8 @@ class SettingsGuard(unittest.TestCase):
     @unittest.skipIf(os.name == 'nt', 'a Unix path')
     def test_a_backslash_escape_in_a_unix_cd_target_is_not_pinned(self):
         home, proj = self.temp_home(), self.project()
-        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd {home[:3]}{chr(92)}{home[3:]} && rm .legion/python'))
+        for rest in ('rm .legion/python', 'rm -rf .legion'):
+            self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'cd {home[:3]}{chr(92)}{home[3:]} && {rest}'))
 
     def test_an_escaped_letter_in_the_home_path_still_means_home(self):
         home, proj = self.temp_home(), self.project()
@@ -783,18 +821,23 @@ class SettingsGuard(unittest.TestCase):
         self.assertBlocked(run('Bash', _cwd=home, command=f'cd "{proj}" && rm .legion/python'))
 
     def test_a_cd_with_links_is_not_pinned(self):
-        proj, lh = self.project(), self.project()
+        home, lh = self.temp_home(), self.project()
+        proj = os.path.join(home, 'work')  # under home, so a .legion write is certain enough to block
+        os.makedirs(proj)
         for command in (f'cd "{proj}" && ln -s "{lh}" .legion && echo x > .legion/python',
                         f'cd "{proj}" && ln -sfn "{lh}" .legion',
                         f'cd "{proj}" && mklink /J .legion "{lh}"', f'cd "{proj}" && cmd /c mklink /J .legion "{lh}"',
                         f'cd "{proj}" && fsutil hardlink create .legion/python x',
                         f'cd "{proj}" && junction .legion "{lh}"'):
             with self.subTest(command=command):
-                self.assertBlocked(run('Bash', _cwd=proj, _legion_home=lh, command=command))
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, _legion_home=lh, command=command))
+        outside = self.project()  # not under home: only unsure, so the user is asked
+        self.assertAsk(run('Bash', _cwd=outside, _home=home, _legion_home=lh,
+                           command=f'cd "{outside}" && fsutil hardlink create .legion/python x'))
         for command in (f'cd "{proj}" && New-Item -ItemType SymbolicLink -Path .legion -Target "{lh}"',
                         f'cd "{proj}" && ni -it Junction .legion "{lh}"'):
             with self.subTest(command=command):
-                self.assertBlocked(run('PowerShell', _cwd=proj, _legion_home=lh, command=command))
+                self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, _legion_home=lh, command=command))
 
     def test_a_cd_then_a_write_through_a_link_named_legion_is_blocked(self):
         proj, lh = self.project(), self.project()

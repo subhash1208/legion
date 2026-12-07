@@ -86,7 +86,8 @@ def glob_reaches_legion(token, cwd):
     if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
         return True
     # leading segments that match the folder's path (~/*/python; PowerShell's * does match dot names)
-    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token))).replace("/", "\\").casefold().split("\\")
+    # PowerShell on Unix writes ~\x too, which only a / spelling expands there
+    pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token.replace("\\", "/")))).replace("/", "\\").casefold().split("\\")
     return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
                for h in legion_homes(cwd))
 
@@ -98,15 +99,18 @@ def home_ref(strong=False):
     """Any way a command can name the home folder: ~, $HOME, %USERPROFILE%, or the path (.../Users/name); `strong` leaves out .."""
     home = os.path.expanduser("~").replace("\\", "/").rstrip("/").split("/")
     names = r"(?:home|userprofile|homedrive|homepath)"
-    return (rf"~|{'' if strong else DOTDOT}\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
+    # a ~ between a name and a digit is a Windows short name (RUNNER~1), not the home folder
+    return (rf"(?<![\w-])~|~(?!\d)|{'' if strong else DOTDOT}\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
             + r"[\\/]+".join(map(re.escape, home[-2:])))
 
 
 def at_or_above_home(cwd):
     """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
-    home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold()
-    here = ntpath.normpath(cwd).replace("/", "\\").casefold().rstrip("\\")
-    return home == here or home.startswith(here + "\\")
+    def spellings(path):  # as written and resolved: either side may use an 8.3 short name or a link
+        path = ntpath.normpath(path)
+        return {p.replace("/", "\\").casefold().rstrip("\\") for p in (path, real(path))}
+    return any(home == here or home.startswith(here + "\\")
+               for home in spellings(os.path.expanduser("~")) for here in spellings(cwd))
 
 
 def glob_words(text):
@@ -143,7 +147,7 @@ def protected(path, cwd):
     path = plain_path(path)
     if re.match(r"[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/]", path):
         return MESSAGE  # a device path (GLOBALROOT, Volume{..}) that is not a drive path: it could be any folder, so fail closed
-    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path))))
+    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path).replace("\\", "/"))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
     homes = legion_homes(cwd)
@@ -176,7 +180,8 @@ def pin_cd(command, cwd):
         return [cwd], command
     target = m.group(1).strip("\"'")
     # shortcut: only a literal absolute path counts (C:\x, C:/x, a Unix /x, or /c/x from Git Bash on Windows); ~ or $ keeps the strict reading
-    if re.search(r"[~$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
+    # (a ~ expands only at the start of a word; inside a name it is literal, as in RUNNER~1)
+    if re.search(r"^~|[$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
         return [cwd], command
     if re.match(r"[a-z]:[\\/]", target, re.I) and os.name == "nt":
         target = ntpath.normpath(windows_name(target))
