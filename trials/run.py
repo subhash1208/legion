@@ -59,6 +59,16 @@ def _load(folder):
         return None
 
 
+def _two_stages_done(folder, run_key):
+    """stop_when for a turn: the current run has 2 stages done and is still going, so the resume check can start."""
+    def check():
+        state = _load(folder)
+        if not state or (run_key and (state.get('run_id'), state.get('work_type')) != run_key):
+            return False
+        return done_count(state) >= 2 and state.get('status') not in ('done', 'paused', 'stuck')
+    return check
+
+
 def _make_folder(name, seed: Path | None) -> tuple[Path, Path]:
     """Returns (project folder, trial root)."""
     base = Path(tempfile.gettempdir()) / 'legion-trials'
@@ -101,7 +111,8 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     reason = 'time-cap'
                     break
                 turn = claude.run_turn(folder, send, env=env, session=session, plugin_dir=plugin,
-                                       timeout_s=max(1, int(min(remaining, TURN_MAX_S))))
+                                       timeout_s=max(1, int(min(remaining, TURN_MAX_S))),
+                                       stop_when=None if resume['tried'] else _two_stages_done(folder, run_key))
                 meta['turns'] += 1
                 meta['cost_usd'] += turn.cost_usd
                 for line in turn.lines:
@@ -151,6 +162,11 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     if status == 'stuck':
                         stuck_seen.add(state.get('current'))
                     send = 'continue'
+                elif turn.stopped:  # two stages are done mid-turn: resume check in a new session
+                    resume['tried'] = True
+                    check = {'at': meta['turns'] + 1, 'base': count,
+                             'stages': [x['slug'] for x in state['stages'] if x['status'] == 'done']}
+                    session, send = None, 'continue my Legion run'
                 else:
                     answer = claude.reply_as_user(persona, turn.text)
                     questions.append({'turn': meta['turns'], 'waiting_for': state.get('waiting_for') if status == 'waiting' else None,

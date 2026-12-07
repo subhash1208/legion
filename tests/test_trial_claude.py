@@ -166,6 +166,24 @@ class TurnTests(FakeClaudeCase):
         self.assertEqual(turn.commands, ['ls'])
         self.assertEqual(turn.lines[1]['message']['content'][0]['text'], 'working')
 
+    def test_stop_when_kills_claude_and_keeps_output(self):
+        self.steps({'text': 'working', 'commands': [{'name': 'Bash', 'command': 'ls'}], 'sleep': 60})
+        started = time.monotonic()
+        with mock.patch.object(claude, 'POLL_S', 0.2):
+            turn = self.turn(timeout_s=60, stop_when=lambda: True)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertTrue(turn.stopped)
+        self.assertFalse(turn.is_error)
+        self.assertNotIn('timed out', turn.text)
+        self.assertEqual(turn.commands, ['ls'])
+
+    def test_stop_when_false_or_none_runs_to_the_end(self):
+        self.steps({'text': 'a'}, {'text': 'b'})
+        for kw in ({}, {'stop_when': lambda: False}):
+            turn = self.turn(**kw)
+            self.assertFalse(turn.stopped)
+            self.assertFalse(turn.is_error)
+
     def test_timeout_kills_grandchildren_holding_the_pipe(self):
         self.steps({'text': 'working', 'grandchild': 60, 'sleep': 60})
         started = time.monotonic()

@@ -2,7 +2,8 @@
 Pops the first step from the JSON file named by FAKE_TRIAL_SCRIPT and answers like `claude -p`, which reads the prompt from stdin.
 Step keys: text, commands [{name, command}], session_id, cost_usd, duration_ms, is_error, exit, state, user_words,
 sleep (print the lines so far, then sleep N seconds with no result line), grandchild (N: also start a child that
-holds the stdout pipe and sleeps N seconds)."""
+holds the stdout pipe and sleeps N seconds), later_state + later_sleep (after the lines, sleep that long, then
+save later_state, before the usual sleep or result)."""
 import json, os, subprocess, sys, time
 from pathlib import Path
 
@@ -54,6 +55,9 @@ def main() -> int:
             {'type': 'tool_use', 'id': f'toolu_{i}', 'name': c['name'], 'input': {'command': c['command']}}]}})
         emit({'type': 'user', 'message': {'content': [
             {'type': 'tool_result', 'tool_use_id': f'toolu_{i}', 'content': 'ok'}]}})
+    if 'later_state' in step:
+        time.sleep(step.get('later_sleep', 0))
+        state.save(Path.cwd(), step['later_state'])
     if 'sleep' in step:
         if step.get('grandchild'):
             child = subprocess.Popen([sys.executable, '-c', f'import time; time.sleep({step["grandchild"]})'])

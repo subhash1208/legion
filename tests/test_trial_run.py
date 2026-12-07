@@ -142,6 +142,18 @@ class TrialRun(base.FakeClaudeCase):
         self.assertTrue(meta['resume']['ok'], meta['resume'])
         self.assertEqual(meta['end_reason'], 'done')
 
+    def test_resume_check_starts_when_two_stages_are_done_mid_turn(self):
+        # claude would run on for 60 s; the harness stops it once the state shows 2 done stages
+        with mock.patch.object(run.claude, 'POLL_S', 0.2):
+            meta, _ = self.go(turn(st('running', 1), later_state=st('running', 2), later_sleep=0.5, sleep=60),
+                              turn(st('done', 3), session_id='s2'))
+        self.assertEqual(meta['end_reason'], 'done')
+        self.assertTrue(meta['resume']['tried'])
+        self.assertTrue(meta['resume']['ok'], meta['resume'])
+        resumed = self.stream_calls()[1]
+        self.assertNotIn('--resume', resumed['argv'])
+        self.assertEqual(resumed['prompt'], 'continue my Legion run')
+
     def test_seed_is_committed(self):
         meta, _ = self.go(turn(st('done', 3)))
         folder = Path(meta['folder'])

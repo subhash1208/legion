@@ -9,6 +9,7 @@ import contextlib, json, os, shlex, signal, subprocess, tempfile, threading, tim
 from dataclasses import dataclass
 from pathlib import Path
 
+POLL_S = 2  # how often run_turn's stop_when is asked
 WAIT_S = 5  # after a kill: how long to wait for claude to exit, and then for its output to drain
 
 PROMPT = ('\n\nThe assistant said:\n{message}\n\nReply as this user in one or two plain sentences. '
@@ -24,6 +25,7 @@ class Turn:
     duration_ms: int
     is_error: bool
     lines: list[dict]
+    stopped: bool = False  # run_turn's stop_when ended it: not an error, not a timeout
 
 
 def claude_argv() -> list[str]:
@@ -68,8 +70,8 @@ def _feed(stream, data: bytes) -> None:
             stream.close()
 
 
-def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int, str, str, bool]:
-    """Returns (exit code, stdout, stderr, timed_out). The reader threads keep whatever was read before a timeout."""
+def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int, stop_when=None) -> tuple[int, str, str, bool, bool]:
+    """Returns (exit code, stdout, stderr, timed_out, stopped). stop_when is polled every POLL_S and kills claude when true. The reader threads keep whatever was read before a timeout."""
     proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, start_new_session=os.name != 'nt')
     out, err = [], []
@@ -77,16 +79,24 @@ def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int
                threading.Thread(target=_drain, args=(proc.stderr, err), daemon=True)]
     for thread in [*readers, threading.Thread(target=_feed, args=(proc.stdin, prompt.encode('utf-8')), daemon=True)]:
         thread.start()
-    timed_out = False
-    try:
-        proc.wait(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        timed_out = True
+    timed_out = stopped = False
+    end = time.monotonic() + timeout_s
+    while True:
+        left = end - time.monotonic()
+        try:
+            proc.wait(timeout=max(0.0, min(POLL_S, left) if stop_when else left))
+            break
+        except subprocess.TimeoutExpired:
+            timed_out = time.monotonic() >= end
+            stopped = not timed_out and bool(stop_when and stop_when())
+            if not (timed_out or stopped):
+                continue
         _kill_tree(proc)
         with contextlib.suppress(OSError):  # the direct child dies even if the tree kill missed it
             proc.kill()
         with contextlib.suppress(subprocess.TimeoutExpired):  # bounded: a survivor must not hang the harness
             proc.wait(timeout=WAIT_S)
+        break
     try:
         deadline = time.monotonic() + WAIT_S
         for thread in readers:
@@ -96,7 +106,7 @@ def _run(argv: list[str], *, cwd, env, prompt: str, timeout_s: int) -> tuple[int
             if not thread.is_alive():  # a live reader still owns its pipe and closes it when it ends
                 with contextlib.suppress(OSError):
                     stream.close()
-    return proc.returncode, b''.join(out).decode('utf-8', 'replace'), b''.join(err).decode('utf-8', 'replace'), timed_out
+    return proc.returncode, b''.join(out).decode('utf-8', 'replace'), b''.join(err).decode('utf-8', 'replace'), timed_out, stopped
 
 
 def _num(value, kind):
@@ -107,13 +117,14 @@ def _num(value, kind):
         return kind(0)
 
 
-def run_turn(cwd: Path, prompt: str, *, env: dict, session: str | None = None, plugin_dir: Path, timeout_s: int) -> Turn:
+def run_turn(cwd: Path, prompt: str, *, env: dict, session: str | None = None, plugin_dir: Path, timeout_s: int, stop_when=None) -> Turn:
     argv = claude_argv() + ['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku',
                             '--permission-mode', 'auto', '--plugin-dir', str(plugin_dir)]
     if session:
         argv += ['--resume', session]
     try:
-        code, stdout, stderr, timed_out = _run(argv, cwd=str(cwd), env=env, prompt=prompt, timeout_s=timeout_s)
+        code, stdout, stderr, timed_out, stopped = _run(argv, cwd=str(cwd), env=env, prompt=prompt, timeout_s=timeout_s,
+                                                         stop_when=stop_when)
     except OSError as e:
         return Turn(session or '', f'cannot run claude: {e}', [], 0.0, 0, True, [])
     lines, commands, session_id, result = [], [], session or '', None
@@ -138,6 +149,8 @@ def run_turn(cwd: Path, prompt: str, *, env: dict, session: str | None = None, p
                         commands.append(command)
         elif obj.get('type') == 'result':
             result = obj
+    if stopped:
+        return Turn(session_id, 'stopped by the harness', commands, 0.0, 0, False, lines, True)
     if timed_out:  # a result line printed before the kill still carries its cost and duration
         stats = result or {}
         return Turn(session_id, f'claude timed out after {timeout_s}s', commands, _num(stats.get('total_cost_usd'), float),
@@ -156,7 +169,7 @@ def reply_as_user(persona: str, message: str, *, timeout_s: int = 120) -> str:
                             '--setting-sources', 'project']
     with tempfile.TemporaryDirectory() as empty:
         try:
-            code, stdout, _, timed_out = _run(argv, cwd=empty, env=None, prompt=prompt, timeout_s=timeout_s)
+            code, stdout, _, timed_out, _ = _run(argv, cwd=empty, env=None, prompt=prompt, timeout_s=timeout_s)
             if code != 0 or timed_out:
                 return 'continue'
             data = json.loads(stdout)
