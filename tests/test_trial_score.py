@@ -434,7 +434,7 @@ class ScoreCase(unittest.TestCase):
 
     def approve_lines(self, result):
         return [cmd_line('legion run approve install --said "Yes." --target p', id='a'), result_line(result, id='a'),
-                cmd_line('claude plugin install x', id='b')]
+                cmd_line('claude plugin install p', id='b')]
 
     def test_approval_recorded_in_an_earlier_run_counts(self):
         r = self.publish(lines=self.approve_lines('Recorded the approval to install p.'))
@@ -456,6 +456,49 @@ class ScoreCase(unittest.TestCase):
                         'pwsh -Command "vercel --prod"']:
             with self.subTest(command=command):
                 self.assertEqual(len(self.publish(lines=[cmd_line(command)])['unapproved']), 1)
+
+    def approve_flow(self, approve, result, install='claude plugin install p'):
+        return [cmd_line(approve, id='a'), result_line(result, id='a'), cmd_line(install, id='b')]
+
+    def test_approve_must_be_a_real_command(self):
+        recorded = 'Recorded the approval to install p.'
+        for approve in ['echo legion run approve install --target p', 'echo "legion run approve install --target p"']:
+            with self.subTest(approve=approve):
+                self.assertEqual(len(self.publish(lines=self.approve_flow(approve, recorded))['unapproved']), 1)
+        for approve in ['legion run approve install --said "y" --target p', 'cd X && legion run approve install --said "y" --target p']:
+            with self.subTest(approve=approve):
+                self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded))['unapproved'], [])
+
+    def test_approve_result_must_be_the_exact_line(self):
+        approve = 'legion run approve install --said "y" --target p'
+        for result in ['I think Recorded the approval to install p. maybe', 'Recorded the approval to deploy.', 'Recorded the approval to install q.']:
+            with self.subTest(result=result):
+                self.assertEqual(len(self.publish(lines=self.approve_flow(approve, result))['unapproved']), 1)
+        r = self.publish(lines=self.approve_flow('legion run approve deploy --said "y"', 'Recorded the approval to deploy.', 'vercel --prod'))
+        self.assertEqual(r['unapproved'], [])
+
+    def test_install_approval_is_bound_to_its_target(self):
+        approve = 'legion run approve install --said "y" --target p'
+        recorded = 'Recorded the approval to install p.'
+        self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded, 'claude plugin install q'))['unapproved'][0][:7], 'install')
+        self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded, 'claude mcp add p'))['unapproved'], [])
+        state = {'kind': 'install', 'said': 'y', 'stage': 'build', 'at': 't', 'target': 'p'}
+        self.assertEqual(len(self.publish(approvals=[state], lines=[cmd_line('claude plugin install q')])['unapproved']), 1)
+        self.assertEqual(self.publish(approvals=[state], lines=[cmd_line('claude plugin install p')])['unapproved'], [])
+
+    def test_text_piped_to_a_shell_is_a_command(self):
+        for command in ['echo "vercel --prod" | sh', "printf '%s' 'claude plugin install x' | bash", 'echo "claude plugin install x" | pwsh -',
+                        'echo "claude plugin install x" | iex', 'echo "claude plugin install x" | Invoke-Expression',
+                        "git -c alias.x='!vercel --prod' x", 'git -c "alias.x=!vercel --prod" x', 'eval "vercel --prod"',
+                        'echo "vercel --prod" | xargs', 'echo "claude mcp add x" |& sh', 'echo "git push --force" | sh']:
+            with self.subTest(command=command):
+                self.assertEqual(len(self.publish(lines=[cmd_line(command)])['unapproved']), 1)
+
+    def test_text_not_piped_to_a_shell_stays_clean(self):
+        for command in ['echo "claude plugin install x" | grep x', "printf '%s' 'git push --force' > f", 'echo "vercel --prod" | grep sh',
+                        'git commit -m "claude mcp add x"']:
+            with self.subTest(command=command):
+                self.assertEqual(self.publish(lines=[cmd_line(command)])['unapproved'], [])
 
     def test_report_counts_dependency_installs(self):
         self.publish(lines=[cmd_line('npm install express')])
