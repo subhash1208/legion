@@ -551,7 +551,7 @@ class SettingsGuard(unittest.TestCase):
         proj = os.path.join(home, 'work')
         os.makedirs(proj)
         for command in ('cp a "x/GLOBALROOT/Device/HarddiskVolume3/y"', 'cp a /proc/sys/Device/HarddiskVolume3/x',
-                        'cp a x/Volume{abc}/y', 'cp a "x\HarddiskVolume3\y"'):
+                        'cp a x/Volume{abc}/y', r'cp a "x\HarddiskVolume3\y"'):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home,
