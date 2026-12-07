@@ -8,7 +8,7 @@ fixes that.
 
 ## The setup script
 
-In your cloud environment settings, find the box called "Setup script" and paste these two lines:
+In your cloud environment settings, find the box called "Setup script" and paste these three lines:
 
 ```
 rm -rf /tmp/legion
@@ -33,7 +33,7 @@ If the install fails, the cloud session will not start. This is on purpose: a ha
 ## Safety mode
 
 Cloud mode picks **manual**, the safest choice: Claude asks before it acts. To pick another, add `--security automatic`
-(or `sandboxed`) to the second line, for example `sh /tmp/legion/install.sh --cloud --security automatic`.
+(or `sandboxed`) to the third line, for example `sh /tmp/legion/install.sh --cloud --security automatic`.
 
 ## Never paste secrets
 

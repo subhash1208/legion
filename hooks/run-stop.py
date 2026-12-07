@@ -59,7 +59,7 @@ def main():
     if run["nudges"] > MAX_NUDGES and then:  # the run stays done; forget the request so later stops pass
         run["then_request"] = None
         state.save(project, run)
-        say({"systemMessage": f"Legion stopped: setup is done but the original request was not started. Tell me to start it."})
+        say({"systemMessage": "Legion stopped: setup is done but the original request was not started. Tell me to start it."})
         return
     if run["nudges"] > MAX_NUDGES:
         run["status"] = "stuck"
