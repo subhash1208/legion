@@ -44,9 +44,6 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(out['permissionDecision'], 'ask')
         self.assertIn(text, out['permissionDecisionReason'])
 
-    def refused(self, r):  # blocked, or sent to the user as a question: anything but allowed
-        self.assertTrue(r.returncode == 2 or r.returncode == 0 and b'"ask"' in r.stdout, (r.returncode, r.stdout, r.stderr))
-
     def allowed(self, r):
         self.assertEqual((r.returncode, r.stdout), (0, b''), r.stderr)
 
@@ -80,8 +77,8 @@ class RunGuard(unittest.TestCase):
         nl = chr(10)
         heredoc = ('TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) && echo "Discovered: $TS" > notes.md' + nl +
                    "cat > team-practices.md <<'E'" + nl + "It's a team's note" + nl + 'E')
-        self.assertEqual(self.run_('Bash', command=heredoc).returncode, 0)  # checkable, or at worst a question
-        ps = ('Set-Location \'C:/p\'; $t = $env:TEMP; python report.py > "$t\before.txt" 2>&1; Get-Content "$t\before.txt"')
+        self.allowed(self.run_('Bash', command=heredoc))
+        ps = (r'Set-Location C:/p; $t = $env:TEMP; python report.py > "$t\before.txt" 2>&1; Get-Content "$t\before.txt"')
         self.asked(self.run_('PowerShell', command=ps), 'cannot check')
         git = ('git show HEAD:report.py > "$TEMP/head_report.py" && python -I -c "import sys; sys.path.insert(0,r\'$TEMP\'); '
                'import head_report as h" && rm -rf __pycache__')
@@ -197,11 +194,14 @@ class RunGuard(unittest.TestCase):
 
     def test_a_second_install_hidden_in_a_substitution_is_blocked(self):
         self.approve_install('ctx')
-        for command in ('claude mcp add ctx y; echo $(claude mcp add evil z)', 'claude mcp add ctx y; (claude mcp add evil z)',
-                        'claude mcp add ctx y; x=`claude mcp add evil z`', 'claude mcp add ctx y; {claude mcp add evil z}',
-                        'claude mcp add ctx y && evil=$(claude mcp add evil z)', 'claude plugins i evil'):
+        for command in ('claude mcp add ctx y; echo $(claude mcp add evil z)', 'claude mcp add ctx y; x=`claude mcp add evil z`',
+                        'claude mcp add ctx y && evil=$(claude mcp add evil z)'):
             with self.subTest(command=command):
-                self.refused(self.run_('Bash', command=command))
+                self.asked(self.run_('Bash', command=command), "can't tell which tool")
+        for command in ('claude mcp add ctx y; (claude mcp add evil z)', 'claude mcp add ctx y; {claude mcp add evil z}',
+                        'claude plugins i evil'):
+            with self.subTest(command=command):
+                self.blocked(self.run_('Bash', command=command), '--target evil')
         self.allowed(self.run_('Bash', command='claude mcp add ctx y'))
 
     def test_installs_behind_unfolding_are_blocked(self):
@@ -245,12 +245,12 @@ class RunGuard(unittest.TestCase):
 
     def test_config_approval_covers_unnamed_installs(self):
         self.asked(self.run_('Bash', command="echo '{}' > .mcp.json"), "can't tell")
-        self.refused(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
+        self.asked(self.run_('PowerShell', command=r'Set-Content C:\p\.claude.json "{}"'))
         self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json')), "can't tell")
         self.allowed(self.run_('Bash', command='cat .mcp.json'))
         self.approve_install('ctx')
-        self.refused(self.run_('Bash', command='echo {} > .mcp.json'))
-        self.refused(self.run_('Write', file_path=str(self.project / '.mcp.json')))
+        self.asked(self.run_('Bash', command='echo {} > .mcp.json'))
+        self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json')))
         self.approve_install('config', 'yes, add the server')
         self.allowed(self.run_('Bash', command="echo '{}' > .mcp.json"))
         self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json')))
@@ -450,7 +450,7 @@ class RunGuard(unittest.TestCase):
                 self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
         self.allowed(self.run_('Bash', command="legion run approve deploy --said 'yes; terraform apply'"))
         # PowerShell reads the backslash as text, so the quote closes there and `terraform apply` would run: blocked in both
-        self.refused(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
+        self.asked(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
         for c in ('legion run status; terraform apply', 'legion run status && kubectl delete pod x',
                   'echo "a" ; terraform destroy', 'echo "a; b" ; terraform destroy',
                   'legion run approve deploy --said "ok" && terraform apply'):
