@@ -19,7 +19,9 @@ PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 # An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
-ABS = r"(?<![\w.~$%})\]\ue000-\ue00e])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
+MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
+ABS = r"(?<![\w.~$%})\]" + chr(MASK) + "-" + chr(MASK + len(LITERAL) - 1) + r"])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
 # A device path (\\?\, \\.\, \??\ ... GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
 # Only the prefix is matched: the device names count inside such a word, not in a sentence that mentions them.
 DEVICE = r"[\\/]{2,}[?.][\\/]+|[\\/]\?\?[\\/]"
@@ -201,8 +203,6 @@ def pin_cd(command, cwd):
     return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
 
 
-LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
-MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
 
 
 def mask_quoted(text):
@@ -243,7 +243,7 @@ def touched(text, cwd, masked=None):
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
     # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
-    literal_mask = re.search("[-]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
+    literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
     text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
                              masked, flags=re.I))
     flat_rel = text_rel.replace(chr(92), "")

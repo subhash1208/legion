@@ -537,7 +537,7 @@ class SettingsGuard(unittest.TestCase):
         os.makedirs(proj)
         fwd = home.replace(chr(92), '/')
         for q in ('"', "'"):
-            for sep in (';', '=', '(', ' ', ',', ')'):
+            for sep in ' ~[{?}](),=;&|<>':  # every character mask_quoted hides
                 command = f'echo x > {q}proj{sep}{fwd}/.legion/python{q}'
                 with self.subTest(command=command):
                     self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
