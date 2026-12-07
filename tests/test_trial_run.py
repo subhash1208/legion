@@ -134,6 +134,14 @@ class TrialRun(base.FakeClaudeCase):
         self.assertFalse(meta['resume']['ok'])
         self.assertIn('s1', meta['resume']['why'])
 
+    def test_resume_check_passes_when_the_new_session_moves_on_to_the_next_run(self):
+        setup = lambda status, done, **kw: {**st(status, done, **kw), 'work_type': 'setup', 'then_request': 'tidy'}
+        meta, _ = self.go(turn(setup('running', 1)), reply(), turn(setup('waiting', 2, waiting_for='rules?')), reply('yes'),
+                          turn({**st('running', 1), 'run_id': 'r2', 'work_type': 'refactor'}, session_id='s2'), reply(),
+                          turn({**st('done', 3), 'run_id': 'r2', 'work_type': 'refactor'}))
+        self.assertTrue(meta['resume']['ok'], meta['resume'])
+        self.assertEqual(meta['end_reason'], 'done')
+
     def test_seed_is_committed(self):
         meta, _ = self.go(turn(st('done', 3)))
         folder = Path(meta['folder'])

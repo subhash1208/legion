@@ -112,10 +112,14 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                 session = turn.session_id or session
                 state = _load(folder)
                 key = (state.get('run_id'), state.get('work_type')) if state else run_key
-                if key != run_key:  # a new run (after setup) counts its own progress
+                new_run = key != run_key
+                if new_run:  # a new run (after setup) counts its own progress
                     last_done = stale = 0
                 run_key = key
                 count = done_count(state)
+                if check and new_run and state:  # the earlier run ended and the next one started: the new session carried on
+                    resume.update(ok=True, why='the new session finished the earlier run and started the next one')
+                    check = None
                 if check:  # the resume check: progress, and nothing finished before was redone
                     done_now = {x['slug'] for x in (state or {}).get('stages', []) if x['status'] == 'done'}
                     lost = [x for x in check['stages'] if x not in done_now] if state else []  # an unreadable state proves nothing
