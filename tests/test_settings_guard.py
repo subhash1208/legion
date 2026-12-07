@@ -531,6 +531,33 @@ class SettingsGuard(unittest.TestCase):
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/.legion/python{q}'))
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'echo x > {q}{fwd}/a (b), c=d; e/../.legion/python{q}'))
 
+    def test_no_absolute_path_starts_inside_a_masked_quoted_word(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        for q in ('"', "'"):
+            for sep in (';', '=', '(', ' ', ',', ')'):
+                command = f'echo x > {q}proj{sep}{fwd}/.legion/python{q}'
+                with self.subTest(command=command):
+                    self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        pua = chr(0xE000)
+        under = f'echo {pua} > "{fwd}/work/.legion/x.md"'
+        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=under))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=under.replace(pua, 'a')))
+
+    def test_device_names_inside_path_words_block_but_prose_passes(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        for command in ('cp a "x/GLOBALROOT/Device/HarddiskVolume3/y"', 'cp a /proc/sys/Device/HarddiskVolume3/x',
+                        'cp a /proc/sys/x', 'cp a /proc/cygdrive/c/x', 'cp a x/Volume{abc}/y', 'cp a "x\HarddiskVolume3\y"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home,
+                                  command='git commit -m "handle GLOBALROOT and HarddiskVolume paths, Volume{x}"'))
+        self.assertAllowed(run('Bash', _cwd=proj, _home=home, command='cat x/HarddiskVolume3/y'))
+
     @unittest.skipIf(os.name == 'nt', 'a double slash is a Unix spelling')
     def test_a_double_slash_path_into_the_legion_home_is_blocked(self):
         home = self.temp_home()

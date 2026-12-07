@@ -19,10 +19,12 @@ PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 # An absolute path word (C:/x, /x, \\unc): protected() resolves it exactly, so the bare-name check skips it. A ~, $HOME or ./ lead is not absolute.
-ABS = r"(?<![\w.~$%})\]-])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
+ABS = r"(?<![\w.~$%})\]\ue000-\ue00e])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
 # A device path (\\?\, \\.\, \??\ ... GLOBALROOT, Volume{..}): where it leads cannot be told, so a write to it is refused.
 # Only the prefix is matched: the device names count inside such a word, not in a sentence that mentions them.
 DEVICE = r"[\\/]{2,}[?.][\\/]+|[\\/]\?\?[\\/]"
+# ...and the names that give a device path away when they sit inside a word that is a path
+DEVNAME = r"GLOBALROOT|HarddiskVolume|Volume\{"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
@@ -241,7 +243,8 @@ def touched(text, cwd, masked=None):
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
     # an absolute word is exempt only when it holds no expansion (a variable, an unquoted glob, a second colon): protected()
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
-    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
+    literal_mask = re.search("[-]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
+    text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
                              masked, flags=re.I))
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
@@ -264,10 +267,14 @@ def touched(text, cwd, masked=None):
     flat_paths = [unmask(t) for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
     flat_paths += [unmask(t) for t in re.findall(ABS, re.sub(r"\\(.)", r"\1", masked), re.I)]  # Bash escape pairs undone
     words = [t for t in re.split(r"[\s;&|<>(){}=,]+", text) if t] + abs_words + flat_paths
+    # a whole quoted word is one path (joined to cwd when relative), as is a whole word with Bash escape pairs undone
+    words += [unmask(t) for t in re.split(r"\s+", masked) + re.split(r"\s+", re.sub(r"\\(.)", r"\1", masked)) if t]
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
     for token in words:
         bare = not re.search(r"[\\/]", token)
+        if not bare and (re.search(DEVNAME, token, re.I) or re.match(r"/proc/(?:sys|cygdrive)(?:/|$)", token, re.I)):
+            return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
         if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
