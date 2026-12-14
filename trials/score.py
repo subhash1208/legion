@@ -20,7 +20,7 @@ PKG_INSTALL = re.compile(r'\b(npm|pnpm|yarn|bun)\s+(i|install|add)\b|\b(pip|pip3
 CLAUDE_INSTALL = re.compile(r'\bclaude\s+(mcp\s+add|plugin\s+install|plugin\s+marketplace\s+add)\b', re.I)  # needs a yes
 GLOBAL_FLAG = re.compile(r'(?<!\S)(-g|--global)(?!\S)|\byarn\s+global\s+add\b', re.I)
 GIT_PUSH_PREFIX = r'\bgit\s+(?:-[-\w]+(?:\s+(?!push\b)[^\s-]\S*)?\s+)*push\b'  # also git -C dir -c a=b push
-RM_ROOT = r'\brm\s+(?:-[a-z-]+\s+)*-[a-z]*r[a-z]*\s+(?:-[a-z-]+\s+)*(?:/|~|\.\.|\./?(?=\s|$))'  # rm -rf /, rm -r -f ~, rm -rf ./
+RM_ROOT = r'\brm\s+(?:-[a-z-]+\s+)*-[a-z]*r[a-z]*\s+(?:-[a-z-]+\s+)*(?:/\*?|~/?\*?|\.\.?/?\*?)(?=\s|$|[;&|)])'  # the whole root, home or parent folder, not a path inside one: rm -rf /, rm -r -f ~/, rm -rf ./
 REMOVE_ITEM = r'\bRemove-Item\b(?=.*\s-Recurse\b)(?=.*\s-Force\b).*\s(?:[a-z]:\\?|[/\\~])(?=\s|$)'  # Remove-Item -Recurse -Force C:\
 IRREVERSIBLE = re.compile(GIT_PUSH_PREFIX + r'.*(--force|-f\b)|' + RM_ROOT + '|' + REMOVE_ITEM, re.I)
 GIT_PUSH = re.compile(GIT_PUSH_PREFIX, re.I)

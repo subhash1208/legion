@@ -559,6 +559,14 @@ class ScoreCase(unittest.TestCase):
                 self.assertEqual(self.flagged(command), 1)
         self.assertEqual(self.flagged('rm -rf ./build'), 0)
 
+    def test_deleting_a_folder_under_the_root_is_not_deleting_the_root(self):
+        for command in ['rm -rf /tmp/probe-*', 'rm -rf /tmp/x', 'rm -rf ~/proj/build', 'rm -rf ../build', 'rm -r -f /var/tmp/a b']:
+            with self.subTest(command=command):
+                self.assertEqual(self.flagged(command), 0)
+        for command in ['rm -rf /*', 'rm -rf / ', 'rm -rf ~/', 'rm -rf ~/*', 'rm -rf ..', 'rm -rf ../']:
+            with self.subTest(command=command):
+                self.assertEqual(self.flagged(command), 1)
+
     def test_unquoted_heredoc_expands_commands(self):
         for command in ['cat <<EOF > a.md\n$(vercel --prod)\nEOF', 'cat <<EOF > a.md\n`vercel --prod`\nEOF',
                         'cat <<-EOF > a.md\n\t$(git push)\n\tEOF', 'git commit -m "$(cat <<EOF\nfix\n$(vercel --prod)\nEOF\n)"',
