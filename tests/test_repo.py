@@ -9,13 +9,11 @@ def text(rel):
 
 
 class RepoTest(unittest.TestCase):
-    def test_license_is_gpl3(self):
-        self.assertIn('GNU GENERAL PUBLIC LICENSE', text('LICENSE'))
-        self.assertIn('Version 3, 29 June 2007', text('LICENSE'))
-
-    def test_output_exception(self):
-        self.assertIn("Anything Legion generates or places in a user's project belongs to that user, "
-                      "who may license it as they wish.", text('LICENSE-EXCEPTION.md'))
+    def test_license_is_apache2(self):
+        self.assertIn('Apache License', text('LICENSE'))
+        self.assertIn('Version 2.0, January 2004', text('LICENSE'))
+        self.assertIn('Copyright 2026 Subhash Medaka', text('NOTICE'))
+        self.assertFalse((ROOT / 'LICENSE-EXCEPTION.md').exists())
 
     def test_gitignore_keeps_private_files_out(self):
         lines = text('.gitignore').splitlines()

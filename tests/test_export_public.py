@@ -237,17 +237,17 @@ class ChecklistTest(unittest.TestCase):
     def test_checklist_order(self):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
-        keys = ['Trials report passed', 'LICENSE-EXCEPTION.md', 'tools/export_public.py', 'CODEOWNERS',
+        keys = ['Trials report passed', 'tools/export_public.py', 'CODEOWNERS',
                 'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
                 'CLA Assistant', 'Make the repo public', 'cloud session', 'Tag `v0.1.0`']
-        self.assertEqual(len(items), 12)
+        self.assertEqual(len(items), 11)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
         self.assertIn('python -m trials.score', items[0])
-        self.assertIn('@OWNER', items[3])
-        self.assertIn('.github/workflows/pr-checks.yml', items[7])
-        self.assertIn('.github/CODEOWNERS', items[7])
+        self.assertIn('@OWNER', items[2])
+        self.assertIn('.github/workflows/pr-checks.yml', items[6])
+        self.assertIn('.github/CODEOWNERS', items[6])
 
 
 if __name__ == '__main__':

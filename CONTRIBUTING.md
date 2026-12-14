@@ -12,7 +12,7 @@ Thanks for helping. Every idea is welcome.
 - Run the tests (Python 3.9 or newer): `python -m unittest discover -s tests`
 - Run the public-content check: `python tools/check_public.py`
 - On your first PR, a bot asks you to sign the Contributor License Agreement (CLA). You keep the
-  copyright to your work. The CLA lets the project use it under the project's licenses.
+  copyright to your work. The CLA lets the project use it under the project's license.
 
 ## Moving a plugin pin
 Community plugins are pinned to a reviewed commit in `.claude-plugin/marketplace.json`. To move one:
@@ -34,8 +34,7 @@ the `legion` command out of your real `~/.local/bin`. `--dry-run` only prints wh
 tests use a fake `claude` and need none of this: `python -m unittest discover -s tests`.
 
 ## License
-Legion is licensed under GPL-3.0 (`LICENSE`), with an added permission that makes everything Legion
-generates in your own projects yours (`LICENSE-EXCEPTION.md`).
+Legion is licensed under the Apache License 2.0 (`LICENSE`, with credit in `NOTICE`). What Legion generates in your own projects is yours.
 
 ## Try it locally
 Do not load the plugin from the folder you are editing: its settings guard protects its own files.
