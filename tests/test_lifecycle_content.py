@@ -182,6 +182,7 @@ class LifecycleContent(unittest.TestCase):
 
     def test_go_live_offer_question_exact(self):
         text = self.light_text('go-live-offer')
+        self.assertIn('Your whole reply is these three lines and nothing else', text)
         self.assertIn('Want to put this on the internet now?', text)
         self.assertIn('Put these changes live at <url>?', text)
 

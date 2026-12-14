@@ -51,7 +51,15 @@ Ask one question with `legion run wait "<question>"`:
 - When `live` is not true, the question is `Want to put this on the internet now?`
 - When `live` is true, the question is exactly `Put these changes live at <url>?`
 
-The message shown with the question is short and plain: one or two sentences on what was built and whether the tests pass, then the question, what "yes" leads to (Legion helps pick where to host it and shows the cost before anything is paid) and what "not now" means (nothing is put online; `/legion:deploy` any time). File names, commands, status codes, stage names and agent names stay out of that message; they are in `.legion/`.
+Your whole reply is these three lines and nothing else, with no heading, list or recap before or after:
+
+```
+<one plain sentence: what was built and whether its tests pass>
+<the question>
+Yes: I help pick where to host it and show the cost before anything is paid. Not now: nothing goes online, and you can ask me any time.
+```
+
+If the owner must know a risk before answering (something untested, a security problem), add it to the first line in everyday words. Everything else you built, decided or skipped stays in `.legion/`. No file names, commands, status codes, stage names or technical terms.
 
 When the user answers, run `legion run continue`. Keep their answer in their words. When `live` is true and they said yes, ask the follow-up only now: `legion run wait "Are the host, <host>, and this address still right?"`, then `legion run continue`.
 

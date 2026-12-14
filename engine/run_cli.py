@@ -109,9 +109,20 @@ def start(project, args, root) -> int:
     return 0
 
 
+# Printed with the list because the composer picks from this output; without it a small page got the 28-stage mvp.
+HOW_TO_PICK = """
+How to pick (by size and risk; new code alone is not a reason for a bigger one; when two fit, take the smaller):
+- express: one small, clear thing described in a sentence or two (a to-do page, a script, a small API, one screen)
+- bugfix, refactor, security-patch, infra, deploy: when the request is that kind of change
+- poc: only to find out whether something is possible
+- mvp: a new product with several features, or open questions about who it is for
+- feature, classic, enterprise: a feature in a real product whose design others depend on"""
+
+
 def work_types(root) -> int:
     for name, wt in graph.load_work_types(root).items():
         print(f'{name} ({wt.get("depth", "")}): {wt["description"]}')
+    print(HOW_TO_PICK)
     return 0
 
 
@@ -233,7 +244,10 @@ def wait(project, run, question) -> int:
         return 1
     run['status'], run['waiting_for'] = 'waiting', question
     state.save(project, run)
-    print('Waiting for the user. Ask them, then run: legion run continue')
+    # said here, right before the reply is written: a rule in a stage file did not stop a long report around the question
+    print('Waiting for the user. End your turn now. Reply with the question you just recorded and nothing else: no heading, '
+          'recap, list or notes, unless the stage file tells you to show something with it. When they answer, run: '
+          'legion run continue')
     return 0
 
 
