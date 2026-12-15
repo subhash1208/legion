@@ -30,7 +30,7 @@ What each line does:
    and sets up Legion's safety rules. The two optional helpers (memory and step-by-step thinking) are skipped, because
    they need a newer Node.js than the cloud has. Legion works without them.
 
-The setup script runs when the cloud computer is prepared. Legion's release checklist confirms how often that is.
+The setup script runs when the cloud computer is prepared. When that is, and how often, is not yet confirmed; step 10 of the [release checklist](release-checklist.md) tests it.
 
 If the install fails, the cloud session will not start. This is on purpose: a half-installed safety layer is worse than none. To see why, open the setup log on the environment's page and look for a line starting with "Problem:".
 

@@ -13,11 +13,16 @@ This guide is for anyone, technical or not. Setup takes a few minutes and mostly
 | Node.js | optional (only two extra helpers need it: memory and step-by-step thinking) | 26 |
 | Git | any version | |
 
-The installer installs Python 3.14 only when Python is missing or older than 3.9. If you have Python 3.9 or 3.10 it
-leaves it alone and adds a note, because those versions no longer get security fixes. Without Node, the installer
-skips the two extra helpers and carries on.
+The installer always sets mise's global defaults to Node 26 and Python 3.14, even if you already have Python 3.9 or
+newer. It does not remove your own Python or Node, but the defaults change which versions your terminal uses (see
+[Why mise](#why-mise)). If you have Python 3.9 or 3.10, the installer adds a note that those versions no longer get
+security fixes. The two extra helpers (memory and step-by-step thinking) need Node 24 or newer; without it the
+installer skips them with a plain note and carries on.
 
-You do not need administrator rights for the tools mise installs (more on mise below).
+You do not need administrator rights for the tools mise installs (more on mise below). The one exception is mise
+itself: on Debian or Ubuntu the installer enables the mise package repository through `extrepo`, and on Fedora it
+enables the jdxcode/mise COPR repository. Both steps need sudo (administrator rights). They run only when mise is not
+already installed.
 
 ## Install in one command
 Download or clone Legion, open a terminal in its folder, and run the line for your system.
@@ -25,7 +30,9 @@ Download or clone Legion, open a terminal in its folder, and run the line for yo
 - **Windows (PowerShell):** `powershell -ExecutionPolicy Bypass -File install.ps1`
 - **macOS, Linux, WSL2:** `sh install.sh`
 
-Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing anything.
+Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing anything. On macOS, Linux and WSL2 it
+previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mise, Node, Python, Claude Code) and not
+the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
 subhash1208/legion`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing). It does not
@@ -54,11 +61,20 @@ Plugins written by other people are locked to a version the Legion team has revi
 cannot reach your machine without a review. Details: `docs/pinned-plugins.md`.
 
 ## Why mise
-mise is one small tool that installs the right Node 26 and Python 3.14 for you, without administrator rights and
-without touching the Python or Node your other projects use. Legion's safety checks run in a plain shell that does not
-read your personal startup files, so they need to find Python by themselves. The installer therefore puts mise's
-"shims" folder on your PATH. The PATH is the list of folders your computer searches when you type a program name;
-a shim is a tiny stand-in that points to the right version.
+mise is one small tool that installs Node 26 and Python 3.14 for you, without administrator rights. The installer runs
+`mise use -g node@26 python@3.14`, which sets them as mise's global defaults. Your own Python and Node installs are kept.
+Projects that set their own versions with mise (for example in a `.mise.toml` file) keep using those.
+
+Legion's safety checks (its hooks) run in a plain shell that does not read your personal startup files, so they need
+to find Python by themselves. The installer therefore puts mise's "shims" folder on your PATH. The PATH is the list of
+folders your computer searches when you type a program name; a shim is a tiny stand-in that points to the right
+version. On macOS, Linux and WSL2 the installer adds the shims folder to the front of your PATH in your shell profile,
+so new terminals use the mise versions by default. On Windows it adds the folder to the end of your user Path, so a
+Python or Node that comes earlier on your Path still runs first for `python` and `node`.
+
+Legion's hooks run on the Python the installer finds first through mise and saves in `~/.legion/python`, so they use
+that known Python and not whichever one is first on your PATH. The checks need Python 3.9 or newer; 3.14 is the
+recommended version.
 
 ## Running it again
 Safe any time. A second run checks each step, reports `Already done, nothing changed.` and changes nothing. If a step
@@ -130,6 +146,36 @@ it asks are in the [README](../README.md#setting-up-a-project).
 - It never pipes a download straight into a shell: downloads are saved to a file first, then run.
 - It never weakens your security: it only adds safety rules, never removes yours, and keeps one backup of your settings
   (`settings.json.legion-backup`) before the first change.
+
+## Undo
+Removing Legion does not remove Git, mise, Node, Python or Claude Code; remove those with the tool you installed them
+with. To undo Legion's own changes, do each step below. Each one is independent.
+
+- **Turn Legion off:** `claude plugin disable legion`. To remove a plugin completely, run `claude plugin uninstall`
+  with its id from [What each step does](#what-each-step-does), for example `claude plugin uninstall legion@legion`.
+- **Marketplaces:** `claude plugin marketplace remove legion`. The installer also adds `claude-plugins-official` when
+  you do not have it; remove that one only if you do not use the other plugins from it.
+- **Memory and thinking helpers:** `claude mcp remove memory --scope user` and
+  `claude mcp remove sequential-thinking --scope user`.
+- **Safety rules, main model and security mode:** all are written to `settings.json` in your Claude folder
+  (`~/.claude`, or the folder named by `CLAUDE_CONFIG_DIR`). Before the first change the installer copies the file to
+  `settings.json.legion-backup` in the same folder. Copying the backup back over `settings.json` restores the file as
+  it was before Legion, but it also drops any change you made to that file after the install.
+- **Legion's folder:** delete `~/.legion` (or the folder named by `LEGION_HOME`). It holds Legion's code copy
+  (`app`), the helper programs (`mcp`), your saved answers (`profile.json`), the security mode record
+  (`security.json`), the record of agent and model settings (`applied.json`), the pinned Python (`python`) and the
+  memory file (`memory.jsonl`). Deleting it also deletes that
+  memory, so copy it first if you want to keep it.
+- **The `legion` command:** delete `legion` in `~/.local/bin` (and `legion.cmd` there on Windows), or in the folder
+  named by `LEGION_BIN`.
+- **Agents:** delete the `legion-*.md` files in `~/.claude/agents/` that Legion wrote. Each one has a line starting
+  with `<!-- legion-routed`. Legion never touches an agent file of yours.
+- **Shell profile (macOS, Linux, WSL2):** the installer adds one block to one file: `~/.zprofile` for zsh,
+  `~/.bash_profile` or `~/.profile` for bash, and `~/.profile` for other shells. Delete the lines from
+  `# legion: mise shims` down to `# legion: end mise shims`.
+- **Windows user Path:** remove `%LOCALAPPDATA%\mise\shims` from your user Path (Environment Variables in System
+  settings). The installer may also have added `%USERPROFILE%\.local\bin`; keep that one if `claude` still needs it.
+- **mise defaults:** `mise unuse -g node python` removes the global Node and Python versions the installer set.
 
 ## Later
 For Python projects Legion will suggest `uv` during project setup. The installer does not install it.

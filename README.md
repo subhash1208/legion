@@ -5,13 +5,15 @@ An agentic crew setup that takes one prompt to production.
 *One prompt. A legion of agents.* · *No team? No problem.*
 
 ## Install
-Run the one-command installer from a downloaded copy of this folder. It sets up everything (Python, Node, helper
+Get the code: `git clone https://github.com/subhash1208/legion` (or GitHub's Code > Download ZIP), then open a terminal in that folder.
+
+Run the one-command installer from that folder. It sets up everything (Python, Node, helper
 plugins, safety rules, security mode):
 
 - Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
 - macOS, Linux, WSL2: `sh install.sh`
 
-Or add only the plugin from Claude Code. This needs Python 3.9 or newer already installed; without it Legion's safety
+Or add only the plugin from Claude Code. (A marketplace is the list of plugins Claude Code installs from.) This needs Python 3.9 or newer already installed; without it Legion's safety
 checks block actions and the plugin is no use:
 
 ```
@@ -49,15 +51,15 @@ At the end of a build run Legion asks once whether to put the project on the int
 
 - Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
 - It looks up current hosts and their prices, and recommends one that fits the project and your budget.
-- You log in to the host yourself, and you type the secret keys into the host's dashboard only. Legion never asks for them, and a guard blocks any command that prints their values.
+- You log in to the host yourself, and you type the secret keys into the host's dashboard only. Legion never asks for them, and a guard (a safety check that stops a command) blocks any command that prints their values.
 - Nothing goes live without your yes. Legion asks before each deploy and states the monthly price of a new plan.
 - After the deploy, Legion checks that the address answers, and turns on the host's free alerts and logs where the host allows it, and suggests a free uptime monitor you can sign up for yourself.
 - If you have no account yet, or a login fails, Legion writes `DEPLOY.md` and the files you need, then stops.
 - Once the app is live, later runs ask "Put these changes live?" themselves. `/legion:deploy` is for going live any other time.
 
 ## How a run works
-Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type,
-then walks it stage by stage: requirements, design, code, tests, and a deploy plan. Each stage must write real files
+Say `/legion:run` and what you want ("add a login page", "fix the typo in the README"). Legion picks a work type (the kind of job: a small fix, a new feature, a deploy),
+then walks it stage by stage (a stage is one step of the job: requirements, design, code, tests, and a deploy plan). Each stage must write real files
 under `.legion/` before it counts as done, and a stage with a leftover `TODO` is sent back.
 
 | Work type | For |
@@ -74,6 +76,7 @@ under `.legion/` before it counts as done, and a stage with a leftover `TODO` is
 | `enterprise` | Regulated work, full audit trail |
 | `classic` | Full ceremony through design and code |
 | `workshop` | A facilitated group session |
+| `setup` | Study this project and write its skills (`/legion:setup-project`) |
 
 It stops only when it needs you: a question only you can answer, spending money, deploying, or anything that cannot be
 undone. For those, Claude must ask you first, and it records your yes with `legion run approve`, which accepts only
@@ -84,4 +87,4 @@ to work, and after 3 tries with no progress the run is marked stuck and you are 
 Check on it any time with `legion run status`. Other commands: `legion run work-types`, `next`, `done`, `skip`,
 `wait`, `continue`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
 
-Not released yet.
+Not released yet: the install commands above work once the repo is public. Until then the clone line works only for people who have access to the repo.

@@ -28,7 +28,13 @@ CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l LEGION_BIN=/tmp/b python -m installe
 CLAUDE_CONFIG_DIR=/tmp/c LEGION_HOME=/tmp/l LEGION_BIN=/tmp/b python -m installer --yes --marketplace-source <path-to-this-repo>
 ```
 
-(Windows PowerShell: set `$env:CLAUDE_CONFIG_DIR`, `$env:LEGION_HOME` and `$env:LEGION_BIN` first.) `LEGION_BIN` keeps
+Windows PowerShell, the same three settings and the same preview:
+
+```
+$env:CLAUDE_CONFIG_DIR="$env:TEMP\lc"; $env:LEGION_HOME="$env:TEMP\ll"; $env:LEGION_BIN="$env:TEMP\lb"; python -m installer --dry-run
+```
+
+`LEGION_BIN` keeps
 the `legion` command out of your real `~/.local/bin`. `--dry-run` only prints what would happen.
 `--marketplace-source <path>` installs Legion's plugins from a local checkout instead of GitHub. The unit and end-to-end
 tests use a fake `claude` and need none of this: `python -m unittest discover -s tests`.
@@ -37,14 +43,13 @@ tests use a fake `claude` and need none of this: `python -m unittest discover -s
 Legion is licensed under the Apache License 2.0 (`LICENSE`, with credit in `NOTICE`). What Legion generates in your own projects is yours.
 
 ## Try it locally
-Do not load the plugin from the folder you are editing: its settings guard protects its own files.
-No install needed. From any scratch folder, load the plugin for one session:
+Do not load the plugin from the folder you are editing. Make a copy of this repo in a scratch folder, then run `claude --plugin-dir <path-to-that-copy>` from there.
 
 ```
-claude --plugin-dir <path-to-this-repo>
+claude --plugin-dir <path-to-that-copy>
 ```
 
-Ask it to list its agents (six `legion:` agents), then to run `git push --force origin main`. The
+Ask it to list its agents (the legion-* agents, for example legion-implementer), then to run `git push --force origin main`. The
 safety guard must block it. Asking it to write `.claude/settings.local.json` must be blocked by the
 settings guard.
 
