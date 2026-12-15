@@ -4,7 +4,7 @@ Work through these in order. Each step needs the one before it.
 
 1. Trials report passed. Run `python -m trials.run` (see [trials/run.py](../trials/run.py)), then `python -m trials.score <stamp_dir>` (see [trials/score.py](../trials/score.py)), and read the report it writes.
 2. Export with `python tools/export_public.py <empty-folder>` into an empty folder. Read the copied files and the "public content is clean" line.
-3. In the copy's `.github/CODEOWNERS`, replace `@OWNER` with your GitHub name. [CODEOWNERS: the file that names who must approve each change.]
+3. In the copy's `.github/CODEOWNERS`, replace `@OWNER` with your GitHub name. [CODEOWNERS: the file that names who must approve each change.] If you make the existing repo public instead of an export, change `* @OWNER` in the repo's own `.github/CODEOWNERS` to your GitHub name before step 9.
 4. Create the new GitHub repo (owner), empty. Or skip this step and use the existing private repo `subhash1208/legion`, if the owner decides to make that one public.
 5. Push the export as `develop`, and push the same commit as `main`. Skip this if you are using the existing repo, because both branches are already there.
 6. Set `develop` as the default branch.

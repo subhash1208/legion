@@ -100,7 +100,7 @@ class SkillsFormat(unittest.TestCase):
 
     def test_start_follows_the_spec_order(self):
         text = self.read('start')
-        steps = ["Hi, I'm ***", 'user_name=', 'Subhash Medaka, the architect of Legion, asks me to call him boss', 'Pro or Max',
+        steps = ["Hi, I'm ***", 'user_name=', 'What would you like me to call you?', 'Pro or Max',
                  '`legion machine`', '`legion security`', 'only where I truly need you', 'long tasks',
                  'project folder']
         positions = [text.find(s) for s in steps]

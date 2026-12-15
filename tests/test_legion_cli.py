@@ -1,5 +1,5 @@
 import io, json, tempfile, unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from installer import legion_cli
@@ -64,6 +64,13 @@ class LegionCli(unittest.TestCase):
         self.assertIn('Max plan', out)
         self.assertIn('model: claude-sonnet-5-5', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
         self.assertIn('nothing changed', cli(self.home, 'apply', env=env)[1])
+
+    def test_bare_run_points_to_help(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = legion_cli.main(['run'], env={})
+        self.assertEqual(code, 2)
+        self.assertIn('legion run --help', err.getvalue())
 
     def test_from_claude(self):
         self.assertTrue(legion_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))

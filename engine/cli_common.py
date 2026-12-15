@@ -5,7 +5,7 @@ import argparse, sys
 class Quiet(argparse.ArgumentParser):
     def error(self, message):
         self.print_usage(sys.stderr)
-        print(f'{self.prog}: {message}', file=sys.stderr)
+        print(f'{self.prog}: {message}\nTry: {self.prog} --help', file=sys.stderr)
         raise SystemExit(2)
 
 

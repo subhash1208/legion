@@ -8,6 +8,13 @@ from .runner import Runner
 from . import security
 from .paths import legion_home
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):  # a usage error gets a pointer to help, and still exits 2
+        self.print_usage(sys.stderr)
+        print(f'{self.prog}: {message}\nTry: {self.prog} --help', file=sys.stderr)
+        raise SystemExit(2)
+
+
 NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
 BAD_PROFILE = ('Your Legion profile could not be read. Run `legion profile set agent_name=... address=... plan=...` '
                'to rewrite it, or /legion:start in Claude Code.')
@@ -40,8 +47,8 @@ def confirm(question: str) -> bool:
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(prog='legion', description="Show or change Legion's settings.")
-    sub = p.add_subparsers(dest='cmd', required=True)
+    p = Parser(prog='legion', description="Show or change Legion's settings.")
+    sub = p.add_subparsers(dest='cmd', required=True, parser_class=Parser)
     prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
     prof.add_argument('action', nargs='?', choices=['set'])
     prof.add_argument('pairs', nargs='*', metavar='name=value')
