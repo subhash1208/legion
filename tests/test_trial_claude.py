@@ -19,7 +19,7 @@ def shape(line):
 class FakeClaudeCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        self.addCleanup(self.remove_dir, tmp)
         self.dir = Path(tmp.name)
         self.script = self.dir / 'steps.json'
         self.args_log = self.dir / 'args.log'
@@ -42,6 +42,17 @@ class FakeClaudeCase(unittest.TestCase):
             for pid in self.pids.read_text(encoding='utf-8').split():
                 with contextlib.suppress(OSError):
                     os.kill(int(pid), signal.SIGTERM)
+
+    def remove_dir(self, tmp):
+        """Remove the temp folder; on Windows a just-killed process can hold it for a moment, so retry."""
+        for attempt in range(40):
+            try:
+                tmp.cleanup()
+                return
+            except OSError:
+                if attempt == 39:
+                    raise
+                time.sleep(0.25)
 
     def turn(self, prompt='hello', timeout_s=60, **kw):
         return claude.run_turn(self.work, prompt, env=dict(os.environ), plugin_dir=self.dir / 'plugin',
