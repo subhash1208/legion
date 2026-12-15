@@ -19,6 +19,12 @@ class PluginTest(unittest.TestCase):
         m = load('.claude-plugin/plugin.json')
         self.assertEqual((m['name'], m['license'], m['version']), ('legion', 'Apache-2.0', '0.1.0'))
 
+    def test_helper_plugins_come_with_the_plugin(self):
+        listed = {p['name'] for p in load('.claude-plugin/marketplace.json')['plugins']}
+        deps = load('.claude-plugin/plugin.json')['dependencies']
+        self.assertEqual(set(deps), {'ponytail', 'property-based-testing', 'mutation-testing'})
+        self.assertLessEqual(set(deps), listed)  # bare names resolve in Legion's own marketplace
+
     def test_marketplace_lists_plugin(self):
         plugins = load('.claude-plugin/marketplace.json')['plugins']
         self.assertTrue([p for p in plugins if p['name'] == 'legion' and p['source'] == './'])
