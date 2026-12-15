@@ -28,8 +28,9 @@ Download or clone Legion, open a terminal in its folder, and run the line for yo
 Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing anything.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion`, then `claude plugin install legion@legion`. That adds only the Legion plugin; the one command above
-sets up everything. Without Python 3.9 or newer, Legion blocks actions until you run the installer or turn it off with
+subhash1208/legion`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing). It does not
+set Legion's safety floor or security mode, add the `legion` command to your own terminal, or add the memory and thinking
+tools; the one command above sets up everything. Without Python 3.9 or newer, Legion blocks actions until you run the installer or turn it off with
 `claude plugin disable legion`.
 
 ## What each step does

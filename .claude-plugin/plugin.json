@@ -4,5 +4,6 @@
   "description": "An agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Legion contributors" },
   "license": "Apache-2.0",
+  "dependencies": ["ponytail", "property-based-testing", "mutation-testing"],
   "keywords": ["agents", "sdlc", "lifecycle", "subagents", "skills", "hooks", "safety", "production"]
 }
