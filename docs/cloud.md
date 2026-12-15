@@ -6,6 +6,10 @@ fixes that.
 
 **This works once Legion is public.** Until then the cloud computer cannot download it.
 
+**Not yet tested.** The setup-script route below has not been tried in a real cloud session. Step 10 of the [release checklist](release-checklist.md) is where that gets tested.
+
+**Why not the Plugins page on claude.ai?** The Plugins page on claude.ai skips any plugin that ships a top-level `bin/` folder, because those programs would run without showing on the admin approval screen. Legion needs `bin/legion` (every skill runs through it), so Legion cannot be added there. Use the setup script below instead.
+
 ## The setup script
 
 In your cloud environment settings, find the box called "Setup script" and paste these three lines:
