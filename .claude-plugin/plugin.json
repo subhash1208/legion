@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "An agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Legion contributors" },
-  "license": "GPL-3.0-only",
+  "license": "Apache-2.0",
   "keywords": ["agents", "sdlc", "lifecycle", "subagents", "skills", "hooks", "safety", "production"]
 }
