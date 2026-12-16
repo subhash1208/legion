@@ -13,7 +13,7 @@ settings files or anything in Legion's folder yourself.
 1. **Names, both ways.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. Type the three stars exactly as plain text. What would you
    like to call me? And what's your name?" Save both: `legion profile set agent_name=<my name> user_name=<their
    name>` (quote a name that has spaces). If they give only one, ask for the other.
-2. **How to address them.** Say: "Fun fact: Legion's designer, Subhash Medaka, calls his agent Hex, and Hex calls him boss. What would you like me to call you? A first name is fine." Save it: `legion profile set address=<what they chose>`.
+2. **How to address them.** Say: "Fun fact: Legion's designer, Subhash Medaka, calls his agent Hex, and Hex calls him boss. I'll call you <their name>, but tell me if you'd prefer something else, like boss or a nickname." Save it right away with `legion profile set address=<their name>`, and do not wait for an answer. Then carry straight on to step 3's question. If their reply to step 3 also says what to call them, update with `legion profile set address=<that>`.
 3. **Plan.** Ask whether they have Claude Pro or Max. Explain: "Claude Code can't see your plan, and it decides which
    models do which job, so heavier work goes to stronger models on Max." Save: `legion profile set plan=pro` (or
    `plan=max`). If they don't know, suggest checking claude.ai settings, and use pro until then.
@@ -25,7 +25,9 @@ settings files or anything in Legion's folder yourself.
      because loosening security can only be done by them, never from chat. Wait until they say it's done, then
      check again with `legion security`.
 6. **Approval rules.** Say as a statement: "I always stop before spending money, deploying, or anything that can't be undone, and otherwise only where I truly need you. You can change that any time with /legion:settings." Save `legion profile set approvals=needed` without asking.
-7. **First project.** In two or three sentences, say Legion is best for long tasks, building something from a single prompt, and steering from the phone while it works. Then ask: "If you have a project folder or repo to start with, tell me; if not, say skip." If they name one, save it: `legion profile set project=<folder or repo>`. If they say skip, do not save a project. Say the basic setup is done. Then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."
+7. **First project.** In two or three sentences, say Legion is best for long tasks, building something from a single prompt, and steering from the phone while it works. Then ask: "If you have a project folder or repo to start with, tell me; if not, say skip." Say the basic setup is done in both cases.
+   - If they named a project: save it with `legion profile set project=<folder or repo>`, then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."
+   - If they said skip: do not save a project, and do not make that offer. Say instead: "You can run /legion:setup-project in any project folder later."
 
 Then run `legion apply` and tell the user the one line it prints, if any. Finally, ask the `legion-memory-updater`
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the
