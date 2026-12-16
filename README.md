@@ -1,5 +1,7 @@
 # Legion
 
+Designed by [Subhash Medaka](https://github.com/subhash1208).
+
 An agentic crew setup that takes one prompt to production.
 
 *One prompt. A legion of agents.* · *No team? No problem.*

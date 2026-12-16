@@ -109,6 +109,11 @@ class SkillsFormat(unittest.TestCase):
         for field in ('agent_name', 'user_name', 'address', 'plan', 'lite', 'security', 'approvals', 'project'):
             self.assertIn(field, text.split('legion-memory-updater')[1])  # every answer goes to memory too
 
+    def test_start_credits_the_designer(self):
+        text = self.read('start')
+        for s in ('Subhash Medaka, calls his agent Hex', 'Legion was designed by Subhash Medaka'):
+            self.assertIn(s, text)
+
     def test_run_conductor_skill(self):
         text = self.read('run')
         subs = set(re.findall(r'`legion run (\w[\w-]*)', text))

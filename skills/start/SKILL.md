@@ -13,7 +13,7 @@ settings files or anything in Legion's folder yourself.
 1. **Names, both ways.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. Type the three stars exactly as plain text. What would you
    like to call me? And what's your name?" Save both: `legion profile set agent_name=<my name> user_name=<their
    name>` (quote a name that has spaces). If they give only one, ask for the other.
-2. **How to address them.** Say: "Some people like to be called "boss". What would you like me to call you? A first name is fine." Save it: `legion profile set address=<what they chose>`.
+2. **How to address them.** Say: "Fun fact: Legion's designer, Subhash Medaka, calls his agent Hex, and Hex calls him boss. What would you like me to call you? A first name is fine." Save it: `legion profile set address=<what they chose>`.
 3. **Plan.** Ask whether they have Claude Pro or Max. Explain: "Claude Code can't see your plan, and it decides which
    models do which job, so heavier work goes to stronger models on Max." Save: `legion profile set plan=pro` (or
    `plan=max`). If they don't know, suggest checking claude.ai settings, and use pro until then.
@@ -31,3 +31,4 @@ Then run `legion apply` and tell the user the one line it prints, if any. Finall
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the
 security mode, approvals, and the first project. The profile file stays the source of truth; memory is so later
 sessions and agents can recall them. Tell them that `/legion:settings` changes any of these answers later.
+Say as the last line of setup: "Legion was designed by Subhash Medaka. Enjoy."

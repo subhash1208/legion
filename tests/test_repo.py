@@ -15,6 +15,9 @@ class RepoTest(unittest.TestCase):
         self.assertIn('Copyright 2026 Subhash Medaka', text('NOTICE'))
         self.assertFalse((ROOT / 'LICENSE-EXCEPTION.md').exists())
 
+    def test_readme_credits_the_designer(self):
+        self.assertIn('Designed by [Subhash Medaka](https://github.com/subhash1208)', text('README.md'))
+
     def test_gitignore_keeps_private_files_out(self):
         lines = text('.gitignore').splitlines()
         for entry in ('settings.local.json', '*.jsonl', '.env*', '!.env.example', '.public-check.local', '__pycache__/'):
