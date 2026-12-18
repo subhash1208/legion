@@ -283,6 +283,30 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=os.path.join(home, 'legion-test'), _home=home, command=command))
 
+    def test_heredoc_body_skipped_only_for_cat(self):
+        home = os.path.join(tempfile.mkdtemp(), 'h')
+        os.makedirs(os.path.join(home, 'work', 'app'))
+        os.makedirs(os.path.join(home, '.legion'))
+        cwd = os.path.join(home, 'work', 'app')
+        fwd = home.replace(chr(92), '/')
+        cases = [  # (command, expected): cat writes its body as prose; any program that runs the body is checked as before
+            (f'cd {fwd}/work/app && mkdir -p .legion/a && cat > .legion/a/f.md <<\'EOF\'\nkind: x\nsee {fwd} and cd later\nEOF', 'allow'),
+            ("bash <<'EOF'\ncd ~\necho x > .legion/python\nEOF", 'block'),
+            (f'sh <<EOF\ncd {fwd} && echo x > .legion/security.json\nEOF', 'block'),
+            ("bash -s <<'EOF'\ncd $HOME; rm .legion/security.json\nEOF", 'block'),
+            ("python - <<'EOF'\nimport os; os.chdir(os.path.expanduser('~')); open('.legion/python','w').write('x')\nEOF", 'block'),
+            ("cd ~ && cat > .legion/python <<'EOF'\nx\nEOF", 'block'),
+            (f"cat > {fwd}/.legion/python <<'EOF'\nx\nEOF", 'block'),
+            ("cat <<'EOF' | bash\ncd ~\necho x > .legion/python\nEOF", 'block'),
+        ]
+        for command, want in cases:
+            with self.subTest(command=command):
+                result = run('Bash', _cwd=cwd, _home=home, _legion_home=os.path.join(home, '.legion'), command=command)
+                if want == 'allow':
+                    self.assertAllowed(result)
+                else:
+                    self.assertBlocked(result)
+
     def test_reading_the_plugins_files_with_select_object_passes(self):
         root = os.path.join(tempfile.mkdtemp(), 'plugin')
         self.assertNoDecision(run('PowerShell', _plugin_root=root, _cwd=self.project(),

@@ -19,6 +19,7 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
+CAT = re.compile(r"(?:\S*[\\/])?cat(?:\.exe)?$", re.I)  # cat, /bin/cat, cat.exe
 LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
 MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
 # An absolute path word (C:/x, /x, //unc): protected() resolves it exactly, so the bare-name check skips it. A word that starts
@@ -108,8 +109,12 @@ def home_ref(strong=False):
 
 
 def without_heredocs(command):
-    """command with the body of each heredoc removed: a body is text written to a file, not a command the shell reads."""
-    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", r"\1", command, flags=re.S)
+    """command with the body of each heredoc that `cat` receives removed: cat writes it to a file, so it is text, not a command.
+    Any other receiver (bash, python...) runs the body, and a cat piped on (cat <<EOF | bash) runs it too, so those stay."""
+    def strip(m):
+        receiver = re.split(r"[;|&()\n]", m.string[:m.start()])[-1].split()  # the command segment that holds this <<
+        return m.group(1) if receiver and CAT.match(receiver[0]) and "|" not in m.group(1) else m.group(0)
+    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", strip, command, flags=re.S)
 
 
 def at_or_above_home(cwd):
