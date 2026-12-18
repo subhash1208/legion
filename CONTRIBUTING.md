@@ -11,8 +11,8 @@ Thanks for helping. Every idea is welcome.
 ## Before you open a PR
 - Run the tests (Python 3.9 or newer): `python -m unittest discover -s tests`
 - Run the public-content check: `python tools/check_public.py`
-- On your first PR, a bot asks you to sign the Contributor License Agreement (CLA). You keep the
-  copyright to your work. The CLA lets the project use it under the project's license.
+- By opening a PR you agree that your contribution is released under the project's license (Apache 2.0,
+  section 5). You keep the copyright to your work. There is no separate agreement to sign.
 
 ## Moving a plugin pin
 Community plugins are pinned to a reviewed commit in `.claude-plugin/marketplace.json`. To move one:
