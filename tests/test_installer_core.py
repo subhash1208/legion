@@ -48,6 +48,15 @@ class UiTest(unittest.TestCase):
         self.assertEqual(u.choose('q', opts), 'b')  # empty input re-asked, not defaulted
         self.assertIsNone(ui.Ui(False, False, read=fail_read).choose('q', opts))
 
+    def test_choose_returns_none_on_eof(self):
+        def eof(prompt): raise EOFError
+        self.assertIsNone(ui.Ui(False, True, out=lambda s: None, read=eof).choose('q', [('a', 'x'), ('b', 'y')]))
+
+    def test_ask_yes_no_returns_default_on_eof(self):
+        def eof(prompt): raise EOFError
+        self.assertTrue(ui.Ui(False, True, out=lambda s: None, read=eof).ask_yes_no('x', default=True))
+        self.assertFalse(ui.Ui(False, True, out=lambda s: None, read=eof).ask_yes_no('x'))
+
     def test_step_prints_title_and_why(self):
         lines = []
         ui.Ui(True, False, out=lines.append).step(2, 4, 'Add plugins', 'These add skills')
