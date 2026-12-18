@@ -95,6 +95,14 @@ function Update-SessionPath {
 # Legion's hooks run through Git's sh.
 function Test-HookSh {
     if (Test-Cmd 'sh') { return $true }
+    # Git may live in any folder (D:\Git): look next to git.exe (cmd\ or mingw64\bin\) first.
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git -and $git.Source) {
+        $gitDir = Split-Path $git.Source -Parent
+        foreach ($root in @((Split-Path $gitDir -Parent), (Split-Path (Split-Path $gitDir -Parent) -Parent))) {
+            if ($root -and ((Test-Path (Join-Path $root 'bin\sh.exe')) -or (Test-Path (Join-Path $root 'usr\bin\sh.exe')))) { return $true }
+        }
+    }
     foreach ($d in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs")) {
         if ($d -and (Test-Path (Join-Path $d 'Git\usr\bin\sh.exe'))) { return $true }
         if ($d -and (Test-Path (Join-Path $d 'Git\bin\sh.exe'))) { return $true }
