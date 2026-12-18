@@ -92,6 +92,9 @@ class StepTest(unittest.TestCase):
         self.assertIn('Node.js 24 or newer was not found', o.message)
         self.assertIn('optional', o.message)
 
+    def test_step_says_what_skipping_node_costs(self):
+        self.assertIn('(Node is optional: without it the memory and thinking helpers are skipped)', prereqs.STEP.why)
+
     def test_python_3_9_and_3_10_work_with_one_note_and_no_prompt(self):
         for v in ('3.9.18', '3.10.14'):
             run = Fake({**GOOD, 'python3': Result(0, f'Python {v}', '')})
