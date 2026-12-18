@@ -94,5 +94,5 @@ def step_prereqs(ctx: Context) -> Outcome:
     return Outcome(Status.ALREADY, ' '.join(['Git, Python and Claude Code are in place.'] + notes))
 
 
-STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python and Claude Code (Node is optional); this only looks, it installs nothing.',
+STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python and Claude Code (Node is optional: without it the memory and thinking helpers are skipped); this only looks, it installs nothing.',
             True, step_prereqs)

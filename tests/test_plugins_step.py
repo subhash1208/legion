@@ -114,7 +114,15 @@ class PluginsTest(unittest.TestCase):
         self.assertNotEqual(o.status, Status.FAILED)
 
     def test_dry_run_changes_nothing(self):
-        d = DryRunner()
+        class ReadsFromFake(DryRunner):  # reads come from a fake claude, never from the real machine's plugins
+            def __init__(self, fake):
+                super().__init__()
+                self.fake = fake
+
+            def run(self, argv, *, changes=False, timeout=600, env=None):
+                return super().run(argv, changes=True) if changes else self.fake.run(argv, timeout=timeout, env=env)
+
+        d = ReadsFromFake(FakeClaude())
         o, _ = go(d)
         self.assertTrue(d.planned)
         self.assertEqual(o.status, Status.DONE)

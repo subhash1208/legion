@@ -115,6 +115,20 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('ok=False', out)
         self.assertIn('https://code.claude.com/docs/en/setup', out)
 
+    def test_hook_sh_found_next_to_git_in_custom_folder(self):
+        # Git installed in a custom folder (D:\Git) with sh only under usr\bin
+        git_root = self.tmp / 'Git'
+        (git_root / 'cmd').mkdir(parents=True)
+        (git_root / 'cmd' / 'git.exe').write_bytes(b'')
+        (git_root / 'usr' / 'bin').mkdir(parents=True)
+        (git_root / 'usr' / 'bin' / 'sh.exe').write_bytes(b'')
+        out = self.driver(
+            "$env:Path = '%s;C:\\Windows\\System32'\n"
+            "$env:ProgramFiles = '%s'\n${env:ProgramFiles(x86)} = '%s'\n"
+            "$env:LOCALAPPDATA = '%s'\n"
+            "'found=' + (Test-HookSh)\n" % (git_root / 'cmd', self.tmp / 'nope', self.tmp / 'nope', self.tmp / 'nope'))
+        self.assertIn('found=True', out)
+
     def test_no_yes_non_interactive_installs_nothing(self):
         r = ps(['-NonInteractive', '-File', str(SCRIPT)], env={'LEGION_FAKE_MISSING': 'git,mise,claude'})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)

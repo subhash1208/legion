@@ -19,6 +19,7 @@ SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
+CAT = re.compile(r"(?:\S*[\\/])?cat(?:\.exe)?$", re.I)  # cat, /bin/cat, cat.exe
 LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
 MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
 # An absolute path word (C:/x, /x, //unc): protected() resolves it exactly, so the bare-name check skips it. A word that starts
@@ -49,6 +50,9 @@ READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
+# Read-only listings of tools, matched by their leading words (any words may follow).
+LISTINGS = {tuple(s.split()) for s in ("claude plugin list", "claude plugin marketplace list", "claude mcp list", "claude --version",
+                                       "mise ls", "mise which", "mise --version", "which", "where", "command -v")}
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MESSAGE = "Settings are changed only through 'legion security' in your own terminal."
 PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
@@ -102,6 +106,15 @@ def home_ref(strong=False):
     # a ~ between a name and a digit is a Windows short name (RUNNER~1), not the home folder
     return (rf"(?<![\w-])~|~(?!\d)|{'' if strong else DOTDOT}\$\{{?{names}\b|%{names}%|\$env:{names}\b|"  # .. climbs toward home
             + r"[\\/]+".join(map(re.escape, home[-2:])))
+
+
+def without_heredocs(command):
+    """command with the body of each heredoc that `cat` receives removed: cat writes it to a file, so it is text, not a command.
+    Any other receiver (bash, python...) runs the body, and a cat piped on (cat <<EOF | bash) runs it too, so those stay."""
+    def strip(m):
+        receiver = re.split(r"[;|&()\n]", m.string[:m.start()])[-1].split()  # the command segment that holds this <<
+        return m.group(1) if receiver and CAT.match(receiver[0]) and "|" not in m.group(1) else m.group(0)
+    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", strip, command, flags=re.S)
 
 
 def at_or_above_home(cwd):
@@ -175,7 +188,7 @@ def pin_cd(command, cwd):
     m = re.match(CD_LEAD, command, re.I)
     # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
     # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes
-    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", command), re.I)) != 1 or re.search(LINKS, command, re.I) or (
+    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", without_heredocs(command)), re.I)) != 1 or re.search(LINKS, command, re.I) or (
             "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
         return [cwd], command
     target = m.group(1).strip("\"'")
@@ -235,7 +248,9 @@ def touched(text, cwd, masked=None, plain=None):
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
     # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
-    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), text, re.I)
+    # (a heredoc body is text written to a file: a home name or a cd word in it is prose, so the home checks skip it)
+    body_free = without_heredocs(text)
+    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), body_free, re.I)
                      or at_or_above_home(cwd))
     hard = SETTINGS + "|" + LEGION_VAR
     if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
@@ -264,7 +279,8 @@ def touched(text, cwd, masked=None, plain=None):
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
         if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
-                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
+                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I)
+                for t in (body_free, body_free.replace(chr(92), ""))):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
         soft = Ask(MESSAGE)
@@ -308,7 +324,9 @@ def read_only(command):
         return False
     for part in re.split(r"[;&|\n]+", command):
         words = re.sub(r"[\"']", "", part).split()
-        if words and re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe") not in READERS:
+        if not words: continue
+        names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
+        if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
             return False
     return True
 

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from engine import miniyaml
+from installer import paths
 from installer.floor import write_atomic
 
 SCHEMA = 1
@@ -26,9 +27,14 @@ def find_project(env, cwd=None) -> Path:
     if env.get('CLAUDE_PROJECT_DIR'):
         return Path(env['CLAUDE_PROJECT_DIR'])
     here = Path(cwd or os.getcwd())
+    home, legion = Path.home().resolve(), paths.legion_home(env).resolve()
     for marker in ('state.yaml', ''):
         for d in (here, *here.parents):
-            if (d / '.legion' / marker).exists():
+            own = d / '.legion'
+            # the user's home folder and Legion's own folder are never a project; stop before climbing past them
+            if d.resolve() == home or own.resolve() == legion:
+                break
+            if (own / marker).exists():
                 return d
     return here
 

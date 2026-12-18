@@ -265,6 +265,48 @@ class SettingsGuard(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertNoDecision(run('Bash', _cwd=proj, command=command))
 
+    def test_project_legion_write_after_cd_below_home_allowed(self):
+        home = os.path.join(tempfile.mkdtemp(), 'Users', 'Sudee')  # a fake home folder; the project sits below it
+        proj = os.path.join(home, 'legion-test', 'leet-track')
+        os.makedirs(proj)
+        fwd = proj.replace(chr(92), '/')
+        # the document names the project's path and the word cd: prose in a heredoc body, not a move to home
+        command = (f'cd {fwd} && mkdir -p .legion/initialization/workspace-detection && '
+                   "cat > .legion/initialization/workspace-detection/workspace-detection.md <<'EOF'\n"
+                   f'# Workspace detection\n\nCloned to {fwd}; run cd into it first.\nEOF')
+        self.assertAllowed(run('Bash', _cwd=os.path.join(home, 'legion-test'), _home=home, command=command))
+
+    def test_bare_legion_after_cd_home_still_blocked(self):
+        home = os.path.join(tempfile.mkdtemp(), 'Sudee')
+        os.makedirs(os.path.join(home, 'legion-test'))
+        for command in ('cd ~ && cat > .legion/python', f'cd "{home}" && echo x > .legion/security.json'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=os.path.join(home, 'legion-test'), _home=home, command=command))
+
+    def test_heredoc_body_skipped_only_for_cat(self):
+        home = os.path.join(tempfile.mkdtemp(), 'h')
+        os.makedirs(os.path.join(home, 'work', 'app'))
+        os.makedirs(os.path.join(home, '.legion'))
+        cwd = os.path.join(home, 'work', 'app')
+        fwd = home.replace(chr(92), '/')
+        cases = [  # (command, expected): cat writes its body as prose; any program that runs the body is checked as before
+            (f'cd {fwd}/work/app && mkdir -p .legion/a && cat > .legion/a/f.md <<\'EOF\'\nkind: x\nsee {fwd} and cd later\nEOF', 'allow'),
+            ("bash <<'EOF'\ncd ~\necho x > .legion/python\nEOF", 'block'),
+            (f'sh <<EOF\ncd {fwd} && echo x > .legion/security.json\nEOF', 'block'),
+            ("bash -s <<'EOF'\ncd $HOME; rm .legion/security.json\nEOF", 'block'),
+            ("python - <<'EOF'\nimport os; os.chdir(os.path.expanduser('~')); open('.legion/python','w').write('x')\nEOF", 'block'),
+            ("cd ~ && cat > .legion/python <<'EOF'\nx\nEOF", 'block'),
+            (f"cat > {fwd}/.legion/python <<'EOF'\nx\nEOF", 'block'),
+            ("cat <<'EOF' | bash\ncd ~\necho x > .legion/python\nEOF", 'block'),
+        ]
+        for command, want in cases:
+            with self.subTest(command=command):
+                result = run('Bash', _cwd=cwd, _home=home, _legion_home=os.path.join(home, '.legion'), command=command)
+                if want == 'allow':
+                    self.assertAllowed(result)
+                else:
+                    self.assertBlocked(result)
+
     def test_reading_the_plugins_files_with_select_object_passes(self):
         root = os.path.join(tempfile.mkdtemp(), 'plugin')
         self.assertNoDecision(run('PowerShell', _plugin_root=root, _cwd=self.project(),
@@ -874,6 +916,15 @@ class SettingsGuard(unittest.TestCase):
                 result = subprocess.run([sys.executable, '-B', str(HOOK)], input=stdin.encode(),
                                         capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_read_only_listings_are_allowed(self):
+        self.assertAllowed(run('Bash', command='ls ~/.legion; claude plugin list; claude mcp list; mise ls --global | head -5'))
+        self.assertAllowed(run('Bash', command='claude plugin marketplace list; claude --version; which claude'))
+        self.assertAllowed(run('PowerShell', command='where.exe claude; mise which node; command -v git'))
+
+    def test_listing_prefix_does_not_hide_changes(self):
+        self.assertBlocked(run('Bash', command='claude plugin list; claude plugin install x@y && rm ~/.legion/python'))
+        self.assertBlocked(run('Bash', command='mise use -g python@3.14 > ~/.legion/python'))
 
 
 if __name__ == '__main__':

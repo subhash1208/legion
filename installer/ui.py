@@ -17,7 +17,9 @@ class Ui:
     def ask_yes_no(self, question: str, default: bool = False) -> bool:
         if self.assume_yes: return True
         if not self.interactive: return False
-        answer = self.read(f'{question} [{"Y/n" if default else "y/N"}] ').strip().lower()
+        try:
+            answer = self.read(f'{question} [{"Y/n" if default else "y/N"}] ').strip().lower()
+        except EOFError: return default  # no answer can come: take the default
         return default if not answer else answer[0] == 'y'
 
     def choose(self, question: str, options: list[tuple[str, str]]) -> str | None:
@@ -26,6 +28,8 @@ class Ui:
         self.out(question)
         for i, (key, text) in enumerate(options, 1): self.out(f'  {i}. {key}: {text}')
         while True:
-            answer = self.read(f'Type a number 1-{len(options)}: ').strip()
+            try:
+                answer = self.read(f'Type a number 1-{len(options)}: ').strip()
+            except EOFError: return None  # no answer can come: caller reports nothing chosen
             if answer.isdigit() and 1 <= int(answer) <= len(options): return options[int(answer) - 1][0]
             self.out('Please type one of the numbers shown.')
