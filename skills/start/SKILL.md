@@ -10,10 +10,8 @@ question at a time** and wait for the answer. If the user seems unsure, explain 
 suggest one. Save each answer as soon as you have it, with the `legion` command (it is on your PATH). Never edit
 settings files or anything in Legion's folder yourself.
 
-1. **Names, both ways.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. Type the three stars exactly as plain text. What would you
-   like to call me? And what's your name?" Save both: `legion profile set agent_name=<my name> user_name=<their
-   name>` (quote a name that has spaces). If they give only one, ask for the other.
-2. **How to address them.** Say: "Fun fact: Legion's designer, Subhash Medaka, calls his agent Hex, and Hex calls him boss. I'll call you <their name>, but tell me if you'd prefer something else, like boss or a nickname." Save it right away with `legion profile set address=<their name>`, and do not wait for an answer. Then carry straight on to step 3's question. If their reply to step 3 also says what to call them, update with `legion profile set address=<that>`.
+1. **Name the agent.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. Type the three stars exactly as plain text. What would you like to call me?" Save: `legion profile set agent_name=<my name>` (quote a name that has spaces). Wait for the answer.
+2. **Name the user.** Say: "Fun fact: Legion's designer, Subhash Medaka, calls his agent Hex, and Hex calls him boss. And what should I call you?" Save the answer to both: `legion profile set user_name=<answer> address=<answer>` (quote a name that has spaces). Wait for this answer; it is a real question.
 3. **Plan.** Ask whether they have Claude Pro or Max. Explain: "Claude Code can't see your plan, and it decides which
    models do which job, so heavier work goes to stronger models on Max." Save: `legion profile set plan=pro` (or
    `plan=max`). If they don't know, suggest checking claude.ai settings, and use pro until then.
