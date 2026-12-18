@@ -49,6 +49,9 @@ READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
+# Read-only listings of tools, matched by their leading words (any words may follow).
+LISTINGS = {tuple(s.split()) for s in ("claude plugin list", "claude plugin marketplace list", "claude mcp list", "claude --version",
+                                       "mise ls", "mise which", "mise --version", "which", "where", "command -v")}
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MESSAGE = "Settings are changed only through 'legion security' in your own terminal."
 PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
@@ -308,7 +311,9 @@ def read_only(command):
         return False
     for part in re.split(r"[;&|\n]+", command):
         words = re.sub(r"[\"']", "", part).split()
-        if words and re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe") not in READERS:
+        if not words: continue
+        names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
+        if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
             return False
     return True
 

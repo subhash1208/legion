@@ -875,6 +875,15 @@ class SettingsGuard(unittest.TestCase):
                                         capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_read_only_listings_are_allowed(self):
+        self.assertAllowed(run('Bash', command='ls ~/.legion; claude plugin list; claude mcp list; mise ls --global | head -5'))
+        self.assertAllowed(run('Bash', command='claude plugin marketplace list; claude --version; which claude'))
+        self.assertAllowed(run('PowerShell', command='where.exe claude; mise which node; command -v git'))
+
+    def test_listing_prefix_does_not_hide_changes(self):
+        self.assertBlocked(run('Bash', command='claude plugin list; claude plugin install x@y && rm ~/.legion/python'))
+        self.assertBlocked(run('Bash', command='mise use -g python@3.14 > ~/.legion/python'))
+
 
 if __name__ == '__main__':
     unittest.main()
