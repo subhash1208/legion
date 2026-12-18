@@ -107,6 +107,11 @@ def home_ref(strong=False):
             + r"[\\/]+".join(map(re.escape, home[-2:])))
 
 
+def without_heredocs(command):
+    """command with the body of each heredoc removed: a body is text written to a file, not a command the shell reads."""
+    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", r"\1", command, flags=re.S)
+
+
 def at_or_above_home(cwd):
     """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
     def spellings(path):  # as written and resolved: either side may use an 8.3 short name or a link
@@ -178,7 +183,7 @@ def pin_cd(command, cwd):
     m = re.match(CD_LEAD, command, re.I)
     # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
     # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes
-    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", command), re.I)) != 1 or re.search(LINKS, command, re.I) or (
+    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", without_heredocs(command)), re.I)) != 1 or re.search(LINKS, command, re.I) or (
             "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
         return [cwd], command
     target = m.group(1).strip("\"'")
@@ -238,7 +243,9 @@ def touched(text, cwd, masked=None, plain=None):
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
     # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
-    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), text, re.I)
+    # (a heredoc body is text written to a file: a home name or a cd word in it is prose, so the home checks skip it)
+    body_free = without_heredocs(text)
+    could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), body_free, re.I)
                      or at_or_above_home(cwd))
     hard = SETTINGS + "|" + LEGION_VAR
     if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
@@ -267,7 +274,8 @@ def touched(text, cwd, masked=None, plain=None):
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
         if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
-                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I) for t in (text, flat)):
+                re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I)
+                for t in (body_free, body_free.replace(chr(92), ""))):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
         soft = Ask(MESSAGE)

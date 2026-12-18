@@ -265,6 +265,24 @@ class SettingsGuard(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertNoDecision(run('Bash', _cwd=proj, command=command))
 
+    def test_project_legion_write_after_cd_below_home_allowed(self):
+        home = os.path.join(tempfile.mkdtemp(), 'Users', 'Sudee')  # a fake home folder; the project sits below it
+        proj = os.path.join(home, 'legion-test', 'leet-track')
+        os.makedirs(proj)
+        fwd = proj.replace(chr(92), '/')
+        # the document names the project's path and the word cd: prose in a heredoc body, not a move to home
+        command = (f'cd {fwd} && mkdir -p .legion/initialization/workspace-detection && '
+                   "cat > .legion/initialization/workspace-detection/workspace-detection.md <<'EOF'\n"
+                   f'# Workspace detection\n\nCloned to {fwd}; run cd into it first.\nEOF')
+        self.assertAllowed(run('Bash', _cwd=os.path.join(home, 'legion-test'), _home=home, command=command))
+
+    def test_bare_legion_after_cd_home_still_blocked(self):
+        home = os.path.join(tempfile.mkdtemp(), 'Sudee')
+        os.makedirs(os.path.join(home, 'legion-test'))
+        for command in ('cd ~ && cat > .legion/python', f'cd "{home}" && echo x > .legion/security.json'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=os.path.join(home, 'legion-test'), _home=home, command=command))
+
     def test_reading_the_plugins_files_with_select_object_passes(self):
         root = os.path.join(tempfile.mkdtemp(), 'plugin')
         self.assertNoDecision(run('PowerShell', _plugin_root=root, _cwd=self.project(),
