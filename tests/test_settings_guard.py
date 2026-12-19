@@ -53,6 +53,15 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run(tool, command=command))
 
+    def test_escaped_quotes_in_grep_are_not_blocked(self):
+        command = r'''grep -n "from \"\./\|from '\./" server/routes.ts | head -3'''
+        with tempfile.TemporaryDirectory() as proj, tempfile.TemporaryDirectory() as home:
+            self.assertAllowed(run('Bash', _cwd=proj, _home=home, _legion_home=str(Path(home) / '.legion'), command=command))
+
+    def test_escaped_quotes_do_not_hide_a_settings_write(self):
+        command = r'''echo x > .claude/\"settings.json\"'''
+        self.assertBlocked(run('Bash', command=command))
+
     def test_reading_settings_allowed(self):
         self.assertAllowed(run('Read', file_path='.claude/settings.json'))
         self.assertAllowed(run('Bash', command='cat .claude/settings.json'))

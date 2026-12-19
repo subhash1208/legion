@@ -450,8 +450,8 @@ def scan_text(command, cwd):
         while text != (text := re.sub(EXPANSION, "*", text)): pass  # innermost first, until none is left
         return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", "*", text)
 
-    def strip(text):
-        return re.sub(r"[\"'`]", "", text)
+    def strip(text):  # \" is one quote to Bash (in or out of double quotes): drop it whole, not leave a backslash behind
+        return re.sub(r"\\\"|[\"'`]", "", text)
     _, unparsed, expanded = expand(command)
     bare = without_messages(command)  # (for the device checks only)
     expanded_bare = expand(bare)[2]
