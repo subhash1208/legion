@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- A run that got stuck says why, and goes on once the stage is finished.
+- `legion run wait --helper` lets the conductor wait for a background helper without sleeping.
+- The safety guard no longer blocks a harmless search with escaped quotes.
+- Practices discovery needs the three support reviews before it can finish.
+- The release checklist says the default branch is `main`, and that every release raises the plugin version.
+
 ## 0.1.0 (unreleased)
 
 - Install Legion as a Claude Code plugin with one command.

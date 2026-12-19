@@ -81,6 +81,10 @@ Safe any time. A second run checks each step, reports `Already done, nothing cha
 had a problem, fix what it says and run it again; only the missing pieces are added. Anything you already set up
 yourself (a plugin or a server with the same name) is left as it is.
 
+## Updating
+To get a newer Legion, update the plugin with `claude plugin update legion@legion`, then re-run the installer. The plugin
+update alone leaves the `legion` command on the old copy, because the installer is what refreshes it in `~/.legion/app`.
+
 ## Optional extras
 Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With superpowers,pstack`). The extras are
 `superpowers@claude-plugins-official` and `pstack@legion`. In a terminal the installer also offers them as yes/no questions.
