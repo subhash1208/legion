@@ -291,7 +291,7 @@ def touched(text, cwd, masked=None, plain=None):
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
     literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
     text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
-                             masked, flags=re.I))
+                             pmasked, flags=re.I))  # no commit message: a .legion in prose is not a home path
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
