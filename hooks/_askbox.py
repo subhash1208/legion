@@ -22,11 +22,47 @@ PART = "part:"  # a saved pattern for one exact sub-command; base and subcommand
 EXACT_ONLY = {"sudo", "env", "doas", "export", "declare", "typeset", "readonly", "local", "set", "eval", "exec", "source", "."}
 PLAIN_WORD = re.compile(r"[A-Za-z][\w.-]*")
 SUBSTITUTION = re.compile(r"\$\(|`|<\(|>\(")
+SHOWN = 300  # the question shows this many characters of the target; a longer one gets the simple box
 FIRST_BOX_PARTS = 2  # parts asked in the first box, next to the run question and the Where question
 LATER_BOX_PARTS = 4  # parts asked in each later box (the question box holds at most 4 questions)
 
 
 HEREDOC_START = re.compile(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)")  # `<<` but not the here-string `<<<`
+SAFE_REDIRECT = re.compile(r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])", re.I)  # copied from settings-guard
+
+
+def _unquoted(text):
+    """The text with every quoted span blanked out, so only the shell's own characters are left to look at."""
+    out, quote, i = [], None, 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            out.append(" ")
+        elif c == "\\":
+            out.append(c + text[i + 1:i + 2])
+            i += 2
+            continue
+        elif c in "'\"":
+            quote = c
+            out.append(" ")
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def has_heredoc(text):
+    return bool(HEREDOC.search(_unquoted(text)))
+
+
+def has_write_redirect(text):
+    return ">" in SAFE_REDIRECT.sub(" ", _unquoted(text))
 
 
 def split_commands(command):
@@ -95,7 +131,7 @@ def program(word):
 
 def _tiers(text):
     """(subcommand pattern, base pattern) of one sub-command, or (None, None) when only its exact text may be saved."""
-    if SUBSTITUTION.search(text):
+    if SUBSTITUTION.search(text) or has_heredoc(text) or has_write_redirect(text):  # a write cannot be saved as a pattern
         return None, None
     try:
         lexer = shlex.shlex(text, posix=True)
@@ -139,11 +175,16 @@ def _rules(entry):
             [x for x in entry.get("patterns") or [] if isinstance(x, str)])
 
 
+def is_simple(target):
+    """A target the box cannot show whole, or that a rule could not safely describe: it gets Run once or Don't run only."""
+    return has_heredoc(target) or "\n" in target or len(target) > SHOWN
+
+
 def _entry_approves(entry, tool, target):
     exact, patterns = _rules(entry)
     if target in exact:
         return True
-    if tool not in SHELL or not (exact or patterns):
+    if is_simple(target) or tool not in SHELL or not (exact or patterns):
         return False
     subs = subcommands(target)
     # a part saved as exact ("part:" + its text) matches an identical sub-command; a pattern matches its subcommand or base tier
@@ -187,13 +228,18 @@ def ask_box(record):
     """The canonical AskUserQuestion input for the box a pending ask is at (its "stage"). Claude passes it on unchanged."""
     tool, target = record["tool"], record["target"]
     stage = record.get("stage", 0)
+    if is_simple(target):  # run it once or not at all: nothing here can be saved
+        return {"questions": [{"header": f"Legion {record['id']}", "multiSelect": False,
+                               "question": f"Legion check: {record['reason']}. Run this? {target[:SHOWN]}",
+                               "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
+                                           {"label": DONT, "description": "Skip it"}]}]}
     subs = subcommands(target) if tool in SHELL else []
     if stage:  # a later box of a long chain: parts only; the first question carries the ask's id
         first, end = _box_range(stage, len(subs))
         return {"questions": [_part_question(i + 1, subs[i], f"Legion {record['id']}" if i == first else None)
                               for i in range(first, end)]}
     first_q = {"header": f"Legion {record['id']}", "multiSelect": False,
-               "question": f"Legion check: {record['reason']}. Run this? {target[:300]}",
+               "question": f"Legion check: {record['reason']}. Run this? {target[:SHOWN]}",
                "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
                            {"label": ALWAYS, "description": "Save a rule so this does not ask again; choose the rule and where below"},
                            {"label": DONT, "description": "Skip it"}]}
@@ -262,6 +308,10 @@ def answer(home, record, answers):
     """Act on the user's answers to the box the pending ask is at. Returns the next box to ask (the record is kept for it),
     or None when the question is over: a once-token or saved rules, or nothing (a skipped, unanswered or freeform reply)."""
     box = ask_box(record)["questions"]
+    if is_simple(record["target"]):  # the simple box: Run once is the only answer that does anything; nothing is saved
+        if _pick(box[0], answers) == RUN_ONCE:
+            asks.make_once(home, record["project"], record["target"])
+        return None
     stage = record.get("stage", 0)
     subs = subcommands(record["target"]) if record["tool"] in SHELL else []
     if stage:  # a later box: its parts, added to the progress so far
