@@ -946,6 +946,23 @@ class SettingsGuard(unittest.TestCase):
         self.assertAsk(run_ask('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
         self.assertAsk(run_ask('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
 
+    def test_cd_chain_naming_project_legion_asks_with_clear_message(self):
+        proj = self.project()
+        command = ('cd .legion/inception/reverse-engineering && wc -l *.md && cd ../../.. && '
+                   'legion run done reverse-engineering && legion run next --json')
+        result = run_ask('Bash', _cwd=proj, _legion_home=self.project(), command=command)
+        self.assertAsk(result)
+        self.assertIn(b"cannot tell whether it means this project's", result.stderr)
+        self.assertNotIn(b'legion security', result.stderr)
+
+    def test_commit_message_naming_legion_is_prose(self):
+        proj, home = self.project(), self.project()
+        message = 'git add a.py && git commit -q -m "Clearer ask for cd near .legion"'
+        self.assertAllowed(run('Bash', _cwd=proj, _legion_home=self.project(), command=f'cd /d/Projects/legion && {message}'))
+        self.assertAllowed(run('Bash', _cwd=home, _home=home, _legion_home=self.project(), command=f'cd /d/Projects/legion && {message}'))
+        self.assertAsk(run_ask('Bash', _cwd=proj, _legion_home=self.project(), command="git commit -m 'notes in .legion' && cd .. && rm .legion/python"))
+        self.assertEqual(run('Bash', _cwd=proj, _legion_home=self.project(), command='cd .. && git commit -m "x" && rm -rf .legion').returncode, 2)
+
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
         self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))

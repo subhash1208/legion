@@ -43,6 +43,8 @@ LINKS = r"\bln\b|mklink|fsutil|junction|symlink|(?:\bni\b|new-item)(?=.*(?:sym|h
 SPECIAL_PARAM = r"\$(?:[?#$!@*-]|\d)"  # $? $# $$ $! $@ $* $- $0..$9: shell variables, not wildcards
 GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
                 "Name the files explicitly.")
+HOME_ASK_MESSAGE = ("This command changes folders and names .legion, so Legion cannot tell whether it means this project's "
+                    ".legion notes or your private Legion folder. Run Legion commands from the project folder, without cd.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -289,7 +291,7 @@ def touched(text, cwd, masked=None, plain=None):
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
     literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
     text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
-                             masked, flags=re.I))
+                             pmasked, flags=re.I))  # no commit message: a .legion in prose is not a home path
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
@@ -298,7 +300,7 @@ def touched(text, cwd, masked=None, plain=None):
                 for t in (body_free, body_free.replace(chr(92), ""))):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
-        soft = Ask(MESSAGE)
+        soft = Ask(HOME_ASK_MESSAGE)
     globbed = glob_words(text)
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
         soft = soft or Ask(GLOB_MESSAGE)
