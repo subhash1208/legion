@@ -31,6 +31,7 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 - Measure test counts on the current checkout; never quote them from docs.
 - GREEN means zero Critical and zero Important findings on production code.
 - Keep agent runs short and deliver in increments that each stand on their own.
+- Write files with the Write and Edit tools, never through shell heredocs or redirects.
 
 ## Memory
 Search memory with short single keywords; never call `read_graph`. Only `legion-memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
