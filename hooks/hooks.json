@@ -17,6 +17,12 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" ask-box", "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "*",
         "hooks": [
           { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" secret-path-guard", "timeout": 15 }
@@ -62,6 +68,12 @@
         "matcher": "mcp__memory__(create_entities|create_relations|add_observations|delete_entities|delete_relations|delete_observations)",
         "hooks": [
           { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" validate-memory", "timeout": 15 }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" ask-box", "timeout": 10 }
         ]
       }
     ]

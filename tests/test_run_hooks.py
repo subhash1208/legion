@@ -1,6 +1,8 @@
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from hookenv import hook_env  # noqa: E402
 from engine import state
 
 HOOKS = Path(__file__).resolve().parents[1] / 'hooks'
@@ -21,7 +23,7 @@ class RunHooks(unittest.TestCase):
         self.project.mkdir()
 
     def hook(self, name, **payload):
-        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        env = {k: v for k, v in hook_env().items() if k != 'CLAUDE_PROJECT_DIR'}  # asks go to the test folder, never the real one
         r = subprocess.run([sys.executable, '-B', str(HOOKS / name)], input=json.dumps({'cwd': str(self.project), **payload}).encode(),
                            capture_output=True, timeout=60, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -58,6 +60,7 @@ class RunHooks(unittest.TestCase):
         self.assertEqual(out['decision'], 'block')
         self.assertIn('stage s1, 1/3', out['reason'])
         self.assertIn('legion run next', out['reason'])
+        self.assertIn('legion run wait --helper', out['reason'])
         run = self.load()
         self.assertEqual((run['nudges'], run['progress_mark']), (1, 's1:1'))
 
@@ -77,7 +80,20 @@ class RunHooks(unittest.TestCase):
         self.assertNotIn('decision', out)
         self.assertIn('Legion stopped: stage s1 made no progress after 3 tries', out['systemMessage'])
         self.assertEqual(self.load()['status'], 'stuck')
+        self.assertEqual(self.load()['stuck_reason'], 'no progress at stage s1 after 3 tries')
         self.assertIsNone(self.stop(stop_hook_active=True))  # stuck lets it stop
+
+    def test_stuck_between_stages_gives_the_reason(self):
+        self.save(current=None, stage_status=('done', 'pending'))
+        self.stop(stop_hook_active=False)
+        for _ in range(3):
+            self.stop(stop_hook_active=True)
+        self.assertEqual(self.load()['stuck_reason'], 'no progress between stages after 3 tries')
+
+    def test_waiting_for_a_helper_lets_it_stop(self):
+        self.save(status='waiting', waiting_for='a helper agent to report')
+        self.assertIsNone(self.stop(stop_hook_active=False))
+        self.assertEqual(self.load()['status'], 'waiting')
 
     def test_done_setup_with_then_request_blocks_then_gives_up(self):
         self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done', 'done'))
@@ -149,7 +165,7 @@ class RunHooks(unittest.TestCase):
         self.assertIsNone(self.limit())
 
     def test_garbage_input_lets_it_stop(self):
-        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        env = {k: v for k, v in hook_env().items() if k != 'CLAUDE_PROJECT_DIR'}
         for name in ('run-stop.py', 'run-limit.py'):
             r = subprocess.run([sys.executable, '-B', str(HOOKS / name)], input=b'not json', capture_output=True, timeout=60, env=env)
             self.assertEqual((r.returncode, r.stdout), (0, b''), r.stderr)

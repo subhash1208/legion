@@ -27,6 +27,9 @@ Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`,
 - **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths and the produces
   paths. Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
   (subagents cannot spawn subagents): you dispatch any support agents and reviewers.
+- If a helper comes back as started in the background, run `legion run wait --helper` and end your turn. Never sleep to
+  wait for a helper: when it reports, run `legion run continue`.
+- When a tool call is blocked with a `Legion check:` message, call AskUserQuestion with Legion's exact input, then follow the user's choice.
 - Write every `produces` file at its path.
 - Only `legion-tester` writes or edits tests. In `code-generation`, dispatch `legion-tester` before
   `legion-implementer` for test-first methods and after it for test-after, and dispatch `legion-reviewer` once the

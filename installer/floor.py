@@ -66,6 +66,21 @@ def merge_floor(settings: dict, rules: list[str]) -> tuple[dict, list[str]]:
     return out, added
 
 
+FORK_KEY = 'CLAUDE_CODE_FORK_SUBAGENT'  # "0": Claude waits for a helper agent instead of starting it in the background
+
+
+def merge_fork(settings: dict) -> tuple[dict, bool]:
+    """Settings with the helper setting off in env, unless the user set the key (to any value). (settings, whether added)"""
+    out = copy.deepcopy(settings)
+    env = out.setdefault('env', {})
+    if not isinstance(env, dict):
+        raise FloorError('"env" is not an object')
+    if FORK_KEY in env:
+        return out, False
+    env[FORK_KEY] = '0'
+    return out, True
+
+
 def read_settings(path: Path) -> dict:
     """Missing or empty file is an empty object. Invalid JSON or a non-object raises FloorError."""
     if not path.exists(): return {}
@@ -98,6 +113,7 @@ def step_floor(ctx: Context) -> Outcome:
     path = claude_home(ctx.env) / 'settings.json'
     try:
         merged, added = merge_floor(read_settings(path), floor_rules() + custom_rules(ctx.env))
+        merged, fork = merge_fork(merged)
     except FloorError as e:
         msg = str(e)
         if str(path) not in msg: msg = f'{path}: {msg}. Fix or delete it, then run the installer again.'
@@ -109,15 +125,19 @@ def step_floor(ctx: Context) -> Outcome:
     pin_file = legion_home(ctx.env) / 'python'
     try: new_pin = pin_file.read_text(encoding='utf-8').strip() != pin
     except (OSError, UnicodeDecodeError): new_pin = True
-    if not added and not new_pin: return Outcome(Status.ALREADY)
+    if not added and not fork and not new_pin: return Outcome(Status.ALREADY)
     dry = ctx.options.dry_run
     done = []
-    if added:
+    if added or fork:
         if not dry:
             backup = path.with_name(path.name + '.legion-backup')
             if path.exists() and not backup.exists(): shutil.copy2(path, backup)
             write_json_atomic(path, merged)
+    if added:
         done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
+    if fork:
+        done.append(f'{"Would set" if dry else "Set"} {FORK_KEY}=0 in {path}: helpers now finish before Claude carries on, '
+                    'because Legion turns off Claude Code\'s fork mode.')
     if new_pin:
         if not dry: write_atomic(pin_file, pin + '\n')
         done.append(f'{"Would pin" if dry else "Pinned"} the hooks to {pin} in {pin_file}.')

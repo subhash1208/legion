@@ -47,7 +47,21 @@ GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
            "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
-           "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
+           "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
+           "rg", "find"}
+FIND_WRITES = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint")  # find's actions that write or run
+RG_PREPROCESSOR = ("--pre", "--pre-glob")  # rg runs a program with these
+
+
+def writes_or_runs(names):
+    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre. Pagers (less, more) are not
+    readers at all: less can write a log file (--log-file, -o)."""
+    tool, args = names[0], names[1:]
+    if tool == "find":
+        return any(a.startswith(FIND_WRITES) for a in args)
+    if tool == "rg":
+        return any(a == p or a.startswith(p + "=") for a in args for p in RG_PREPROCESSOR)
+    return False
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 # Read-only listings of tools, matched by their leading words (any words may follow).
@@ -320,13 +334,15 @@ def touched(text, cwd, masked=None, plain=None):
 def read_only(command):
     """True only when every command in the line is a known reader and nothing is written or substituted."""
     command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
-    if re.search(r"[$`(){}]", command) or ">" in command:  # substitution, subexpressions, script blocks
+    if re.search(r"[$`(){}]", command) or ">" in command or "<<" in command:  # substitution, script blocks, writes, heredocs
         return False
     for part in re.split(r"[;&|\n]+", command):
         words = re.sub(r"[\"']", "", part).split()
         if not words: continue
         names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
         if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
+            return False
+        if writes_or_runs(names):
             return False
     return True
 
@@ -437,7 +453,7 @@ def decoded_copy_reasons(command, cwd):
         found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
         out.append(Ask(found) if found else None)
         for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
-            word = unmask(re.sub(r"[\"']", "", word))
+            word = unmask(re.sub(r"\\\"|[\"']", "", word))  # \" is one quote to Bash: drop it whole, as scan_text's strip does
             if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
                 out.append(Ask(reason))
     return out
@@ -450,8 +466,8 @@ def scan_text(command, cwd):
         while text != (text := re.sub(EXPANSION, "*", text)): pass  # innermost first, until none is left
         return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", "*", text)
 
-    def strip(text):
-        return re.sub(r"[\"'`]", "", text)
+    def strip(text):  # \" is one quote to Bash (in or out of double quotes): drop it whole, not leave a backslash behind
+        return re.sub(r"\\\"|[\"'`]", "", text)
     _, unparsed, expanded = expand(command)
     bare = without_messages(command)  # (for the device checks only)
     expanded_bare = expand(bare)[2]

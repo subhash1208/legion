@@ -48,7 +48,8 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
 3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
    `memory` gives Claude a memory between chats, and `sequential-thinking` helps it think step by step.
 4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
-   force-pushing, running downloaded scripts blindly, or loosening its own permissions.
+   force-pushing, running downloaded scripts blindly, or loosening its own permissions. It also turns off Claude Code's fork
+   mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`), so helpers now finish before Claude carries on.
 5. **Security mode.** You choose how much Claude does without asking (see below).
 6. **The `legion` command.** Copies Legion's code to `~/.legion/app`, adds the `legion` command to `~/.local/bin`
    (`legion.cmd` too on Windows), and sets up Legion's agents with the right model for each job. If that folder is
@@ -80,6 +81,10 @@ recommended version.
 Safe any time. A second run checks each step, reports `Already done, nothing changed.` and changes nothing. If a step
 had a problem, fix what it says and run it again; only the missing pieces are added. Anything you already set up
 yourself (a plugin or a server with the same name) is left as it is.
+
+## Updating
+To get a newer Legion, update the plugin with `claude plugin update legion@legion`, then re-run the installer. The plugin
+update alone leaves the `legion` command on the old copy, because the installer is what refreshes it in `~/.legion/app`.
 
 ## Optional extras
 Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With superpowers,pstack`). The extras are
@@ -160,7 +165,8 @@ with. To undo Legion's own changes, do each step below. Each one is independent.
 - **Safety rules, main model and security mode:** all are written to `settings.json` in your Claude folder
   (`~/.claude`, or the folder named by `CLAUDE_CONFIG_DIR`). Before the first change the installer copies the file to
   `settings.json.legion-backup` in the same folder. Copying the backup back over `settings.json` restores the file as
-  it was before Legion, but it also drops any change you made to that file after the install.
+  it was before Legion, but it also drops any change you made to that file after the install. To undo only the helper
+  setting, delete `CLAUDE_CODE_FORK_SUBAGENT` from the `env` object in that file (Claude then runs helpers in the background again).
 - **Legion's folder:** delete `~/.legion` (or the folder named by `LEGION_HOME`). It holds Legion's code copy
   (`app`), the helper programs (`mcp`), your saved answers (`profile.json`), the security mode record
   (`security.json`), the record of agent and model settings (`applied.json`), the pinned Python (`python`) and the

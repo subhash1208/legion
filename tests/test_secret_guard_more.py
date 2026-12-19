@@ -1,5 +1,5 @@
 """secret-path-guard: web inputs, CLI credential files, environment dumps, upload forms, .env globs."""
-import json, os, subprocess, sys, unittest
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'secret-path-guard.py'
@@ -7,16 +7,19 @@ GHP = 'ghp_' + 'A' * 36
 SK_ANT = 'sk-ant-' + 'a1' * 16
 
 
+_ASK_HOME = tempfile.mkdtemp(prefix='legion-ask-test-')  # asks are written here, never to the real Legion folder
+
+
 def run(tool, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': os.getcwd()}
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
-                          capture_output=True, timeout=60)
+                          capture_output=True, timeout=60, env={**os.environ, 'LEGION_HOME': _ASK_HOME})
 
 
 def decision(tool, **tool_input):
     result = run(tool, **tool_input)
     if result.returncode == 2:
-        return 'block'
+        return 'ask' if b'Legion check:' in result.stderr else 'block'
     if b'"ask"' in result.stdout:
         return 'ask'
     return 'allow' if (result.returncode, result.stdout) == (0, b'') else repr(result)

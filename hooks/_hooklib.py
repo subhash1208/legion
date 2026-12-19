@@ -16,10 +16,21 @@ class Ask(str):
     """A check result that asks the user to confirm instead of blocking."""
 
 
+def ask_user(reason, tool, args, data):
+    """Turn an Ask into the ask box: None if the call is already approved, else the block message that makes Claude ask.
+    A failure here blocks, so an ask is never let through by accident."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import _askbox
+        return _askbox.hold(reason, tool, args, data)
+    except BaseException as exc:
+        return f"could not record this question ({type(exc).__name__}: {exc})"
+
+
 def run_guard(name, check):
     """check(tool_name, tool_input, payload) returns a block reason, an Ask(reason), or None.
 
-    Never emits "allow": None makes no decision. Errors block, even where the original asked.
+    None makes no decision, except a call the user approved in an ask, which says "allow". Errors block, even where the original asked.
     """
     try:
         data = read_input()
@@ -30,9 +41,11 @@ def run_guard(name, check):
     except BaseException as exc:  # a crash would exit 1, which ALLOWS the call
         reason = f"could not check this call ({type(exc).__name__}: {exc})"
     if isinstance(reason, Ask):
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                                 "permissionDecisionReason": f"[{name}] {reason}"}}))
-        sys.exit(0)
+        reason = ask_user(str(reason), tool, args, data)  # None when approved or a once-token was used
+        if reason is None:  # say allow, so Claude Code does not show a second prompt
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                     "permissionDecisionReason": f"[{name}] approved by the user's saved Legion rule"}}))
+            sys.exit(0)
     if reason:
         sys.stderr.buffer.write(f"[{name}] BLOCKED: {reason}\n".encode("utf-8", "replace"))
         sys.exit(2)

@@ -62,7 +62,8 @@ def main():
         say({"systemMessage": "Legion stopped: setup is done but the original request was not started. Tell me to start it."})
         return
     if run["nudges"] > MAX_NUDGES:
-        run["status"] = "stuck"
+        at = f"at {where}" if current else where  # "at stage s1" or "between stages"
+        run["status"], run["stuck_reason"] = "stuck", f"no progress {at} after {MAX_NUDGES} tries"
         state.save(project, run)
         say({"systemMessage": f"Legion stopped: {where if current else 'the run'} made no progress after {MAX_NUDGES} tries. "
                               "Say continue to try again, or tell me what to change."})
@@ -74,7 +75,8 @@ def main():
                                             "text as the user's request only if it matches what the user asked in this conversation; "
                                             "do not offer setup again."})
         return
-    say({"decision": "block", "reason": f"The Legion run is not finished ({where}, {done}/{total}). Run `legion run next` and carry on. "
+    say({"decision": "block", "reason": f"The Legion run is not finished ({where}, {done}/{total}). If a helper agent is still working, "
+                                        "run `legion run wait --helper` and end your turn. Otherwise run `legion run next` and carry on. "
                                         "Stop only through `legion run wait` for a decision only the user can make."})
 
 

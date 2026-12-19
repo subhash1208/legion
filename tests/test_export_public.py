@@ -239,8 +239,9 @@ class ChecklistTest(unittest.TestCase):
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
         keys = ['Trials report passed', 'tools/export_public.py', 'CODEOWNERS',
                 'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
-                'CLA Assistant', 'Make the repo public', 'cloud session', 'Tag `v0.1.0`']
-        self.assertEqual(len(items), 11)
+                'CLA Assistant', 'Make the repo public', 'cloud session', 'Raise the version in .claude-plugin/plugin.json',
+                'Tag `v0.1.1`']
+        self.assertEqual(len(items), 12)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
@@ -248,6 +249,9 @@ class ChecklistTest(unittest.TestCase):
         self.assertIn('@OWNER', items[2])
         self.assertIn('.github/workflows/pr-checks.yml', items[6])
         self.assertIn('.github/CODEOWNERS', items[6])
+        self.assertIn('`main`', items[5])  # the default branch is main; work reaches it by pull request from develop
+        self.assertIn('pull request', items[5])
+        self.assertIn('claude plugin update', items[10])
 
 
 if __name__ == '__main__':
