@@ -969,6 +969,27 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Bash', command='claude plugin marketplace list; claude --version; which claude'))
         self.assertAllowed(run('PowerShell', command='where.exe claude; mise which node; command -v git'))
 
+    def test_legion_home_can_be_read_but_not_written(self):
+        self.assertAllowed(run('Read', file_path='~/.legion/profile.yaml'))
+        self.assertAllowed(run('Grep', pattern='x', path='~/.legion'))
+        self.assertAllowed(run('Glob', pattern='*', path='~/.legion'))
+        for command in ('ls -la ~/.legion', 'cat ~/.legion/state.yaml | head -20', 'rg foo ~/.legion',
+                        'less ~/.legion/profile.yaml', 'more ~/.legion/profile.yaml', 'find ~/.legion -name x',
+                        'cat ~/.legion/profile.yaml 2>&1', 'grep -r x ~/.legion 2>/dev/null'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+        self.assertAllowed(run('PowerShell', command='Get-ChildItem ~/.legion | Select-Object Name'))
+        self.assertAllowed(run('PowerShell', command='Select-String -Path ~/.legion/profile.yaml -Pattern x'))
+        for command in ('find ~/.legion -name x -delete', 'find ~/.legion -exec rm {} ;', 'find ~/.legion -fprint out.txt',
+                        'rg --pre sh foo ~/.legion', 'less -o out.txt ~/.legion/profile.yaml',
+                        'cat x > ~/.legion/python', 'ls ~/.legion; echo x > ~/.legion/security.json',
+                        'cat $(echo ~/.legion/python)', 'cat ~/.legion/profile.yaml 2>&1 | tee ~/.legion/python',
+                        'cat <<EOF ~/.legion/profile.yaml\nx\nEOF'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+        self.assertBlocked(run('Write', file_path='~/.legion/profile.yaml', content='x'))
+        self.assertBlocked(run('Edit', file_path='~/.legion/profile.yaml', old_string='x', new_string='y'))
+
     def test_listing_prefix_does_not_hide_changes(self):
         self.assertBlocked(run('Bash', command='claude plugin list; claude plugin install x@y && rm ~/.legion/python'))
         self.assertBlocked(run('Bash', command='mise use -g python@3.14 > ~/.legion/python'))

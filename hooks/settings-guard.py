@@ -47,7 +47,20 @@ GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
            "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
-           "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path"}
+           "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
+           "less", "more", "rg", "find"}
+FIND_WRITES = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint")  # find's actions that write or run
+RG_PREPROCESSOR = ("--pre", "--pre-glob")  # rg runs a program with these
+
+
+def writes_or_runs(names):
+    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre, less's and more's log file (-o)."""
+    tool, args = names[0], names[1:]
+    if tool == "find":
+        return any(a.startswith(FIND_WRITES) for a in args)
+    if tool == "rg":
+        return any(a == p or a.startswith(p + "=") for a in args for p in RG_PREPROCESSOR)
+    return tool in ("less", "more") and any(a.startswith("-o") for a in args)
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 # Read-only listings of tools, matched by their leading words (any words may follow).
@@ -320,13 +333,15 @@ def touched(text, cwd, masked=None, plain=None):
 def read_only(command):
     """True only when every command in the line is a known reader and nothing is written or substituted."""
     command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
-    if re.search(r"[$`(){}]", command) or ">" in command:  # substitution, subexpressions, script blocks
+    if re.search(r"[$`(){}]", command) or ">" in command or "<<" in command:  # substitution, script blocks, writes, heredocs
         return False
     for part in re.split(r"[;&|\n]+", command):
         words = re.sub(r"[\"']", "", part).split()
         if not words: continue
         names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
         if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
+            return False
+        if writes_or_runs(names):
             return False
     return True
 
