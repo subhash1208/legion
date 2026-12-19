@@ -104,7 +104,8 @@ def start(project, args, root) -> int:
         'then_request': args.then or None,
         'status': 'running', 'waiting_for': None,
         'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
-        'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None, 'started_at': state.now()})
+        'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None,
+        'stuck_reason': None, 'started_at': state.now()})
     print(f'Started a {args.work_type} run with {len(order)} stages. Next: legion run next')
     return 0
 
@@ -149,14 +150,20 @@ def describe(project, run, slug, stages, root) -> dict:
             'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
 
 
+def _stuck_line(run) -> str:
+    return (f'The run is stuck: {run.get("stuck_reason") or "the reason was not recorded"}. '
+            'Tell the user what stopped, and when they say so run: legion run continue')
+
+
 def next_stage(project, run, as_json, root) -> int:
     if run['status'] == 'done':
         print('The run is finished. Every stage is done.')
         return 0
-    if run['status'] in ('waiting', 'stuck'):
-        why = f'waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue' \
-            if run['status'] == 'waiting' else 'stuck. Tell the user what stopped, and when they say so run: legion run continue'
-        print(f'The run is {why}')
+    if run['status'] == 'waiting':
+        print(f'The run is waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue')
+        return 1
+    if run['status'] == 'stuck':
+        print(_stuck_line(run))
         return 1
     active = [s for s in run['stages'] if s['status'] == 'active']
     stage = next((s for s in active if s['slug'] == run['current']), None) or (active[0] if active else None) \
@@ -205,7 +212,7 @@ def skip(project, run, args, root) -> int:
     if run['current'] == args.slug:
         run['current'] = None
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
-        run.update(status='running', nudges=0)
+        run.update(status='running', nudges=0, stuck_reason=None)
     state.save(project, run)
     print(f'Skipped {args.slug}: {args.reason}')
     return 0
@@ -229,7 +236,7 @@ def done(project, run, args, root, env) -> int:
     stage['status'] = 'done'
     run.update(current=None, nudges=0)
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
-        run.update(status='running', nudges=0)
+        run.update(status='running', nudges=0, stuck_reason=None)
     strict = (profile.read(paths.legion_home(env)) or {}).get('approvals') == 'strict'
     if strict:
         run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
@@ -269,7 +276,7 @@ def resume(project, run) -> int:
     if run['status'] not in ('waiting', 'paused', 'stuck'):
         print(f'The run is {run["status"]}, so there is nothing to continue.')
         return 1
-    run.update(status='running', waiting_for=None, nudges=0, paused=None)
+    run.update(status='running', waiting_for=None, nudges=0, paused=None, stuck_reason=None)
     state.save(project, run)
     print('Carrying on. Next: legion run next')
     return 0
@@ -336,7 +343,7 @@ def status(run, as_json) -> int:
         return 0
     text = f'This is a {run["work_type"]} run: {done} of {total} stages are done. '
     text += f'The current stage is {run["current"]}. ' if run['current'] else 'No stage is active right now. '
-    text += f'The run is {run["status"]}.'
+    text += _stuck_line(run) if run['status'] == 'stuck' else f'The run is {run["status"]}.'
     if run['waiting_for']:
         text += f' It is waiting for the user: {run["waiting_for"]}'
     print(text)

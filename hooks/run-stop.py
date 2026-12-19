@@ -62,7 +62,8 @@ def main():
         say({"systemMessage": "Legion stopped: setup is done but the original request was not started. Tell me to start it."})
         return
     if run["nudges"] > MAX_NUDGES:
-        run["status"] = "stuck"
+        at = f"at {where}" if current else where  # "at stage s1" or "between stages"
+        run["status"], run["stuck_reason"] = "stuck", f"no progress {at} after {MAX_NUDGES} tries"
         state.save(project, run)
         say({"systemMessage": f"Legion stopped: {where if current else 'the run'} made no progress after {MAX_NUDGES} tries. "
                               "Say continue to try again, or tell me what to change."})

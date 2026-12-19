@@ -330,6 +330,41 @@ class RunCli(unittest.TestCase):
         self.assertEqual(state.load(self.project)['status'], 'running')
         self.assertEqual(self.run_('next')[0], 0)
 
+    def test_stuck_run_says_why_in_next_and_status(self):
+        self.start()
+        self.run_('next')
+        run = state.load(self.project)
+        run.update(status='stuck', stuck_reason='no progress at stage requirements-analysis after 3 tries')
+        state.save(self.project, run)
+        line = ('The run is stuck: no progress at stage requirements-analysis after 3 tries. Tell the user what stopped, '
+                'and when they say so run: legion run continue')
+        code, out, _ = self.run_('next')
+        self.assertEqual((code, out.strip()), (1, line))
+        self.assertIn(line, self.run_('status')[1])
+
+    def test_stuck_run_without_a_recorded_reason_still_reads(self):
+        self.start()
+        run = state.load(self.project)
+        run['status'] = 'stuck'
+        state.save(self.project, run)
+        self.assertIn('The run is stuck: the reason was not recorded.', self.run_('next')[1])
+
+    def test_continue_clears_the_stuck_reason(self):
+        self.start()
+        run = state.load(self.project)
+        run.update(status='stuck', stuck_reason='between stages')
+        state.save(self.project, run)
+        self.run_('continue')
+        self.assertIsNone(state.load(self.project)['stuck_reason'])
+
+    def test_old_state_without_stuck_reason_loads(self):
+        self.start()
+        run = state.load(self.project)
+        run.pop('stuck_reason')
+        state.path(self.project).write_text(__import__('engine.miniyaml', fromlist=['x']).dump(run), encoding='utf-8')
+        self.assertIsNone(state.load(self.project)['stuck_reason'])
+        self.assertEqual(self.run_('status')[0], 0)
+
     def test_start_over_done_stuck_and_paused(self):
         for status, code in (('done', 0), ('stuck', 0), ('paused', 1), ('waiting', 1)):
             self.start()

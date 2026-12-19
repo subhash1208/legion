@@ -77,7 +77,15 @@ class RunHooks(unittest.TestCase):
         self.assertNotIn('decision', out)
         self.assertIn('Legion stopped: stage s1 made no progress after 3 tries', out['systemMessage'])
         self.assertEqual(self.load()['status'], 'stuck')
+        self.assertEqual(self.load()['stuck_reason'], 'no progress at stage s1 after 3 tries')
         self.assertIsNone(self.stop(stop_hook_active=True))  # stuck lets it stop
+
+    def test_stuck_between_stages_gives_the_reason(self):
+        self.save(current=None, stage_status=('done', 'pending'))
+        self.stop(stop_hook_active=False)
+        for _ in range(3):
+            self.stop(stop_hook_active=True)
+        self.assertEqual(self.load()['stuck_reason'], 'no progress between stages after 3 tries')
 
     def test_done_setup_with_then_request_blocks_then_gives_up(self):
         self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done', 'done'))

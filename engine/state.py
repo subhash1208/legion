@@ -46,12 +46,13 @@ def now() -> str:
 # key -> allowed types
 FIELDS = {'run_id': str, 'request': str, 'work_type': str, 'waiting_for': (str, type(None)), 'current': (str, type(None)),
           'approvals': list, 'nudges': int, 'progress_mark': str, 'paused': (dict, type(None)),
-          'started_at': str, 'updated_at': str}
+          'started_at': str, 'updated_at': str, 'stuck_reason': (str, type(None))}
 
 
 def _check(data):
     if not isinstance(data, dict):
         raise ValueError('it is not a list of settings')
+    data.setdefault('stuck_reason', None)  # runs saved before this field existed
     for key, kind in FIELDS.items():
         if key not in data:
             raise ValueError(f'"{key}" is missing')
