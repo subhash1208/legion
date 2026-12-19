@@ -7,6 +7,8 @@ from .claude_cli import ClaudeCli
 from .steps import Context, Outcome, Status, Step
 
 DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(encoding='utf-8'))
+# Claude Code installs these with legion@legion, even when the user already has the same plugin elsewhere
+BUNDLED = set(json.loads((Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['dependencies'])
 
 
 def plan(installed_ids: set[str], marketplaces: set[str], wanted: list[str]) -> tuple[list[str], list[str]]:
@@ -41,14 +43,17 @@ def step_plugins(ctx: Context) -> Outcome:
     if not opts.with_optional:
         if ui.interactive and not ui.assume_yes:
             for name, pid in optional.items():
-                if pid not in have and ui.ask_yes_no(f'Also install {name}? (optional)'): extras.append(pid)
+                if pid not in have and not same_name(pid, have) and ui.ask_yes_no(f'Also install {name}? (optional)'): extras.append(pid)
         else:
             notes.append(f'Optional extras not installed. To add them: --with {",".join(optional)}')
     sources = {**DATA['marketplaces'], 'legion': opts.marketplace_source or DATA['legion_marketplace_source']}
     adds, todo = plan(have, cli.marketplace_names(), DATA['mandatory'] + extras)
     for p in DATA['mandatory'] + extras:
         other = same_name(p, have)
-        if other: notes.append(f'{p.rsplit("@", 1)[0]}: already installed from {other.rsplit("@", 1)[1]}; left as it is.')
+        if other:
+            name, market = p.rsplit('@', 1)[0], other.rsplit('@', 1)[1]
+            if name in BUNDLED: notes.append(f'{name}: you also have it from {market}. Legion adds its own copy, so it loads twice. To keep one, run: claude plugin uninstall {other}')
+            else: notes.append(f'{name}: already installed from {market}; left as it is.')
     if todo: ui.say("Adding the Legion plugin and its helpers: your crew's agents, skills and safety checks.")
     bad_markets, failed, wrong = set(), [], []
     for m, have_src in cli.marketplace_sources().items():
