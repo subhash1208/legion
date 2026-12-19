@@ -68,7 +68,8 @@ SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 LISTINGS = {tuple(s.split()) for s in ("claude plugin list", "claude plugin marketplace list", "claude mcp list", "claude --version",
                                        "mise ls", "mise which", "mise --version", "which", "where", "command -v")}
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-MESSAGE = "Settings are changed only through 'legion security' in your own terminal."
+MESSAGE = ("Settings are changed only through 'legion security' in your own terminal. To read these files, use the Read tool, "
+           "or a shell line made only of plain readers (cat, ls, grep, find).")
 PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
                   "To read them, use the Read tool.")
 
