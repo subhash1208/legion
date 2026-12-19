@@ -946,6 +946,15 @@ class SettingsGuard(unittest.TestCase):
         self.assertAsk(run_ask('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
         self.assertAsk(run_ask('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
 
+    def test_cd_chain_naming_project_legion_asks_with_clear_message(self):
+        proj = self.project()
+        command = ('cd .legion/inception/reverse-engineering && wc -l *.md && cd ../../.. && '
+                   'legion run done reverse-engineering && legion run next --json')
+        result = run_ask('Bash', _cwd=proj, _legion_home=self.project(), command=command)
+        self.assertAsk(result)
+        self.assertIn(b"cannot tell whether it means this project's", result.stderr)
+        self.assertNotIn(b'legion security', result.stderr)
+
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
         self.assertBlocked(run('Write', _legion_home=home, file_path=os.path.join(home, 'python'), content='x'))

@@ -151,7 +151,7 @@ class PluginsTest(unittest.TestCase):
     def test_optional_not_asked_when_same_name_installed(self):
         f = FakeClaude(plugins=['pstack@pstack-claude'], marketplaces=['pstack-claude'])
         prompts, answers = [], ['n']
-        ui = Ui(False, True, out=lambda s: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
+        ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
         plugins.step_plugins(Context(ui, f, {}, Options()))
         self.assertEqual(len(prompts), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
