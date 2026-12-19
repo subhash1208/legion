@@ -3,7 +3,7 @@
 Claude runs the plugin's bin/legion. The user's terminal gets ~/.local/bin/legion (and legion.cmd on Windows), which
 runs a copy of this code in <LEGION_HOME>/app with the pinned Python. Claude cannot change that folder
 (settings-guard), so the command that loosens security cannot be edited by a session."""
-import os, shutil
+import json, os, shutil
 from pathlib import Path
 
 from . import profile, routing_apply
@@ -28,6 +28,12 @@ def _files(root: Path) -> dict[str, bytes]:
     return out
 
 
+def _copy_with_version(root: Path) -> dict[str, bytes]:
+    """The copied files, plus VERSION: the plugin version this copy came from (the session warns when it is older than the plugin)."""
+    version = json.loads((root / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+    return {**_files(root), 'VERSION': (version + '\n').encode('utf-8')}
+
+
 # -P (no cwd on sys.path) needs Python 3.11; dropping the "" entry before importing anything does the same on 3.9+. Single quotes only, so it
 # sits inside both '...' (sh) and "..." (cmd).
 RUN = "import sys; sys.path[0] == '' and sys.path.pop(0); import runpy; runpy.run_module('installer.legion_cli', run_name='__main__', alter_sys=True)"
@@ -49,8 +55,10 @@ def step_command(ctx: Context) -> Outcome:
     if not python and not dry:
         return Outcome(Status.FAILED, f'{home / "python"} is missing, so the legion command has no Python. Run the installer again.')
     app, bins = home / 'app', bin_dir(ctx.env)
-    want = _files(ROOT)
+    want = _copy_with_version(ROOT)
     have = _files(app) if app.exists() else {}
+    if (app / 'VERSION').exists():
+        have['VERSION'] = (app / 'VERSION').read_bytes()
     todo = []
     if want != have: todo.append('copy')
     scripts = shims(app, python or 'python')

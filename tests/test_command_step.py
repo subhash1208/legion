@@ -1,5 +1,5 @@
 """Installer step: Legion's code copied to <LEGION_HOME>/app, a `legion` command in ~/.local/bin, agents applied."""
-import os, sys, tempfile, unittest
+import json, os, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +44,17 @@ class CommandStep(unittest.TestCase):
         o2 = self.go()
         self.assertEqual(o2.status, Status.ALREADY, o2.message)
         self.assertEqual(files, {p: p.stat().st_mtime_ns for p in self.legion.rglob('*') if p.is_file()})
+
+    def test_copy_records_the_plugin_version(self):
+        self.go()
+        version = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+        self.assertEqual((self.legion / 'app' / 'VERSION').read_text(encoding='utf-8').strip(), version)
+
+    def test_missing_version_file_copies_again(self):
+        self.go()
+        (self.legion / 'app' / 'VERSION').unlink()
+        self.assertEqual(self.go().status, Status.DONE)
+        self.assertTrue((self.legion / 'app' / 'VERSION').exists())
 
     def test_dry_run_writes_nothing(self):
         o = self.go(dry=True)

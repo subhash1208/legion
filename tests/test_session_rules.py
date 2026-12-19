@@ -4,6 +4,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'session-rules.py'
 CORE = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+PLUGIN_VERSION = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+           'to finish the update, run the Legion installer again in their own terminal (docs/install.md, Updating).')
 
 
 class SessionRulesTest(unittest.TestCase):
@@ -129,6 +132,28 @@ class SessionRulesTest(unittest.TestCase):
         text = self.context()
         self.assertIn("Legion's run file could not be read; run legion run status.", text)
         self.assertTrue(text.startswith(CORE))
+
+    def installed(self, version=None):
+        """A Legion command copy in <LEGION_HOME>/app, its VERSION file holding `version` (no file when None)."""
+        app = self.legion / 'app'
+        app.mkdir(exist_ok=True)
+        if version is not None:
+            (app / 'VERSION').write_text(version + '\n', encoding='utf-8')
+
+    def test_same_version_says_nothing_new(self):
+        self.installed(PLUGIN_VERSION)
+        self.assertNotIn(UPDATED, self.context())
+
+    def test_older_copy_asks_for_the_installer(self):
+        self.installed('0.0.1')
+        self.assertIn(UPDATED, self.context())
+
+    def test_missing_version_file_asks_for_the_installer(self):
+        self.installed(None)
+        self.assertIn(UPDATED, self.context())
+
+    def test_not_installed_says_nothing_new(self):
+        self.assertNotIn(UPDATED, self.context())
 
     def test_bad_stdin_exits_zero(self):
         for stdin in ('not json', ''):

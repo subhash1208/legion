@@ -41,6 +41,24 @@ def profile_context() -> list[str]:
     return out
 
 
+UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+           'to finish the update, run the Legion installer again in their own terminal (docs/install.md, Updating).')
+
+
+def update_context() -> list[str]:
+    """The line for a Legion command copy older than the plugin (`claude plugin update` refreshes only the plugin). Silent without a copy."""
+    sys.path.insert(0, str(ROOT))
+    from installer.paths import legion_home
+    if not (legion_home(os.environ) / 'app').is_dir():
+        return []
+    plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+    try:
+        copy = (legion_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
+    except OSError:  # a copy from before VERSION existed counts as older
+        copy = None
+    return [UPDATED] if copy != plugin else []
+
+
 def run_context(source) -> list[str]:
     from engine import state
     from engine.run_cli import HELPER_WAIT
@@ -74,7 +92,7 @@ source = payload.get('source') if isinstance(payload, dict) and payload.get('sou
 text = ''
 try:
     text = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
-    text += ''.join('\n' + part + '\n' for part in profile_context())
+    text += ''.join('\n' + part + '\n' for part in profile_context() + update_context())
 except Exception as exc:  # a broken install must not stop the session from starting
     sys.stderr.write(f"[session-rules] {exc}\n")
 try:
