@@ -437,7 +437,7 @@ def decoded_copy_reasons(command, cwd):
         found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
         out.append(Ask(found) if found else None)
         for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
-            word = unmask(re.sub(r"[\"']", "", word))
+            word = unmask(re.sub(r"\\\"|[\"']", "", word))  # \" is one quote to Bash: drop it whole, as scan_text's strip does
             if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
                 out.append(Ask(reason))
     return out

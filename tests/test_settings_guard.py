@@ -71,6 +71,10 @@ class SettingsGuard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as proj, tempfile.TemporaryDirectory() as home:
             self.assertAllowed(run('Bash', _cwd=proj, _home=home, _legion_home=str(Path(home) / '.legion'), command=command))
 
+    def test_escaped_quote_in_a_decoded_word_is_one_quote_not_a_separator(self):
+        # \x2e decodes to a dot; the \" between the words is one quote, so the word is .claudesettings.json, not a settings file
+        self.assertAllowed(run('Bash', command=r"""printf '%s' \x2eclaude\"settings.json"""))
+
     def test_escaped_quotes_do_not_hide_a_settings_write(self):
         command = r'''echo x > .claude/\"settings.json\"'''
         self.assertBlocked(run('Bash', command=command))
