@@ -26,9 +26,13 @@ FIRST_BOX_PARTS = 2  # parts asked in the first box, next to the run question an
 LATER_BOX_PARTS = 4  # parts asked in each later box (the question box holds at most 4 questions)
 
 
+HEREDOC_START = re.compile(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2")
+
+
 def split_commands(command):
-    """The sub-commands, split on ; && || | and newlines outside quotes (a backslash escapes the next character)."""
-    parts, cur, quote, i = [], [], None, 0
+    """The sub-commands, split on ; && || | and newlines outside quotes (a backslash escapes the next character).
+    A heredoc's body lines (up to its end word) stay in the sub-command that starts it."""
+    parts, cur, quote, i, pending = [], [], None, 0, []
     while i < len(command):
         c = command[i]
         if quote:
@@ -43,9 +47,31 @@ def split_commands(command):
             cur += [c, command[i + 1]]
             i += 2
             continue
+        elif c == "<" and (start := HEREDOC_START.match(command, i)) and not command.startswith("<<<", i):
+            pending.append(start.group(3))
+            cur.append(start.group(0))
+            i = start.end()
+            continue
         elif c in "'\"":
             quote = c
             cur.append(c)
+        elif c == "\n" and pending:  # the body of each heredoc started on this line, up to its end word
+            cur.append(c)
+            i += 1
+            for word in pending:
+                while i < len(command):
+                    end = command.find("\n", i)
+                    line_end = len(command) if end == -1 else end
+                    line = command[i:line_end]
+                    cur.append(line)
+                    i = line_end
+                    if line.strip() == word:  # the end word: its newline is a separator again
+                        break
+                    if i < len(command):
+                        cur.append("\n")
+                        i += 1
+            pending = []
+            continue
         elif command.startswith(("&&", "||"), i):
             parts.append("".join(cur))
             cur = []

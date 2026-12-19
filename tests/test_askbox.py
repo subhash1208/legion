@@ -57,6 +57,19 @@ class Tiers(unittest.TestCase):
     def test_quotes_keep_separators(self):
         self.assertEqual(len(_askbox.subcommands('echo "a; b"')), 1)
 
+    def test_heredoc_body_is_not_split(self):
+        subs = _askbox.split_commands("cat > a.md <<'EOF'\n# T\n- x\nEOF\necho done")
+        self.assertEqual(len(subs), 2)
+        self.assertIn('# T', subs[0])
+        self.assertIn('- x', subs[0])
+        self.assertEqual(subs[1], 'echo done')
+
+    def test_unterminated_heredoc_keeps_rest(self):
+        self.assertEqual(len(_askbox.split_commands('cat <<EOF\nline\nmore')), 1)
+
+    def test_here_string_still_splits(self):
+        self.assertEqual(len(_askbox.split_commands("grep x <<< 'a'; ls")), 2)
+
 
 class Box(unittest.TestCase):
     def record(self, tool, target, n=1):
