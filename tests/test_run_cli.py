@@ -330,6 +330,24 @@ class RunCli(unittest.TestCase):
         self.assertEqual(state.load(self.project)['status'], 'running')
         self.assertEqual(self.run_('next')[0], 0)
 
+    def test_wait_for_a_helper_is_a_real_wait(self):
+        self.start()
+        self.run_('next')
+        code, out, _ = self.run_('wait', '--helper')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), 'Waiting for a helper. End your turn now without a message to the user. '
+                                      'When the helper reports, run: legion run continue')
+        run = state.load(self.project)
+        self.assertEqual((run['status'], run['waiting_for']), ('waiting', 'a helper agent to report'))
+        self.assertIn('a helper agent to report', self.run_('next')[1])
+        self.assertEqual(self.run_('continue')[0], 0)
+        self.assertEqual(state.load(self.project)['status'], 'running')
+
+    def test_wait_needs_a_question_or_helper(self):
+        self.start()
+        self.assertEqual(self.run_('wait')[0], 2)
+        self.assertEqual(state.load(self.project)['status'], 'running')
+
     def test_stuck_run_says_why_in_next_and_status(self):
         self.start()
         self.run_('next')

@@ -10,6 +10,7 @@ from installer import paths, profile
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 MAX_THEN = 2000
 BUSY = ('running', 'waiting', 'paused')
+HELPER_WAIT = 'a helper agent to report'
 NO_RUN = 'There is no run in progress. Start one with: legion run start --work-type NAME --request "TEXT"'
 
 
@@ -29,8 +30,9 @@ def parser():
     k.add_argument('--reason', required=True)
     d = sub.add_parser('done', help='mark the active stage done, after the gate checks its outputs')
     d.add_argument('slug')
-    w = sub.add_parser('wait', help='wait for an answer from the user')
-    w.add_argument('question')
+    w = sub.add_parser('wait', help='wait for an answer from the user, or for a helper agent')
+    w.add_argument('question', nargs='?', default='')
+    w.add_argument('--helper', action='store_true', help='wait for a helper agent that runs in the background')
     sub.add_parser('continue', help='the user answered, carry on')
     pa = sub.add_parser('pause', help='the user wants a break: stop the run until `legion run next`')
     pa.add_argument('--reason', default='')
@@ -159,6 +161,9 @@ def next_stage(project, run, as_json, root) -> int:
     if run['status'] == 'done':
         print('The run is finished. Every stage is done.')
         return 0
+    if run['status'] == 'waiting' and run['waiting_for'] == HELPER_WAIT:
+        print('The run is waiting for a helper agent to report. When it reports, run: legion run continue')
+        return 1
     if run['status'] == 'waiting':
         print(f'The run is waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue')
         return 1
@@ -249,12 +254,20 @@ def done(project, run, args, root, env) -> int:
     return 0
 
 
-def wait(project, run, question) -> int:
+def wait(project, run, question, helper=False) -> int:
     if run['status'] == 'done':
         print('The run is finished, so there is nothing to wait for.')
         return 1
+    if helper:
+        question = HELPER_WAIT
+    elif not question:
+        print('Name the question for the user: legion run wait "<question>". For a helper agent: legion run wait --helper')
+        return 2
     run['status'], run['waiting_for'] = 'waiting', question
     state.save(project, run)
+    if helper:
+        print('Waiting for a helper. End your turn now without a message to the user. When the helper reports, run: legion run continue')
+        return 0
     # said here, right before the reply is written: a rule in a stage file did not stop a long report around the question
     print('Waiting for the user. End your turn now. Reply with the question you just recorded and nothing else: no heading, '
           'recap, list or notes, unless the stage file tells you to show something with it. When they answer, run: '
@@ -389,7 +402,7 @@ def main(argv, *, env=None, root=None) -> int:
         if args.cmd == 'done':
             return done(project, run, args, root, env)
         if args.cmd == 'wait':
-            return wait(project, run, args.question)
+            return wait(project, run, args.question, args.helper)
         if args.cmd == 'pause':
             return pause(project, run, args.reason)
         if args.cmd == 'continue':

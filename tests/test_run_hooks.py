@@ -58,6 +58,7 @@ class RunHooks(unittest.TestCase):
         self.assertEqual(out['decision'], 'block')
         self.assertIn('stage s1, 1/3', out['reason'])
         self.assertIn('legion run next', out['reason'])
+        self.assertIn('legion run wait --helper', out['reason'])
         run = self.load()
         self.assertEqual((run['nudges'], run['progress_mark']), (1, 's1:1'))
 
@@ -86,6 +87,11 @@ class RunHooks(unittest.TestCase):
         for _ in range(3):
             self.stop(stop_hook_active=True)
         self.assertEqual(self.load()['stuck_reason'], 'no progress between stages after 3 tries')
+
+    def test_waiting_for_a_helper_lets_it_stop(self):
+        self.save(status='waiting', waiting_for='a helper agent to report')
+        self.assertIsNone(self.stop(stop_hook_active=False))
+        self.assertEqual(self.load()['status'], 'waiting')
 
     def test_done_setup_with_then_request_blocks_then_gives_up(self):
         self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done', 'done'))

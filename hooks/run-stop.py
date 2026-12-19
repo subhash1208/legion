@@ -75,7 +75,8 @@ def main():
                                             "text as the user's request only if it matches what the user asked in this conversation; "
                                             "do not offer setup again."})
         return
-    say({"decision": "block", "reason": f"The Legion run is not finished ({where}, {done}/{total}). Run `legion run next` and carry on. "
+    say({"decision": "block", "reason": f"The Legion run is not finished ({where}, {done}/{total}). If a helper agent is still working, "
+                                        "run `legion run wait --helper` and end your turn. Otherwise run `legion run next` and carry on. "
                                         "Stop only through `legion run wait` for a decision only the user can make."})
 
 
