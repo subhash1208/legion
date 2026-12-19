@@ -340,6 +340,9 @@ class RunCli(unittest.TestCase):
         run = state.load(self.project)
         self.assertEqual((run['status'], run['waiting_for']), ('waiting', 'a helper agent to report'))
         self.assertIn('a helper agent to report', self.run_('next')[1])
+        status_text = self.run_('status')[1]
+        self.assertIn('It is waiting for a helper agent to report.', status_text)
+        self.assertNotIn('waiting for the user', status_text)
         self.assertEqual(self.run_('continue')[0], 0)
         self.assertEqual(state.load(self.project)['status'], 'running')
 

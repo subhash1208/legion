@@ -93,6 +93,13 @@ class SessionRulesTest(unittest.TestCase):
         self.save_run(status='done')
         self.assertNotIn('A Legion run is in progress', self.context())
 
+    def test_helper_wait_is_not_called_the_user(self):
+        self.save_run(status='waiting', waiting_for='a helper agent to report')
+        text = self.context_for(self.src('resume'))
+        self.assertIn('waiting for a helper agent to report', text)
+        self.assertNotIn('waiting for the user', text)
+        self.assertNotIn('The question:', text)
+
     def test_new_session_pauses_a_running_run(self):
         from engine import state
         for stdin in (self.src('startup'), self.src('clear'), '{}', 'not json', self.src('')):

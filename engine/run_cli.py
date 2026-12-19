@@ -357,7 +357,9 @@ def status(run, as_json) -> int:
     text = f'This is a {run["work_type"]} run: {done} of {total} stages are done. '
     text += f'The current stage is {run["current"]}. ' if run['current'] else 'No stage is active right now. '
     text += _stuck_line(run) if run['status'] == 'stuck' else f'The run is {run["status"]}.'
-    if run['waiting_for']:
+    if run['waiting_for'] == HELPER_WAIT:
+        text += ' It is waiting for a helper agent to report.'
+    elif run['waiting_for']:
         text += f' It is waiting for the user: {run["waiting_for"]}'
     print(text)
     print(f'The request: {run["request"]}')

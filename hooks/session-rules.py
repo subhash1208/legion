@@ -43,6 +43,7 @@ def profile_context() -> list[str]:
 
 def run_context(source) -> list[str]:
     from engine import state
+    from engine.run_cli import HELPER_WAIT
     project = os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd()
     try:
         run = state.load(project)
@@ -54,11 +55,12 @@ def run_context(source) -> list[str]:
         run.update(status='paused', paused={'reason': 'new_session', 'at': state.now()})
         state.save(project, run)
     done = sum(s['status'] in ('done', 'skipped') for s in run['stages'])
-    words = {'running': 'running', 'waiting': 'waiting for the user', 'paused': 'paused (usage limit or a break)',
-             'stuck': 'stuck (no progress after 3 tries)'}[run['status']]
+    helper = run['status'] == 'waiting' and run['waiting_for'] == HELPER_WAIT  # a helper agent is working, not the user
+    words = {'running': 'running', 'waiting': 'waiting for a helper agent to report' if helper else 'waiting for the user',
+             'paused': 'paused (usage limit or a break)', 'stuck': 'stuck (no progress after 3 tries)'}[run['status']]
     stage = f"stage {run['current']}" if run['current'] else 'between stages'
     line = f"A Legion run is in progress here: {run['work_type']}, {stage} ({done}/{len(run['stages'])}), {words}."
-    if run['status'] == 'waiting' and run['waiting_for']:
+    if run['status'] == 'waiting' and run['waiting_for'] and not helper:
         line += f" The question: {run['waiting_for']}"
     step = 'continue' if run['status'] in ('waiting', 'stuck') else 'next'
     return [line + f' When the user says continue, run `legion run {step}` and carry on with the /legion:run skill.']
