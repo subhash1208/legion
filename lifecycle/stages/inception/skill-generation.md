@@ -74,7 +74,7 @@ Write each draft to `.legion/inception/skill-generation/drafts/legion-<part>/SKI
 
 - `## Sources`: each URL with the date you read it.
 
-`legion-project-rules` carries the Mandated and Forbidden rules from `discovered-rules.md`, one rule per line. It has no safety section of its own.
+`legion-project-rules` carries the Mandated and Forbidden rules from `discovered-rules.md`, one rule per line. It has no safety section of its own. Its ## Sources line is `.legion/inception/practices-discovery/discovered-rules.md` with the date you read it, even when both lists say None.
 
 ### Step 4: Brownfield Review
 

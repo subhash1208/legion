@@ -1052,3 +1052,15 @@ class LegionSecurityCommand(unittest.TestCase):
         home = self.home()
         self.assertEqual(run('Bash', _legion_home=home, command='legion security automatic').returncode, 2)
         self.assertEqual(run('Bash', _legion_home=home, command='legion security manual').returncode, 0)
+
+    def test_security_rules_is_read_only_so_allowed(self):
+        home = self.home()
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security rules').returncode, 0)
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security automatic').returncode, 2)
+
+    def test_settings_message_says_how_to_read(self):
+        home = self.home()
+        r = run('Bash', _legion_home=home, command='legion security; cat ~/.legion/security.json; legion --help')
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(b"Settings are changed only through 'legion security' in your own terminal. To read these files, "
+                      b"use the Read tool, or a shell line made only of plain readers (cat, ls, grep, find).", r.stderr)

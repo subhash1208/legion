@@ -102,6 +102,7 @@ tells you to run it again.
 Your choice is saved in `~/.legion/security.json` (or the folder named by `LEGION_HOME`). Security can be loosened only
 by a command you run yourself in your own terminal, never by Claude and never from chat: `legion security <mode>`.
 It asks you to type `yes`. Claude can make security stricter for you, but never looser.
+The answers you saved to Legion's asks (the "always allow" rules) are listed by `legion security rules`, and cleared by `legion security forget` (this project) or `legion security forget --all`.
 
 ## First session
 Open Claude Code and say hi. Legion notices it is not set up yet and offers `/legion:start`, a short chat, one question

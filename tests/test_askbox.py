@@ -57,6 +57,27 @@ class Tiers(unittest.TestCase):
     def test_quotes_keep_separators(self):
         self.assertEqual(len(_askbox.subcommands('echo "a; b"')), 1)
 
+    def test_heredoc_body_is_not_split(self):
+        subs = _askbox.split_commands("cat > a.md <<'EOF'\n# T\n- x\nEOF\necho done")
+        self.assertEqual(len(subs), 2)
+        self.assertIn('# T', subs[0])
+        self.assertIn('- x', subs[0])
+        self.assertEqual(subs[1], 'echo done')
+
+    def test_unterminated_heredoc_keeps_rest(self):
+        self.assertEqual(len(_askbox.split_commands('cat <<EOF\nline\nmore')), 1)
+
+    def test_here_string_still_splits(self):
+        self.assertEqual(len(_askbox.split_commands("grep x <<< 'a'; ls")), 2)
+
+    def test_redirect_part_is_exact_only(self):
+        sub = _askbox.subcommands('cat x > out.txt')[0]
+        self.assertIsNone(sub['subcommand'])
+        self.assertIsNone(sub['base'])
+
+    def test_safe_redirect_keeps_base(self):
+        self.assertEqual(_askbox.subcommands('ls 2>&1')[0]['base'], 'ls *')
+
 
 class Box(unittest.TestCase):
     def record(self, tool, target, n=1):
@@ -93,6 +114,16 @@ class Box(unittest.TestCase):
     def test_file_tool_offers_exact_call(self):
         box = _askbox.ask_box(self.record('Write', 'Write notes.md'))
         self.assertEqual(self.labels(box, 1), ['This exact call', 'Run once instead'])
+
+    def test_heredoc_command_gets_run_once_only(self):
+        box = _askbox.ask_box(self.record('Bash', "cat > a.md <<'EOF'\n# T\nEOF"))
+        self.assertEqual(len(box['questions']), 1)
+        self.assertEqual({o['label'] for o in box['questions'][0]['options']}, {'Run once', "Don't run"})
+
+    def test_long_command_gets_run_once_only(self):
+        box = _askbox.ask_box(self.record('Bash', 'git log ' + 'x' * 293))
+        self.assertEqual(len(box['questions']), 1)
+        self.assertEqual({o['label'] for o in box['questions'][0]['options']}, {'Run once', "Don't run"})
 
 
 class Asks(unittest.TestCase):
@@ -179,61 +210,68 @@ class Asks(unittest.TestCase):
             'permissionDecisionReason': "[run-guard] approved by the user's saved Legion rule"}})
 
     def test_always_this_exact_then_remembered(self):
-        record = self.ask_first()
+        record = self.short_ask('git log -5')
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'This exact command', q[2]: 'This project'})
-        self.assertEqual(self.guard().returncode, 0)
-        self.assertEqual(self.guard(LONG + ' ').returncode, 2)
+        self.assertTrue(self.allowed('git log -5'))
+        self.assertFalse(self.allowed('git log -5 '))
 
     def test_base_command_covers_other_commands_of_the_same_base(self):
-        record = self.ask_first()
+        record = self.short_ask('git log -5')
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Base command', q[2]: 'All projects'})
         other = Path(self.tmp.name) / 'other'
         other.mkdir()
-        self.assertEqual(self.guard('git status' + 'x' * 100000, project=other).returncode, 0)
-        self.assertEqual(self.guard('git log x; npm test' + 'x' * 100000).returncode, 2)
+        self.assertTrue(self.allowed('git status', project=asks.project_key(other)))
+        self.assertFalse(self.allowed('git log x; npm test', project=asks.project_key(other)))
 
     def test_subcommand_rule_needs_the_same_subcommand(self):
-        record = self.ask_first()
+        record = self.short_ask('git log -5')
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Subcommand', q[2]: 'This project'})
-        self.assertEqual(self.guard('git log --oneline ' + 'x' * 100000).returncode, 0)
-        self.assertEqual(self.guard('git status ' + 'x' * 100000).returncode, 2)
+        self.assertTrue(self.allowed('git log --oneline -9'))
+        self.assertFalse(self.allowed('git status'))
 
     def test_two_parts_saved_at_different_tiers(self):
-        pair = 'git log ' + 'x' * 100000 + '; grep foo'
-        record = self.ask_first_command(pair)
+        pair = 'git log -5; grep foo'
+        record = self.short_ask(pair)
         q = self.questions(record)
         self.assertEqual(len(q), 4)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Subcommand', q[2]: 'Base command', q[3]: 'This project'})
-        self.assertEqual(self.guard(pair).returncode, 0)
-        self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; grep bar').returncode, 0)
-        self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; npm test').returncode, 2)
+        self.assertTrue(self.allowed(pair))
+        self.assertTrue(self.allowed('git log -3; grep bar'))
+        self.assertFalse(self.allowed('git log -3; npm test'))
 
     def test_two_parts_one_dont_save_runs_once_for_two_minutes(self):
-        pair = 'git log ' + 'x' * 100000 + '; FOO=1 npm test'  # FOO=1 npm test has only the exact tier, so it offers Don't save
-        record = self.ask_first_command(pair)
+        pair = 'git log -5; FOO=1 npm test'  # FOO=1 npm test has only the exact tier, so it offers Don't save
+        record = self.short_ask(pair)
         q = self.questions(record)
         self.assertEqual(self.labels_of(record, 2), ['Exact', "Don't save"])
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Exact', q[2]: "Don't save", q[3]: 'This project'})
-        self.assertEqual(self.guard(pair).returncode, 0)
-        self.assertEqual(self.guard(pair).returncode, 0)  # the once-token of the skipped part lasts two minutes
+        self.assertTrue(self.allowed(pair))
+        self.assertTrue(self.allowed(pair))  # the once-token of the skipped part lasts two minutes
 
     def labels_of(self, record, index):
         return [o['label'] for o in _askbox.ask_box(record)['questions'][index]['options']]
 
-    def ask_first_command(self, command):
-        result = self.guard(command)
-        self.assertEqual(result.returncode, 2, result.stderr)
-        return self.pending()
+    def short_ask(self, command, session='s1'):
+        """A pending ask for a command short enough to show whole. The guard asks only about commands over its length
+        limit, so these pending records are written directly, the way the guard writes them."""
+        return asks.new_pending(self.home, {'project': self.key, 'session': session, 'tool': 'Bash', 'target': command,
+                                            'reason': 'test', 'created': asks.now_iso(), 'stage': 0})
+
+    def allowed(self, command, session='s1', project=None):
+        """What the guard checks: True when a saved rule or a once-token lets the command run."""
+        key = project or self.key
+        return (_askbox.approved(asks.read_store(self.home), key, session, 'Bash', command)
+                or asks.take_once(self.home, key, command))
 
     def test_session_scope_only_for_its_session(self):
-        record = self.ask_first()
+        record = self.short_ask('git log -5')
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'This exact command', q[2]: 'This session'})
-        self.assertEqual(self.guard(session='s1').returncode, 0)
-        self.assertEqual(self.guard(session='s2').returncode, 2)
+        self.assertTrue(self.allowed('git log -5', session='s1'))
+        self.assertFalse(self.allowed('git log -5', session='s2'))
 
     def test_afk_or_no_answer_records_nothing_and_drops_the_question(self):
         record = self.ask_first()
@@ -243,8 +281,8 @@ class Asks(unittest.TestCase):
         self.assertFalse((self.home / 'asks' / f"{record['id']}.json").exists())
 
     def test_three_parts_need_two_boxes_and_save_all_three(self):
-        trio = 'git log ' + 'x' * 100000 + '; grep foo; ls -l'
-        record = self.ask_first_command(trio)
+        trio = 'git log -5; grep foo; ls -l'
+        record = self.short_ask(trio)
         q = self.questions(record)
         self.assertEqual(len(q), 4)  # run question, Part 1, Part 2, Where
         result = self.answer(record, {q[0]: 'Always allow', q[1]: 'Subcommand', q[2]: 'Base command', q[3]: 'This project'})
@@ -254,32 +292,54 @@ class Asks(unittest.TestCase):
         self.assertEqual([x['question'] for x in box2], ['Which rule for: ls -l?'])
         self.assertEqual(box2[0]['header'], f"Legion {progress['id']}")
         self.answer(progress, {box2[0]['question']: 'Base command'})
-        self.assertEqual(self.guard(trio).returncode, 0)
-        self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; grep bar; ls -a').returncode, 0)
-        self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; grep bar; npm test').returncode, 2)
+        self.assertTrue(self.allowed(trio))
+        self.assertTrue(self.allowed('git log -5; grep bar; ls -a'))
+        self.assertFalse(self.allowed('git log -5; grep bar; npm test'))
 
     def test_five_parts_use_a_second_box_of_three(self):
-        penta = 'git log ' + 'x' * 100000 + '; grep foo; ls -l; cat a.txt; echo hi'
-        record = self.ask_first_command(penta)
+        penta = 'git log -5; grep foo; ls -l; cat a.txt; echo hi'
+        record = self.short_ask(penta)
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Base command', q[2]: 'Base command', q[3]: 'This project'})
         progress = self.pending()
         box2 = _askbox.ask_box(progress)['questions']
         self.assertEqual([x['header'] for x in box2], [f"Legion {progress['id']}", 'Part 4', 'Part 5'])
         self.answer(progress, {x['question']: 'Base command' for x in box2})
-        self.assertEqual(self.guard(penta).returncode, 0)
-        self.assertEqual(self.guard('git status ' + 'z' * 100000 + '; cat b.txt; echo yo; ls -a; grep q').returncode, 0)
+        self.assertTrue(self.allowed(penta))
+        self.assertTrue(self.allowed('git status; cat b.txt; echo yo; ls -a; grep q'))
 
     def test_second_box_timing_out_saves_nothing(self):
-        trio = 'git log ' + 'x' * 100000 + '; grep foo; ls -l'
-        record = self.ask_first_command(trio)
+        trio = 'git log -5; grep foo; ls -l'
+        record = self.short_ask(trio)
         q = self.questions(record)
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Base command', q[2]: 'Base command', q[3]: 'This project'})
         progress = self.pending()
         self.answer(progress, None, extra={'afkTimeoutMs': 1000})
         self.assertFalse((self.home / 'asks' / f"{progress['id']}.json").exists())
-        self.assertEqual(self.guard(trio).returncode, 2)
+        self.assertFalse(self.allowed(trio))
         self.assertFalse((self.home / 'approvals-asks.json').exists())
+
+    def ask_first_command(self, command):
+        result = self.guard(command)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        return self.pending()
+
+    def test_simple_box_run_once_allows_then_asks_again_after_window(self):
+        record = self.ask_first()
+        q = self.questions(record)
+        self.assertEqual(len(q), 1)
+        self.answer(record, {q[0]: 'Run once'})
+        self.assertEqual(self.guard().returncode, 0)
+        once = asks.once_path(self.home, self.key, LONG)
+        stale = {'created': (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=3)).isoformat()}
+        once.write_text(json.dumps(stale), encoding='utf-8')
+        self.assertEqual(self.guard().returncode, 2)
+
+    def test_pattern_never_approves_heredoc_target(self):
+        asks.save(self.home, 'all', '', '', patterns=['cat *'])
+        store = asks.read_store(self.home)
+        self.assertFalse(_askbox.approved(store, self.key, 's1', 'Bash', 'cat > a <<EOF\nx\nEOF'))
+        self.assertTrue(_askbox.approved(store, self.key, 's1', 'Bash', 'cat a.txt'))
 
     def test_block_is_never_skipped(self):
         command = 'echo x > .claude/settings.json'
@@ -297,6 +357,26 @@ class Asks(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().strip(), 'Forgot 2 remembered approvals for this project.')
         self.assertEqual(self.guard().returncode, 2)
+
+    def rules(self):
+        out = io.StringIO()
+        env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        with contextlib.redirect_stdout(out):
+            code = legion_cli.main(['security', 'rules'], env=env, stdin=io.StringIO(''))
+        self.assertEqual(code, 0)
+        return out.getvalue().strip()
+
+    def test_security_rules_lists_saved(self):
+        asks.save(self.home, 'project', self.key, '', exact=['git log -5'], patterns=['git *', 'part:grep foo'])
+        lines = self.rules().splitlines()
+        self.assertEqual(lines[0], f'This project ({self.project}):')
+        self.assertEqual(lines[1:4], ['  exact: git log -5', '  rule: git *', '  exact part: grep foo'])
+        self.assertIn('All projects:', lines)
+        self.assertIn('Sessions: 0 with saved rules', lines)
+        self.assertEqual(lines[-1], 'To clear them: legion security forget (this project) or legion security forget --all.')
+
+    def test_security_rules_empty_says_none_saved(self):
+        self.assertEqual(self.rules(), 'None saved.')
 
 
 class Isolation(unittest.TestCase):

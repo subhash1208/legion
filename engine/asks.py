@@ -107,6 +107,31 @@ def forget(home, project, all_=False):
     return count
 
 
+def _rule_lines(entry, indent):
+    """The saved rules of one entry as plain lines; a "part:" pattern is an exact sub-command of a chained command."""
+    entry = entry if isinstance(entry, dict) else {}
+    lines = [f"{indent}exact: {text}" for text in entry.get("exact") or [] if isinstance(text, str)]
+    for pattern in entry.get("patterns") or []:
+        if isinstance(pattern, str):
+            lines.append(f"{indent}exact part: {pattern[5:]}" if pattern.startswith("part:") else f"{indent}rule: {pattern}")
+    return lines
+
+
+def describe_rules(home, project_path, project):
+    """The saved rules as plain lines: this project, all projects, then the sessions with rules. "None saved." when there are none."""
+    store = read_store(home)
+    here = _rule_lines(store["projects"].get(project), "  ")
+    everywhere = _rule_lines(store["all"], "  ")
+    sessions = sum(1 for e in store["sessions"].values()
+                   if fresh(e.get("created") if isinstance(e, dict) else None, days=SESSION_DAYS) and _rule_lines(e, ""))
+    if not (here or everywhere or sessions):
+        return "None saved."
+    return "\n".join([f"This project ({project_path}):", *(here or ["  none"]),
+                      "All projects:", *(everywhere or ["  none"]),
+                      f"Sessions: {sessions} with saved rules",
+                      "To clear them: legion security forget (this project) or legion security forget --all."])
+
+
 def pending_path(home, pid):
     return home / "asks" / f"{pid}.json"
 

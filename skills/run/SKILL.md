@@ -24,6 +24,7 @@ Run `legion run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`,
 - **`mode: inline`** (or lead `conductor`): read the stage file, the lead's agent template body as your voice
   (`agent-templates/<role>.md` under `plugin_root`, where `<role>` is the lead without the `legion-` prefix) and the knowledge packs the stage names. Do the stage yourself.
   If the stage fans out, dispatch the `legion-<role>` support agents it names.
+  Write and change files with the Write and Edit tools, one file per call. Never write files through the shell (heredocs, echo or cat with >), because Legion cannot check those commands and has to stop and ask.
 - **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths and the produces
   paths. Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
   (subagents cannot spawn subagents): you dispatch any support agents and reviewers.

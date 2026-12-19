@@ -55,7 +55,7 @@ def parse(argv):
     mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
     mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
     sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
-    sec.add_argument('mode', nargs='?', choices=list(security.RANK) + ['forget'])
+    sec.add_argument('mode', nargs='?', choices=list(security.RANK) + ['forget', 'rules'])
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sec.add_argument('--all', action='store_true', help='with forget: clear the saved approvals of every project')
     sub.add_parser('run', help='drive a lifecycle run: legion run --help')
@@ -155,6 +155,11 @@ def main(argv=None, *, env=None, stdin=None) -> int:
             count = asks.forget(home, asks.project_key(project), all_=args.all)
             print(f'Forgot {count} remembered approvals for all projects.' if args.all
                   else f'Forgot {count} remembered approvals for this project.')
+            return 0
+        if args.mode == 'rules':  # only reads the saved rules, so Claude may run it too
+            from engine import asks
+            project = args.project or Path(env.get('CLAUDE_PROJECT_DIR') or os.getcwd())
+            print(asks.describe_rules(home, str(project), asks.project_key(project)))
             return 0
         if not args.mode:
             print(security.describe(home))
