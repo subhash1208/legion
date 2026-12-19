@@ -48,19 +48,20 @@ GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
            "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
-           "less", "more", "rg", "find"}
+           "rg", "find"}
 FIND_WRITES = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint")  # find's actions that write or run
 RG_PREPROCESSOR = ("--pre", "--pre-glob")  # rg runs a program with these
 
 
 def writes_or_runs(names):
-    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre, less's and more's log file (-o)."""
+    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre. Pagers (less, more) are not
+    readers at all: less can write a log file (--log-file, -o)."""
     tool, args = names[0], names[1:]
     if tool == "find":
         return any(a.startswith(FIND_WRITES) for a in args)
     if tool == "rg":
         return any(a == p or a.startswith(p + "=") for a in args for p in RG_PREPROCESSOR)
-    return tool in ("less", "more") and any(a.startswith("-o") for a in args)
+    return False
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 # Read-only listings of tools, matched by their leading words (any words may follow).

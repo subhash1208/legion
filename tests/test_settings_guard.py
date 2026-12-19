@@ -974,14 +974,16 @@ class SettingsGuard(unittest.TestCase):
         self.assertAllowed(run('Grep', pattern='x', path='~/.legion'))
         self.assertAllowed(run('Glob', pattern='*', path='~/.legion'))
         for command in ('ls -la ~/.legion', 'cat ~/.legion/state.yaml | head -20', 'rg foo ~/.legion',
-                        'less ~/.legion/profile.yaml', 'more ~/.legion/profile.yaml', 'find ~/.legion -name x',
+                        'find ~/.legion -name x',
                         'cat ~/.legion/profile.yaml 2>&1', 'grep -r x ~/.legion 2>/dev/null'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
         self.assertAllowed(run('PowerShell', command='Get-ChildItem ~/.legion | Select-Object Name'))
         self.assertAllowed(run('PowerShell', command='Select-String -Path ~/.legion/profile.yaml -Pattern x'))
         for command in ('find ~/.legion -name x -delete', 'find ~/.legion -exec rm {} ;', 'find ~/.legion -fprint out.txt',
-                        'rg --pre sh foo ~/.legion', 'less -o out.txt ~/.legion/profile.yaml',
+                        'rg --pre sh foo ~/.legion', 'less ~/.legion/profile.yaml', 'more ~/.legion/profile.yaml',
+                        'less --log-file=~/.legion/python ~/.legion/profile.json', 'less --LOG-FILE=~/.legion/python ~/.legion/profile.json',
+                        'less -o out.txt ~/.legion/profile.yaml',
                         'cat x > ~/.legion/python', 'ls ~/.legion; echo x > ~/.legion/security.json',
                         'cat $(echo ~/.legion/python)', 'cat ~/.legion/profile.yaml 2>&1 | tee ~/.legion/python',
                         'cat <<EOF ~/.legion/profile.yaml\nx\nEOF'):
