@@ -237,6 +237,15 @@ class Done(unittest.TestCase):
         self.assertEqual((code, run['nudges'], run['status']), (0, 0, 'running'))
         self.assertEqual(run['stages'][0]['status'], 'done')
 
+    def test_done_clears_stuck_so_the_run_goes_on(self):
+        self.activate('workspace-scaffold')
+        run = state.load(self.project)
+        run['status'] = 'stuck'
+        state.save(self.project, run)
+        self.assertEqual(self.run_('done', 'workspace-scaffold')[0], 0)
+        self.assertEqual(state.load(self.project)['status'], 'running')
+        self.assertEqual(self.run_('next')[0], 0)
+
     def test_done_strict_waits(self):
         (self.home / 'profile.json').write_text(json.dumps({'approvals': 'strict'}), encoding='utf-8')
         self.activate('workspace-scaffold')

@@ -319,6 +319,17 @@ class RunCli(unittest.TestCase):
         run = state.load(self.project)
         self.assertEqual((run['status'], run['waiting_for'], run['nudges']), ('running', None, 0))
 
+    def test_skip_clears_stuck_so_the_run_goes_on(self):
+        self.start('feature')
+        stages = graph.load_stages(ROOT / 'lifecycle')
+        cond = next(s['slug'] for s in state.load(self.project)['stages'] if stages[s['slug']].execution == 'CONDITIONAL')
+        run = state.load(self.project)
+        run['status'] = 'stuck'
+        state.save(self.project, run)
+        self.assertEqual(self.run_('skip', cond, '--reason', 'not needed')[0], 0)
+        self.assertEqual(state.load(self.project)['status'], 'running')
+        self.assertEqual(self.run_('next')[0], 0)
+
     def test_start_over_done_stuck_and_paused(self):
         for status, code in (('done', 0), ('stuck', 0), ('paused', 1), ('waiting', 1)):
             self.start()

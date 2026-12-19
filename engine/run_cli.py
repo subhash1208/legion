@@ -204,6 +204,8 @@ def skip(project, run, args, root) -> int:
     stage['status'], stage['reason'] = 'skipped', args.reason
     if run['current'] == args.slug:
         run['current'] = None
+    if run['status'] == 'stuck':  # progress: the stop hook may nudge again
+        run.update(status='running', nudges=0)
     state.save(project, run)
     print(f'Skipped {args.slug}: {args.reason}')
     return 0
@@ -226,6 +228,8 @@ def done(project, run, args, root, env) -> int:
         return 1
     stage['status'] = 'done'
     run.update(current=None, nudges=0)
+    if run['status'] == 'stuck':  # progress: the stop hook may nudge again
+        run.update(status='running', nudges=0)
     strict = (profile.read(paths.legion_home(env)) or {}).get('approvals') == 'strict'
     if strict:
         run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
