@@ -104,6 +104,40 @@ class Merge(unittest.TestCase):
             with self.assertRaises(floor.FloorError): floor.merge_floor(bad, ['Read(y)'])
 
 
+class ForkSubagent(unittest.TestCase):
+    KEY = 'CLAUDE_CODE_FORK_SUBAGENT'
+
+    def test_added_when_absent(self):
+        s, added = floor.merge_fork({'model': 'm'})
+        self.assertEqual(s['env'], {self.KEY: '0'})
+        self.assertTrue(added)
+
+    def test_other_env_keys_kept(self):
+        s, added = floor.merge_fork({'env': {'FOO': '1'}})
+        self.assertEqual(s['env'], {'FOO': '1', self.KEY: '0'})
+        self.assertTrue(added)
+
+    def test_user_value_left_alone(self):
+        for value in ('1', '0', ''):
+            src = {'env': {self.KEY: value}}
+            s, added = floor.merge_fork(src)
+            self.assertEqual(s, src)
+            self.assertFalse(added)
+
+    def test_second_time_changes_nothing(self):
+        s, _ = floor.merge_fork({})
+        s2, added = floor.merge_fork(s)
+        self.assertEqual(s, s2)
+        self.assertFalse(added)
+
+    def test_input_not_mutated_and_bad_shape_refused(self):
+        src = {'env': {'FOO': '1'}}
+        floor.merge_fork(src)
+        self.assertNotIn(self.KEY, src['env'])
+        with self.assertRaises(floor.FloorError):
+            floor.merge_fork({'env': []})
+
+
 class StepTests(unittest.TestCase):
     def setUp(self):
         self._t = tempfile.TemporaryDirectory(); self.addCleanup(self._t.cleanup)
@@ -160,6 +194,26 @@ class StepTests(unittest.TestCase):
         o = floor.step_floor(ctx(self.home))
         self.assertIs(o.status, Status.FAILED)
         self.assertEqual(self.f.read_text(), '{"permissions": []}')
+
+    def test_step_turns_helper_fork_off_and_keeps_other_env(self):
+        self.f.write_text('{"model": "m", "env": {"FOO": "1"}}')
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.DONE)
+        data = json.loads(self.f.read_text('utf-8'))
+        self.assertEqual(data['env'], {'FOO': '1', 'CLAUDE_CODE_FORK_SUBAGENT': '0'})
+        self.assertIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
+
+    def test_step_user_value_left_alone(self):
+        self.f.write_text('{"env": {"CLAUDE_CODE_FORK_SUBAGENT": "1"}}')
+        floor.step_floor(ctx(self.home))
+        self.assertEqual(json.loads(self.f.read_text('utf-8'))['env'], {'CLAUDE_CODE_FORK_SUBAGENT': '1'})
+        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.ALREADY)
+
+    def test_step_fork_dry_run_shows_it_and_writes_nothing(self):
+        self.f.write_text('{"permissions": {"deny": []}}')
+        o = floor.step_floor(ctx(self.home, dry_run=True))
+        self.assertIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
+        self.assertEqual(self.f.read_text(), '{"permissions": {"deny": []}}')
 
     def test_step_dry_run_writes_nothing(self):
         self.f.write_text('{"model": "m"}')
