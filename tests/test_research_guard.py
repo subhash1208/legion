@@ -15,7 +15,7 @@ class ResearchGuardTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_hook(self, payload):
-        env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(self.root)}
+        env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(self.root), 'LEGION_HOME': str(self.root / 'legion-home')}
         text = payload if isinstance(payload, str) else json.dumps(payload)
         return subprocess.run([sys.executable, str(HOOK)], input=text, env=env, capture_output=True, text=True).returncode
 

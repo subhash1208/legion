@@ -1,5 +1,5 @@
 """Windows path spellings that name the same file: NTFS stream suffixes and trailing dots or spaces."""
-import json, os, subprocess, sys, unittest
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'secret-path-guard.py'
@@ -8,7 +8,8 @@ HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'secret-path-guard.py'
 def run(tool, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': os.getcwd()}
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
-                          capture_output=True, timeout=60)
+                          capture_output=True, timeout=60,
+                          env={**os.environ, 'LEGION_HOME': tempfile.mkdtemp(prefix='legion-ask-test-')})
 
 
 class WindowsSpellings(unittest.TestCase):

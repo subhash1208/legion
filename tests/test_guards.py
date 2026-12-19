@@ -226,7 +226,7 @@ class Base(unittest.TestCase):
             stdin = json.dumps(stdin)
         return subprocess.run([sys.executable, '-B', str(HOOKS / f'{hook}.py')], input=stdin.encode(),
                               capture_output=True, timeout=60,
-                              env={**os.environ, 'CLAUDE_PROJECT_DIR': str(self.dir), **env})
+                              env={**os.environ, 'CLAUDE_PROJECT_DIR': str(self.dir), 'LEGION_HOME': str(self.dir / 'legion-home'), **env})
 
     def call(self, hook, call):
         name, tool_input = call
@@ -240,13 +240,12 @@ class Base(unittest.TestCase):
         if expected == 'block':
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertTrue(result.stderr.strip())
+            self.assertNotIn(b'Legion check:', result.stderr)  # a hard block, not an ask
             self.assertEqual(result.stdout, b'')
-        elif expected == 'ask':
-            self.assertEqual(result.returncode, 0, result.stderr)
-            output = json.loads(result.stdout)['hookSpecificOutput']
-            self.assertEqual(output['hookEventName'], 'PreToolUse')
-            self.assertEqual(output['permissionDecision'], 'ask')
-            self.assertTrue(output['permissionDecisionReason'].strip())
+        elif expected == 'ask':  # an ask is a block that tells Claude to call the ask box (Legion check:)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(b'Legion check:', result.stderr)
+            self.assertEqual(result.stdout, b'')
         else:
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, b'')  # never emits "allow"

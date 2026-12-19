@@ -38,11 +38,10 @@ class RunGuard(unittest.TestCase):
         self.assertIn(text, r.stderr.decode())
         self.assertNotIn('Traceback', r.stderr.decode())
 
-    def asked(self, r, text=''):
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = json.loads(r.stdout)['hookSpecificOutput']
-        self.assertEqual(out['permissionDecision'], 'ask')
-        self.assertIn(text, out['permissionDecisionReason'])
+    def asked(self, r, text=''):  # an ask goes to the ask box: blocked with the instruction to ask Claude's question
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn('Legion check:', r.stderr.decode())
+        self.assertIn(text, r.stderr.decode())
 
     def allowed(self, r):
         self.assertEqual((r.returncode, r.stdout), (0, b''), r.stderr)
@@ -123,20 +122,24 @@ class RunGuard(unittest.TestCase):
         payload = {'tool_name': 'Bash', 'tool_input': {'command': 'claude mcp add ctx x'}, 'cwd': str(self.project)}
         stdin = mock.Mock(buffer=io.BytesIO(json.dumps(payload).encode()))
         out = io.StringIO()
+        err = io.TextIOWrapper(io.BytesIO(), encoding='utf-8')
         patches = (mock.patch.dict(os.environ, self.env),
                    mock.patch.object(approvals, '_within_budget', spent_second_time),
                    mock.patch.object(sys, 'path', [str(HOOK.parent)] + sys.path),
                    mock.patch.object(sys, 'stdin', stdin),
-                   mock.patch.object(sys, 'stdout', out))
+                   mock.patch.object(sys, 'stdout', out),
+                   mock.patch.object(sys, 'stderr', err))
         with contextlib.ExitStack() as stack:  # 3.9 has no parenthesised with
             for patch in patches:
                 stack.enter_context(patch)
             with self.assertRaises(SystemExit) as raised:
                 runpy.run_path(str(HOOK), run_name='__main__')
-        self.assertEqual(raised.exception.code, 0)  # a question, not a block
-        self.assertIn('"ask"', out.getvalue())
-        self.assertIn('too long for Legion to check', out.getvalue())
-        self.assertNotIn("can't tell which tool", out.getvalue())
+        self.assertEqual(raised.exception.code, 2)  # a question for the ask box: Claude is told to ask, not run it
+        err.flush()
+        text = err.buffer.getvalue().decode()
+        self.assertIn('Legion check:', text)
+        self.assertIn('too long for Legion to check', text)
+        self.assertNotIn("can't tell which tool", text)
 
     def test_a_variable_in_a_parent_folder_of_a_json_file_is_not_blocked(self):
         self.allowed(self.run_('Bash', command='cp -r "$SRC/src" "$SRC/package.json" "$MUT/project/"'))

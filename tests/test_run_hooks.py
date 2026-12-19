@@ -4,6 +4,7 @@ from pathlib import Path
 from engine import state
 
 HOOKS = Path(__file__).resolve().parents[1] / 'hooks'
+_ASK_HOME = tempfile.mkdtemp(prefix='legion-ask-test-')
 BROKEN = "Legion's run file could not be read; run legion run status."
 
 
@@ -22,6 +23,7 @@ class RunHooks(unittest.TestCase):
 
     def hook(self, name, **payload):
         env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        env['LEGION_HOME'] = _ASK_HOME  # asks are written here, never to the real Legion folder
         r = subprocess.run([sys.executable, '-B', str(HOOKS / name)], input=json.dumps({'cwd': str(self.project), **payload}).encode(),
                            capture_output=True, timeout=60, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)

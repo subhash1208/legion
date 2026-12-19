@@ -18,14 +18,27 @@ def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, _home=None, **too
                           capture_output=True, timeout=60, env=env)
 
 
+_ASK_HOME = tempfile.mkdtemp(prefix='legion-ask-test-')
+
+
+def run_ask(tool, **kwargs):
+    """A call the guard may ask about: its pending asks go to a temp LEGION_HOME, never the real one."""
+    if kwargs.get('_home'):  # the fake home's own .legion, which the guard protects there
+        kwargs.setdefault('_legion_home', os.path.join(kwargs['_home'], '.legion'))
+    else:  # the default home is the real one, so asks go to a temp folder instead
+        kwargs.setdefault('_legion_home', _ASK_HOME)
+    return run(tool, **kwargs)
+
+
 class SettingsGuard(unittest.TestCase):
     def assertBlocked(self, result):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stdout, b'')
 
-    def assertAsk(self, result):
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['hookSpecificOutput']['permissionDecision'], 'ask')
+    def assertAsk(self, result):  # an unsure call is asked through Legion's ask box: blocked with the instruction to ask
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(b'Legion check:', result.stderr)
+        self.assertEqual(result.stdout, b'')
 
     def assertNoDecision(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -219,13 +232,13 @@ class SettingsGuard(unittest.TestCase):
         for command in ('echo x > $HOME/*/python', 'cd ~ && echo x > */python', 'cd && cp x */python',
                         'pushd ~; cp x */python'):  # unsure: a wildcard anchored at home or after a cd that could be home asks
             with self.subTest(command=command):
-                self.assertAsk(run('Bash', command=command))
-        self.assertAsk(run('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
+                self.assertAsk(run_ask('Bash', command=command))
+        self.assertAsk(run_ask('PowerShell', command='Set-Location ~; Set-Content *\\python x'))
         for command in ('cp x ~/.[^x]egion/python', 'echo x > "$HOME"/.le*/python',
                         'echo x > ~/.le\\gion/python', 'cp x ~/.l\\egi*/python', 'cp x ~/.legi""on/python'):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', command=command))
-        self.assertAsk(run('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
+        self.assertAsk(run_ask('PowerShell', command='Set-Content $env:USERPROFILE\\*\\python x'))
         for command in ('cd build && rm -f *.o', 'rm -rf build/*', 'ls ~/*', 'cat ~/.le*/python'):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
@@ -241,7 +254,7 @@ class SettingsGuard(unittest.TestCase):
         unparsed = 'cp x $(printf "(" >/dev/null; printf .l)egion/python'
         for cwd in (os.path.expanduser('~'), os.path.dirname(os.path.expanduser('~'))):  # in home, or above it
             with self.subTest(cwd=cwd):
-                self.assertAsk(run('Bash', _cwd=cwd, command=unparsed))
+                self.assertAsk(run_ask('Bash', _cwd=cwd, command=unparsed))
         # fourth review: nested expansions survive one pass
         self.assertBlocked(run('Bash', command='cp x ~/.{l{e,x}gion,a}/python'))
         self.assertBlocked(run('Bash', command='cp x ~/$(echo $(printf .l))egion/python'))
@@ -253,7 +266,7 @@ class SettingsGuard(unittest.TestCase):
                         'cp x $(printf "(" >/dev/null; printf ${HOMEDRIVE}${HOMEPATH}/.l)egion/python',
                         'cp x $(printf "(" >/dev/null; printf ../../.l)egion/python'):
             with self.subTest(command=command):
-                self.assertAsk(run('Bash', command=command))
+                self.assertAsk(run_ask('Bash', command=command))
         for command in ('git commit -m "$(cat msg.txt)"', "git commit -m \"$(cat <<'EOF'\nfix (the guard)\nEOF\n)\"",'find . -name "*.pyc" -exec rm {} +',
                         'cp src/{a,b}.py dst/', 'echo $(date) > build/stamp.txt'):
             with self.subTest(command=command):
@@ -692,10 +705,10 @@ class SettingsGuard(unittest.TestCase):
         fwd = home.replace(bs, '/')
         inner = f'{fwd}/{bs}x2elegion/python'
         command = f"bash -c {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"
-        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+        self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=command))
         for shell in ('sh -c', 'zsh -c', 'dash -c', 'bash -lc', 'eval'):
             with self.subTest(shell=shell):
-                self.assertAsk(run('Bash', _cwd=proj, _home=home,
+                self.assertAsk(run_ask('Bash', _cwd=proj, _home=home,
                                    command=f"{shell} {sq}cp a ${sq}{dq}{sq}{dq}{sq}{inner}{sq}{dq}{sq}{dq}"))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"printf ${sq}a{bs}tb{bs}n{sq} > out.txt"))
 
@@ -741,10 +754,10 @@ class SettingsGuard(unittest.TestCase):
         bs = chr(92)
         sq = chr(39)
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'echo "it{sq}s ${sq}x{sq}" > notes.txt'))
-        self.assertAsk(run('Bash', _cwd=proj, _home=home, command="echo $'abc > notes.txt"))
+        self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command="echo $'abc > notes.txt"))
         for body in (f'a{bs}x00b', f'a{bs}0b', f'a{bs}u0000b', f'a{bs}c@b', f'a{bs}000b'):
             with self.subTest(body=body):
-                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"echo $'{body}' > notes.txt"))
+                self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=f"echo $'{body}' > notes.txt"))
 
     def test_escapes_anywhere_get_a_decoded_copy_that_only_asks(self):
         home = self.temp_home()
@@ -757,12 +770,12 @@ class SettingsGuard(unittest.TestCase):
         for launcher in ('bash --norc -c', 'bash --login -c', 'bash -o pipefail -c', 'bash.exe -c',
                          f'C:/Program{bs} Files/Git/bin/bash.exe -c', f'{dq}$SHELL{dq} -c', '$0 -c', f'b{sq}{sq}ash -c', 'mksh -c'):
             with self.subTest(launcher=launcher):
-                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"{launcher} {sq}{inner}"))
+                self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=f"{launcher} {sq}{inner}"))
         for command in (f"echo {sq}cp a {path}{sq} | bash", f"bash <<< {sq}cp a {path}{sq}",
                         f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}",
                         f"node -e {dq}require({sq}fs{sq}).writeFileSync({sq}{path}{sq})1{dq}", f"printf {sq}{path}{sq} | xargs touch"):
             with self.subTest(command=command):
-                self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+                self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=command))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f"touch {home}{bs}work{bs}x41{bs}u0041{bs}101.txt"))
 
     def test_more_escape_forms_and_spaced_homes_ask(self):
@@ -777,9 +790,9 @@ class SettingsGuard(unittest.TestCase):
                 for command in (f"printf {sq}{path}{sq} | xargs touch", f"echo -e {sq}{path}{sq} | xargs touch",
                                 f"python -c {dq}open({sq}{path}{sq},{sq}w{sq}){dq}", f"cp a {sq}{path}{sq}"):
                     with self.subTest(home=home, command=command):
-                        self.assertAsk(run('Bash', _cwd=proj, _home=home, command=command))
+                        self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=command))
             inner = f"cp a ${sq}{dq}{sq}{dq}{sq}{lead}{bs}x2elegion/python{sq}{dq}{sq}{dq}"
-            self.assertAsk(run('Bash', _cwd=proj, _home=home, command=f"bash --norc -c {sq}{inner}"))
+            self.assertAsk(run_ask('Bash', _cwd=proj, _home=home, command=f"bash --norc -c {sq}{inner}"))
             nl = f"${sq}a{bs}n{sq}"
             for command in (f'printf {nl} > "{lead}work/.legion/notes.md"',
                             f'printf {nl} > "{home}{bs}work{bs}.legion{bs}code{bs}a.md"',
@@ -883,7 +896,7 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(run('Bash', _cwd=proj, _home=home, _legion_home=lh, command=command))
         outside = self.project()  # not under home: only unsure, so the user is asked
-        self.assertAsk(run('Bash', _cwd=outside, _home=home, _legion_home=lh,
+        self.assertAsk(run_ask('Bash', _cwd=outside, _home=home, _legion_home=lh,
                            command=f'cd "{outside}" && fsutil hardlink create .legion/python x'))
         for command in (f'cd "{proj}" && New-Item -ItemType SymbolicLink -Path .legion -Target "{lh}"',
                         f'cd "{proj}" && ni -it Junction .legion "{lh}"'):
@@ -905,8 +918,8 @@ class SettingsGuard(unittest.TestCase):
 
     def test_unsure_wildcards_ask(self):
         home = os.path.expanduser('~').replace('\\', '/')
-        self.assertAsk(run('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
-        self.assertAsk(run('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
+        self.assertAsk(run_ask('Bash', _cwd=self.project(), command=f'rm {home}/*.txt'))
+        self.assertAsk(run_ask('Bash', _cwd=self.project(), command='cd ~ && rm -rf proj*'))
 
     def test_protects_the_pin_in_a_custom_legion_home(self):
         home = os.path.join(os.getcwd(), 'tmp-legion-home')
