@@ -358,6 +358,26 @@ class Asks(unittest.TestCase):
         self.assertEqual(out.getvalue().strip(), 'Forgot 2 remembered approvals for this project.')
         self.assertEqual(self.guard().returncode, 2)
 
+    def rules(self):
+        out = io.StringIO()
+        env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        with contextlib.redirect_stdout(out):
+            code = legion_cli.main(['security', 'rules'], env=env, stdin=io.StringIO(''))
+        self.assertEqual(code, 0)
+        return out.getvalue().strip()
+
+    def test_security_rules_lists_saved(self):
+        asks.save(self.home, 'project', self.key, '', exact=['git log -5'], patterns=['git *', 'part:grep foo'])
+        lines = self.rules().splitlines()
+        self.assertEqual(lines[0], f'This project ({self.project}):')
+        self.assertEqual(lines[1:4], ['  exact: git log -5', '  rule: git *', '  exact part: grep foo'])
+        self.assertIn('All projects:', lines)
+        self.assertIn('Sessions: 0 with saved rules', lines)
+        self.assertEqual(lines[-1], 'To clear them: legion security forget (this project) or legion security forget --all.')
+
+    def test_security_rules_empty_says_none_saved(self):
+        self.assertEqual(self.rules(), 'None saved.')
+
 
 class Isolation(unittest.TestCase):
     def test_hook_env_points_asks_at_a_test_folder(self):

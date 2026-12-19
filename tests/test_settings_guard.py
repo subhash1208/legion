@@ -1052,3 +1052,8 @@ class LegionSecurityCommand(unittest.TestCase):
         home = self.home()
         self.assertEqual(run('Bash', _legion_home=home, command='legion security automatic').returncode, 2)
         self.assertEqual(run('Bash', _legion_home=home, command='legion security manual').returncode, 0)
+
+    def test_security_rules_is_read_only_so_allowed(self):
+        home = self.home()
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security rules').returncode, 0)
+        self.assertEqual(run('Bash', _legion_home=home, command='legion security automatic').returncode, 2)
