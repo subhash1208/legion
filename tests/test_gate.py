@@ -409,5 +409,42 @@ class DeployRules(unittest.TestCase):
         self.assertTrue(any('Smoke check' in p for p in out), out)
 
 
+class PracticesReviews(unittest.TestCase):
+    """practices-discovery needs one contribution file from each support agent before the stage is done."""
+    ROLES = ('tester', 'implementer', 'devsecops')
+
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.project = base / 'my project'
+        self.project.mkdir()
+        self.stage = graph.load_stages(ROOT / 'lifecycle')['practices-discovery']
+        self.dir = self.project / '.legion' / 'inception' / 'practices-discovery'
+        (self.dir / 'contributions').mkdir(parents=True)
+        sections = ['Way of Working', 'Walking Skeleton', 'Testing Posture', 'Deployment', 'Code Style']
+        (self.dir / 'team-practices.md').write_text(''.join(f'## {s}\n\nAgreed.\n\n' for s in sections), encoding='utf-8')
+        (self.dir / 'discovered-rules.md').write_text('## Mandated\n\nNone.\n\n## Forbidden\n\nNone.\n', encoding='utf-8')
+        (self.dir / 'evidence.md').write_text('Inspected the repository.\n', encoding='utf-8')
+        (self.dir / 'practices-discovery-timestamp.md').write_text('Discovered: 2026-12-19T10:00:00+00:00\n', encoding='utf-8')
+
+    def contribute(self, role):
+        (self.dir / 'contributions' / f'{role}.md').write_text(
+            f'**Role:** {role}\n\n## Contribution\n\nChecked.\n\n## Positions\n\nAgree.\n', encoding='utf-8')
+
+    def test_refuses_the_stage_without_the_support_reviews(self):
+        out = gate.check(self.project, self.stage, ROOT / 'lifecycle')
+        for role in self.ROLES:
+            self.assertIn(f'.legion/inception/practices-discovery/contributions/{role}.md is missing.', out)
+
+    def test_refuses_when_only_some_reviews_exist(self):
+        self.contribute('tester')
+        out = gate.check(self.project, self.stage, ROOT / 'lifecycle')
+        self.assertEqual(len(out), 2, out)
+
+    def test_passes_with_all_three_reviews(self):
+        for role in self.ROLES:
+            self.contribute(role)
+        self.assertEqual(gate.check(self.project, self.stage, ROOT / 'lifecycle'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

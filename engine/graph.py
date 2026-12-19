@@ -8,8 +8,10 @@ from engine import miniyaml
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
 
 
-# artifacts that are not markdown
-ARTIFACT_FILES = {'traceability': 'traceability.json'}
+# artifacts that are not markdown, or that sit in a subfolder of their stage (the support agents' contributions)
+ARTIFACT_FILES = {'traceability': 'traceability.json', 'tester-contribution': 'contributions/tester.md',
+                  'implementer-contribution': 'contributions/implementer.md',
+                  'devsecops-contribution': 'contributions/devsecops.md'}
 
 
 def artifact_file(name):
