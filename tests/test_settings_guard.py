@@ -1,7 +1,28 @@
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from hookenv import TEST_HOME  # noqa: E402
+
 HOOK = Path(__file__).resolve().parents[1] / 'hooks' / 'settings-guard.py'
+
+
+_real_home = {}
+
+
+def setUpModule():
+    """The whole module runs with a test HOME, so a Legion ask (which writes under ~/.legion) never reaches the real one."""
+    for key in ('HOME', 'USERPROFILE'):
+        _real_home[key] = os.environ.get(key)
+        os.environ[key] = str(TEST_HOME)
+
+
+def tearDownModule():
+    for key, value in _real_home.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 
 def run(tool, _cwd=None, _plugin_root=None, _legion_home=None, _home=None, **tool_input):

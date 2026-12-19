@@ -3,6 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tmpdir import TempDir  # noqa: E402
+from hookenv import hook_env  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / 'hooks'
@@ -21,7 +22,7 @@ class Base(unittest.TestCase):
             stdin = json.dumps(stdin)
         return subprocess.run([sys.executable, '-B', str(HOOKS / f'{hook}.py')], input=stdin.encode(),
                               capture_output=True, timeout=60,
-                              env={**os.environ, 'CLAUDE_PROJECT_DIR': str(self.dir), **env})
+                              env=hook_env(CLAUDE_PROJECT_DIR=str(self.dir), **env))
 
     def context(self, hook, event):
         result = self.run_hook(hook, {'hook_event_name': event})

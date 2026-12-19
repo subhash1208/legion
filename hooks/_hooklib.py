@@ -30,7 +30,7 @@ def ask_user(reason, tool, args, data):
 def run_guard(name, check):
     """check(tool_name, tool_input, payload) returns a block reason, an Ask(reason), or None.
 
-    Never emits "allow": None makes no decision. Errors block, even where the original asked.
+    None makes no decision, except a call the user approved in an ask, which says "allow". Errors block, even where the original asked.
     """
     try:
         data = read_input()
@@ -42,7 +42,9 @@ def run_guard(name, check):
         reason = f"could not check this call ({type(exc).__name__}: {exc})"
     if isinstance(reason, Ask):
         reason = ask_user(str(reason), tool, args, data)  # None when approved or a once-token was used
-        if reason is None:
+        if reason is None:  # say allow, so Claude Code does not show a second prompt
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                     "permissionDecisionReason": f"[{name}] approved by the user's saved Legion rule"}}))
             sys.exit(0)
     if reason:
         sys.stderr.buffer.write(f"[{name}] BLOCKED: {reason}\n".encode("utf-8", "replace"))

@@ -1,10 +1,13 @@
-import contextlib, io, json, os, subprocess, sys, tempfile, unittest
+import contextlib, datetime, io, json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'hooks'))
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tests'))
 import _askbox  # noqa: E402
+from hookenv import TEST_LEGION_HOME, hook_env  # noqa: E402
 from engine import asks  # noqa: E402
 from installer import legion_cli  # noqa: E402
 
@@ -147,11 +150,33 @@ class Asks(unittest.TestCase):
         filled = {**box, 'answers': {'x': 'y'}}
         self.assertEqual(hook('ask-box', {**pre, 'tool_input': filled}, self.home, self.project).returncode, 2)
 
-    def test_run_once_allows_exactly_once(self):
-        record = self.ask_first()
+    def test_run_once_is_valid_for_two_minutes_for_every_guard(self):
+        xargs = 'ls | xargs rm -rf ' + 'x' * 100000  # run-guard and safety-guard both ask about this one
+        record = self.ask_first_command(xargs)
         self.assertEqual(self.answer(record, {self.questions(record)[0]: 'Run once'}).returncode, 0)
-        self.assertEqual(self.guard().returncode, 0)
+        self.assertEqual(self.guard(xargs).returncode, 0)
+        self.assertEqual(self.guard(xargs).returncode, 0)  # the token is not used up by the first pass
+        self.assertEqual(hook('safety-guard', bash(xargs, self.project), self.home, self.project).returncode, 0)
+
+    def test_run_once_asks_again_after_two_minutes(self):
+        target = LONG
+        stale = (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=3)).isoformat()
+        with mock.patch.object(asks, 'now_iso', return_value=stale):
+            asks.make_once(self.home, self.key, target)
         self.assertEqual(self.guard().returncode, 2)
+        self.assertFalse(asks.once_path(self.home, self.key, target).exists())  # expired and cleaned up
+        with mock.patch.object(asks, 'now_iso', return_value=(datetime.datetime.now().astimezone() - datetime.timedelta(minutes=1)).isoformat()):
+            asks.make_once(self.home, self.key, target)
+        self.assertEqual(self.guard().returncode, 0)
+
+    def test_approved_call_says_allow_so_claude_does_not_ask_again(self):
+        record = self.ask_first()
+        self.answer(record, {self.questions(record)[0]: 'Run once'})
+        result = self.guard()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse', 'permissionDecision': 'allow',
+            'permissionDecisionReason': "[run-guard] approved by the user's saved Legion rule"}})
 
     def test_always_this_exact_then_remembered(self):
         record = self.ask_first()
@@ -186,14 +211,14 @@ class Asks(unittest.TestCase):
         self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; grep bar').returncode, 0)
         self.assertEqual(self.guard('git log ' + 'y' * 100000 + '; npm test').returncode, 2)
 
-    def test_two_parts_one_dont_save_runs_once_then_asks_again(self):
+    def test_two_parts_one_dont_save_runs_once_for_two_minutes(self):
         pair = 'git log ' + 'x' * 100000 + '; FOO=1 npm test'  # FOO=1 npm test has only the exact tier, so it offers Don't save
         record = self.ask_first_command(pair)
         q = self.questions(record)
         self.assertEqual(self.labels_of(record, 2), ['Exact', "Don't save"])
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Exact', q[2]: "Don't save", q[3]: 'This project'})
         self.assertEqual(self.guard(pair).returncode, 0)
-        self.assertEqual(self.guard(pair).returncode, 2)
+        self.assertEqual(self.guard(pair).returncode, 0)  # the once-token of the skipped part lasts two minutes
 
     def labels_of(self, record, index):
         return [o['label'] for o in _askbox.ask_box(record)['questions'][index]['options']]
@@ -272,6 +297,23 @@ class Asks(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().strip(), 'Forgot 2 remembered approvals for this project.')
         self.assertEqual(self.guard().returncode, 2)
+
+
+class Isolation(unittest.TestCase):
+    def test_hook_env_points_asks_at_a_test_folder(self):
+        self.assertNotEqual(Path(hook_env()['LEGION_HOME']).resolve(), (Path.home() / '.legion').resolve())
+
+    def test_guard_ask_with_the_default_env_never_writes_the_real_folder(self):
+        real = Path.home() / '.legion' / 'asks'
+        before = sorted(os.listdir(real)) if real.is_dir() else []
+        with tempfile.TemporaryDirectory() as tmp:
+            env = hook_env()  # the shared default: no LEGION_HOME passed by the test
+            env.pop('CLAUDE_PROJECT_DIR', None)
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'hooks' / 'run-guard.py')],
+                                    input=json.dumps(bash(LONG, Path(tmp))).encode(), capture_output=True, timeout=120, env=env)
+        self.assertEqual(result.returncode, 2, result.stderr)  # it asked, so a pending file was written somewhere
+        self.assertTrue(any(TEST_LEGION_HOME.joinpath('asks').glob('*.json')))
+        self.assertEqual(sorted(os.listdir(real)) if real.is_dir() else [], before)
 
 
 if __name__ == '__main__':

@@ -9,7 +9,7 @@ from pathlib import Path
 from installer import paths
 from installer.floor import write_atomic
 
-ONCE_MINUTES = 10
+ONCE_MINUTES = 2  # a "Run once" answer covers every guard for this long, so a guard pair does not ask twice
 PENDING_DAYS = 1
 SESSION_DAYS = 7
 
@@ -153,13 +153,15 @@ def make_once(home, project, target):
 
 
 def take_once(home, project, target):
-    """True (and the token is used up) when a fresh once-token exists for this call. Expired tokens are removed."""
+    """True when a once-token for this call is still fresh (it is not used up, so every guard can pass within the window). Expired tokens are removed."""
     path = once_path(home, project, target)
     if not path.exists():
         return False
     data = _read_json(path) or {}
+    if fresh(data.get("created"), minutes=ONCE_MINUTES):
+        return True
     try:
         path.unlink()
     except OSError:
-        return False
-    return fresh(data.get("created"), minutes=ONCE_MINUTES)
+        pass
+    return False
