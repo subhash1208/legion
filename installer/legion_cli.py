@@ -20,8 +20,8 @@ class Parser(argparse.ArgumentParser):
 NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
 BAD_PROFILE = ('Your Legion profile could not be read. Run `legion profile set agent_name=... address=... plan=...` '
                'to rewrite it, or /legion:start in Claude Code.')
-LABELS = {'agent_name': "Agent's name", 'address': 'I call you', 'plan': 'Claude plan', 'approvals': 'Approval stops',
-          'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
+LABELS = {'agent_name': "Agent's name", 'user_name': 'Your name', 'address': 'I call you', 'plan': 'Claude plan',
+          'approvals': 'Approval stops', 'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
 
 
 def from_claude(env, stdin) -> bool:
@@ -50,6 +50,7 @@ def confirm(question: str) -> bool:
 
 def parse(argv):
     p = Parser(prog='legion', description="Show or change Legion's settings.")
+    p.add_argument('--version', action='version', version=f'Legion {plugin_version(PLUGIN_ROOT) or "(unknown version)"}')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Parser)
     prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
     prof.add_argument('action', nargs='?', choices=['set'])
@@ -171,7 +172,10 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
         return 0
     cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']
     print('Running the Legion installer from the updated plugin...')
-    return call([*cmd, str(Path(root) / script)])
+    code = call([*cmd, str(Path(root) / script)])
+    if code == 0:
+        print('Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.')
+    return code
 
 
 def main(argv=None, *, env=None, stdin=None) -> int:
@@ -187,6 +191,10 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if argv[:1] == ['deploy']:  # likewise: deploy takes its own subcommands
         from engine import deploy_cli
         return deploy_cli.main(argv[1:], env=env)
+    if argv == []:
+        code = show(legion_home(env))
+        print('Commands: legion profile, legion security, legion machine, legion update. All of them: legion --help')
+        return code
     try:
         args = parse(argv)
     except SystemExit as exc:

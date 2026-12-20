@@ -38,6 +38,8 @@ Using Claude Code on the web? See [docs/cloud.md](docs/cloud.md).
 
 It is safe to run twice. See `docs/install.md` for what each step does.
 
+To update later, run `legion update` in your own terminal. Once installed, you can delete the folder you downloaded: Legion runs from its own copy and updates come from GitHub.
+
 ## Setting up a project
 Run `/legion:setup-project` in a project folder. Legion studies the project and writes its skills: the house
 style the team already follows, the rules it has written down, and safety practice for its stack.
@@ -88,5 +90,3 @@ to work, and after 3 tries with no progress the run is marked stuck and you are 
 
 Check on it any time with `legion run status`. Other commands: `legion run work-types`, `next`, `done`, `skip`,
 `wait`, `continue`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
-
-Not released yet: the install commands above work once the repo is public. Until then the clone line works only for people who have access to the repo.

@@ -1,4 +1,4 @@
-import ast, json, os, subprocess, sys, tempfile, time, unittest
+import __future__, ast, json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +10,8 @@ CORE = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
 PLUGIN_VERSION = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
 UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
            'to finish the update, run this in their own terminal: ')
+LEGION_UPDATE = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+                 'to finish the update, run legion update in their own terminal.')
 
 
 def expected_command(os_name):
@@ -19,13 +21,14 @@ def expected_command(os_name):
     return f'sh "{ROOT / "install.sh"}"'
 
 
-def updated_line_for(os_name):
-    """Runs the hook's updated_line() alone with os.name faked, so both branches are checked on any OS."""
+def updated_line_for(os_name, copy):
+    """Runs the hook's version_tuple() and updated_line(copy) alone with os.name faked, so both branches run on any OS."""
     tree = ast.parse(HOOK.read_text(encoding='utf-8'))
-    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'updated_line')
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('version_tuple', 'updated_line')]
     ns = {'os': SimpleNamespace(name=os_name), 'ROOT': ROOT}
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(HOOK), 'exec'), ns)
-    return ns['updated_line']()
+    module = ast.Module(body=fns, type_ignores=[])
+    exec(compile(module, str(HOOK), 'exec', flags=__future__.annotations.compiler_flag, dont_inherit=True), ns)
+    return ns['updated_line'](copy)
 
 
 class SessionRulesTest(unittest.TestCase):
@@ -174,10 +177,22 @@ class SessionRulesTest(unittest.TestCase):
         self.assertIn(UPDATED + expected_command(os.name), self.context())
 
     def test_updated_line_names_the_installer_per_os(self):
-        self.assertEqual(updated_line_for('nt'), UPDATED + expected_command('nt'))
-        self.assertEqual(updated_line_for('posix'), UPDATED + expected_command('posix'))
-        self.assertIn(str(ROOT / 'install.sh'), updated_line_for('posix'))
-        self.assertNotIn('install.ps1', updated_line_for('posix'))
+        self.assertEqual(updated_line_for('nt', '0.1.2'), UPDATED + expected_command('nt'))
+        self.assertEqual(updated_line_for('posix', '0.1.2'), UPDATED + expected_command('posix'))
+        self.assertIn(str(ROOT / 'install.sh'), updated_line_for('posix', '0.1.2'))
+        self.assertNotIn('install.ps1', updated_line_for('posix', '0.1.2'))
+
+    def test_updated_line_copy_from_0_1_3_on_says_legion_update(self):
+        for copy in ('0.1.3', '0.2.0', '0.1.10', '1.0'):  # 0.1.10 must beat 0.1.3 as a number, not as text
+            for os_name in ('nt', 'posix'):
+                with self.subTest(copy=copy, os=os_name):
+                    self.assertEqual(updated_line_for(os_name, copy), LEGION_UPDATE)
+
+    def test_updated_line_older_or_unparsed_copy_names_installer(self):
+        for copy in ('0.1.2', '0.1', '0.0.9', '', 'abc', '0.1.3-rc1', None):
+            for os_name in ('nt', 'posix'):
+                with self.subTest(copy=copy, os=os_name):
+                    self.assertEqual(updated_line_for(os_name, copy), UPDATED + expected_command(os_name))
 
     def test_not_installed_says_nothing_new(self):
         self.assertNotIn(UPDATED, self.context())

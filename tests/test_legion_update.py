@@ -11,6 +11,7 @@ from installer.runner import Result, Runner
 MARKET = ('claude', 'plugin', 'marketplace', 'update', 'legion')
 UPDATE = ('claude', 'plugin', 'update', 'legion@legion')
 LIST = ('claude', 'plugin', 'list')
+NOTE = 'Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.'
 
 
 class Tty(io.StringIO):
@@ -156,8 +157,25 @@ class Update(unittest.TestCase):
             code, out, runner = self.update()
         self.assertEqual(code, 0)
         self.assertIn('Legion is already up to date (0.1.3). To run the installer anyway: legion update --force', out)
+        self.assertNotIn(NOTE, out)
         self.assertEqual(self.sent, [])
         self.assertEqual([argv for argv, _ in runner.calls[:2]], [MARKET, UPDATE])
+
+    def test_update_installer_success_prints_open_chats_note(self):
+        self.script('install.sh')
+        self.exit_code = 0
+        with on('posix'):
+            code, out, _ = self.update()
+        self.assertEqual(code, 0)
+        self.assertIn(NOTE, out)
+
+    def test_update_installer_failure_passes_code_and_no_open_chats_note(self):
+        self.script('install.sh')
+        self.exit_code = 3
+        with on('posix'):
+            code, out, _ = self.update()
+        self.assertEqual(code, 3)
+        self.assertNotIn(NOTE, out)
 
     def test_update_same_version_with_force_runs_installer(self):
         self.plugin('0.1.3')

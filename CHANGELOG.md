@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+- Typing `legion` on its own shows your answers and the main commands instead of an error.
+- `legion profile` shows your name; `legion --version` shows which Legion you have.
+- `legion update` says Legion is already up to date instead of rerunning the installer (`--force` runs it anyway), and reminds you that open chats keep the old version.
+- After an automatic update, Legion simply says to run `legion update`.
+- The README and install guide explain updating and that the downloaded folder can be deleted.
+
 ## 0.1.3
 
 - New `legion update` command: one command in your own terminal updates the plugin and reruns the installer from the updated copy.

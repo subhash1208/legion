@@ -57,6 +57,8 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
 
 When it finishes it says: *Open Claude Code anywhere and say hi.*
 
+You can then delete the folder you downloaded. Legion runs from its own copy in `~/.legion/app`, and `legion update` gets new versions from GitHub.
+
 ## Why the community plugins are pinned
 Plugins written by other people are locked to a version the Legion team has reviewed, so a later change by a stranger
 cannot reach your machine without a review. Details: `docs/pinned-plugins.md`.
@@ -125,11 +127,13 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 
 | Command | What it does |
 |---|---|
+| `legion` | Shows your answers and the main commands |
 | `legion profile` | Shows your answers |
 | `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
 | `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
+| `legion --version` | Shows which Legion version you have |
 
 Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
 the main model if you have not picked one yourself.
