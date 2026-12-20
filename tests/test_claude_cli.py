@@ -86,6 +86,25 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertEqual(fake.mutations, [])
         self.assertEqual(len(fake.calls), 4)
 
+    def test_install_path_found_by_plugin_id(self):
+        out = ('[{"id": "ponytail@ponytail", "installPath": "/x/p"},'
+               ' {"id": "legion@legion", "installPath": "C:\\\\cache\\\\legion\\\\0.1.1"}]')
+        self.assertEqual(ClaudeCli(Listing(out)).install_path('legion@legion'), r'C:\cache\legion\0.1.1')
+
+    def test_install_path_missing_id_is_none(self):
+        self.assertIsNone(ClaudeCli(Listing('[{"id": "x@y", "installPath": "/p"}]')).install_path('legion@legion'))
+
+    def test_install_path_unreadable_output_is_none(self):
+        for out in ('not json', '{"a": 1}', '[{"id": "legion@legion"}]', '[1, 2]', 'null'):
+            with self.subTest(out=out):
+                self.assertIsNone(ClaudeCli(Listing(out)).install_path('legion@legion'))
+
+    def test_install_path_nonzero_exit_is_none(self):
+        class Failing(Runner):
+            def run(self, argv, **kw): return Result(1, '[{"id": "legion@legion", "installPath": "/p"}]', '')
+        self.assertIsNone(ClaudeCli(Failing()).install_path('legion@legion'))
+        self.assertIsNone(ClaudeCli(Missing()).install_path('legion@legion'))
+
     def test_available(self):
         self.assertTrue(ClaudeCli(FakeClaude()).available())
 

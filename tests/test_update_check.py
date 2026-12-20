@@ -50,8 +50,9 @@ class UpdateCheck(unittest.TestCase):
         lines = self.check(fake)
         self.assertEqual(len(lines), 1)
         self.assertIn('Legion 0.2.0 is out', lines[0])
-        self.assertIn('this is 0.1.0', lines[0])
-        self.assertIn('claude plugin update legion@legion', lines[0])
+        self.assertIn('you have 0.1.0', lines[0])
+        self.assertIn('To update, run legion update in your own terminal.', lines[0])
+        self.assertNotIn('claude plugin update', lines[0])
         self.assertEqual(fake.urls, [REPO_URL])
         self.assertEqual(self.check(fake, now=NOW + 60), [])  # same day: no fetch
         self.assertEqual(len(fake.urls), 1)

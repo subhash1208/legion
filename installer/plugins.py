@@ -71,7 +71,7 @@ def offer_auto_update(ctx: Context, repo: str) -> str:
     except (floor.FloorError, OSError, UnicodeDecodeError) as e:
         return f'Could not turn on automatic updates ({e}). You can turn them on in Claude Code: /plugin, Marketplaces, legion.'
     return ('Automatic updates are on: Claude Code downloads new Legion versions in the background. '
-            'After one arrives, run the installer again to refresh the legion command.')
+            'After one arrives, run legion update to refresh the legion command.')
 
 
 def step_plugins(ctx: Context) -> Outcome:

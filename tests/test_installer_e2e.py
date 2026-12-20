@@ -123,8 +123,8 @@ class E2ETest(unittest.TestCase):
     def test_docs_say_how_to_update(self):
         docs = (ROOT / 'docs' / 'install.md').read_text(encoding='utf-8')
         section = docs.split('## Updating', 1)[1].split('\n## ', 1)[0]
-        self.assertIn('claude plugin update', section)
-        self.assertIn('re-run the installer', section)
+        self.assertIn('legion update', section)
+        self.assertIn('in your own terminal', section)
 
 
 if __name__ == '__main__':

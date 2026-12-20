@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- New `legion update` command: one command in your own terminal updates the plugin and reruns the installer from the updated copy.
+- The daily update check and the auto-update note now say to run `legion update`.
+- When the legion command is older than the plugin, Legion gives the full installer command to paste.
+- The installer shows the helper-agent refresh on its own line.
+
 ## 0.1.2
 
 - Legion checks once a day whether a newer version is out and tells you once. Turn it off with `LEGION_NO_UPDATE_CHECK=1`.

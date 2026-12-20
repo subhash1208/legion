@@ -49,7 +49,7 @@ def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: fl
     out = []
     if mine is not None and latest_v is not None and latest_v > mine and state.get('said') != latest:
         state['said'] = latest
-        out = [f'Legion {latest} is out (this is {mine_s}). To update, run claude plugin update legion@legion in your own terminal, then run the Legion installer again.']
+        out = [f'Legion {latest} is out (you have {mine_s}). To update, run legion update in your own terminal.']
     if state != old:
         try: write_json_atomic(path, state)
         except OSError: pass  # the check is a bonus
