@@ -2,6 +2,7 @@
 """SessionStart hook: injects the Legion core rules (a plugin cannot ship CLAUDE.md), the user's onboarding answers
 (name, how to address them, lite mode) and a nudge to run /legion:start when there are none, and keeps Legion's
 routed agents in step with the plugin and the plan. Always exits 0."""
+from __future__ import annotations
 import json, os, sys
 from pathlib import Path
 
@@ -44,8 +45,20 @@ def profile_context() -> list[str]:
 CHECK = 'Tell the user once, in plain words: '
 
 
-def updated_line() -> str:
-    """The line for a Legion command copy older than the plugin; the old copy may not know `legion update`, so it names the installer."""
+def version_tuple(text: str | None) -> tuple[int, ...] | None:
+    """The version as a tuple of ints, or None when it does not parse."""
+    try:
+        return tuple(int(part) for part in text.split('.'))
+    except (AttributeError, ValueError):
+        return None
+
+
+def updated_line(copy: str | None) -> str:
+    """The line for a Legion command copy older than the plugin. From 0.1.3 the copy knows `legion update`; older ones get the installer command."""
+    current = version_tuple(copy)
+    if current and current >= (0, 1, 3):
+        return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+                'to finish the update, run legion update in their own terminal.')
     script = 'install.ps1' if os.name == 'nt' else 'install.sh'
     cmd = f'powershell -ExecutionPolicy Bypass -File "{ROOT / script}"' if os.name == 'nt' else f'sh "{ROOT / script}"'
     return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
@@ -65,7 +78,7 @@ def update_context() -> list[str]:
         copy = (legion_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
     except OSError:  # a copy from before VERSION existed counts as older
         copy = None
-    return ([updated_line()] if copy != plugin else []) + out
+    return ([updated_line(copy)] if copy != plugin else []) + out
 
 
 def run_context(source) -> list[str]:

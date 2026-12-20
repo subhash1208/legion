@@ -13,18 +13,20 @@ from installer.ui import Ui  # noqa: E402
 
 
 class Fake(Runner):
-    """Answers by program name; `sh` can optionally go to the real runner."""
+    """Answers by full command line, then by program name; `sh` can optionally go to the real runner."""
     def __init__(self, answers, real_sh=False):
         self.answers, self.real_sh, self.calls = answers, real_sh, []
 
     def run(self, argv, *, changes=False, timeout=600, env=None):
         self.calls.append((argv, env))
         if self.real_sh and argv[0] == 'sh': return super().run(argv, timeout=timeout, env=env)
-        return self.answers.get(argv[0], Result(127, '', 'not found'))
+        return self.answers.get(' '.join(argv), self.answers.get(argv[0], Result(127, '', 'not found')))
 
 
 GOOD = {'git': Result(0, 'git version 2.50.1', ''), 'python3': Result(0, 'Python 3.13.1', ''),
         'node': Result(0, 'v24.3.0', ''), 'claude': Result(0, '2.1.334 (Claude Code)', '')}
+MISE_PY = {'mise which python': Result(0, '/m/python\n', ''), '/m/python': Result(0, 'Python 3.14.6', '')}
+NOTE = 'Node.js 24 or newer was not found; it is optional (only two extra helpers need it).'
 
 
 def ctx(run, env=None):
@@ -75,6 +77,64 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(prereqs.find_python(Fake({**GOOD, 'python3': Result(127, '', ''),
                                                    'py': Result(0, 'Python 3.14.0', '')})), ('py', (3, 14, 0)))
         self.assertIsNone(prereqs.find_python(Fake({**GOOD, 'python3': Result(0, 'Python 3.8.0', '')})))
+
+
+class CandidatesTest(unittest.TestCase):
+    def test_candidates_put_mise_first_only_when_it_answers(self):
+        self.assertEqual(prereqs._candidates(Fake(GOOD), 'python'), ['python3', 'python', 'py'])
+        self.assertEqual(prereqs._candidates(Fake({**GOOD, 'mise which python': Result(1, '/m/python', '')}), 'python'),
+                         ['python3', 'python', 'py'])
+        self.assertEqual(prereqs._candidates(Fake({**GOOD, **MISE_PY}), 'python'),
+                         ['/m/python', 'python3', 'python', 'py'])
+
+
+class OthersFoundTest(unittest.TestCase):
+    def test_others_found_drops_chosen_and_repeats_in_candidate_order(self):
+        answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.13.14', ''), 'python': Result(0, 'Python 3.13.14', '')}
+        self.assertEqual(prereqs.others_found(Fake(answers), 'python', (3, 14, 6)), [(3, 13, 14)])
+
+    def test_old_python_is_listed_because_there_is_no_minimum(self):
+        run = Fake({**GOOD, 'python3': Result(0, 'Python 3.8.10', '')})
+        self.assertEqual(prereqs.others_found(run, 'python', None), [(3, 8, 10)])
+
+    def test_candidate_with_non_zero_exit_is_not_listed(self):
+        run = Fake({**GOOD, 'python': Result(9009, 'Python 3.12.0', '')})
+        self.assertEqual(prereqs.others_found(run, 'python', (3, 13, 1)), [])
+
+
+class InUseMessageTest(unittest.TestCase):
+    def message(self, answers):
+        return prereqs.step_prereqs(ctx(Fake(answers))).message
+
+    def test_success_lists_each_version_in_use(self):
+        self.assertEqual(self.message(GOOD), 'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), '
+                                             'Node 24.3.0, Claude Code 2.1.334.')
+
+    def test_missing_node_has_no_node_part_and_keeps_the_note(self):
+        self.assertEqual(self.message({**GOOD, 'node': Result(127, '', '')}),
+                         'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), Claude Code 2.1.334. ' + NOTE)
+
+    def test_old_node_on_path_is_listed_as_also_and_keeps_the_note(self):
+        self.assertEqual(self.message({**GOOD, 'node': Result(0, 'v22.1.0', '')}),
+                         'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), Claude Code 2.1.334. '
+                         'Also on this computer: Node 22.1.0. ' + NOTE)
+
+    def test_second_python_on_path_is_listed_as_also(self):
+        answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.13.14', '')}
+        self.assertEqual(self.message(answers),
+                         'In use: Git 2.50.1, Python 3.14.6 (Legion uses this one), Node 24.3.0, Claude Code 2.1.334. '
+                         'Also on this computer: Python 3.13.14.')
+
+    def test_repeated_version_is_listed_once_and_chosen_version_is_not_listed(self):
+        answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.14.6', ''),
+                   'python': Result(0, 'Python 3.13.14', ''), 'py': Result(0, 'Python 3.13.14', '')}
+        self.assertEqual(self.message(answers),
+                         'In use: Git 2.50.1, Python 3.14.6 (Legion uses this one), Node 24.3.0, Claude Code 2.1.334. '
+                         'Also on this computer: Python 3.13.14.')
+
+    def test_chosen_version_alone_adds_no_also_line(self):
+        answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.14.6', '')}
+        self.assertNotIn('Also on this computer', self.message(answers))
 
 
 class StepTest(unittest.TestCase):

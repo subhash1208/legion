@@ -1,7 +1,8 @@
 """Installer core: plain-words output, runner, paths and the step loop."""
-import io, json, sys, unittest
+import io, json, subprocess, sys, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -12,6 +13,18 @@ from installer.steps import Outcome, Status, Step  # noqa: E402
 
 def fail_read(prompt):
     raise AssertionError('read must not be called')
+
+
+class Spy:
+    def __init__(self, events):
+        self.events = events
+
+    def __enter__(self):
+        self.events.append('enter')
+        return self
+
+    def __exit__(self, *exc):
+        self.events.append('exit')
 
 
 def fake(key, status, mandatory=True, log=None, message=''):
@@ -78,6 +91,39 @@ class RunnerTest(unittest.TestCase):
         d = runner.DryRunner()
         self.assertEqual(d.run([sys.executable, '-c', 'print(7)']).out.strip(), '7')
         self.assertEqual(d.planned, [])
+
+    def test_runner_busy_wraps_only_the_command(self):
+        events = []
+        r = runner.Runner(busy=lambda: Spy(events))
+        self.assertEqual(r.run([sys.executable, '-c', 'pass']).code, 0)
+        self.assertEqual(events, ['enter', 'exit'])
+
+    def test_runner_missing_program_never_enters_busy(self):
+        events = []
+        runner.Runner(busy=lambda: Spy(events)).run(['definitely-not-a-program'])
+        self.assertEqual(events, [])
+
+    def test_runner_busy_exits_on_timeout(self):
+        events = []
+        with mock.patch('installer.runner.subprocess.run', side_effect=subprocess.TimeoutExpired('x', 1)):
+            code = runner.Runner(busy=lambda: Spy(events)).run([sys.executable, '-c', 'pass']).code
+        self.assertEqual((code, events), (124, ['enter', 'exit']))
+
+    def test_runner_busy_exits_when_program_cannot_start(self):
+        events = []
+        with mock.patch('installer.runner.subprocess.run', side_effect=OSError('denied')):
+            code = runner.Runner(busy=lambda: Spy(events)).run([sys.executable, '-c', 'pass']).code
+        self.assertEqual((code, events), (126, ['enter', 'exit']))
+
+    def test_runner_without_busy_still_runs(self):
+        self.assertEqual(runner.Runner().run([sys.executable, '-c', 'print(3)']).out.strip(), '3')
+
+    def test_dry_runner_skips_busy_for_changes(self):
+        events = []
+        d = runner.DryRunner()
+        d.busy = lambda: Spy(events)
+        d.run(['definitely-not-a-program', 'x'], changes=True)
+        self.assertEqual((events, d.planned), ([], [['definitely-not-a-program', 'x']]))
 
     def test_paths_honor_env(self):
         self.assertEqual(paths.claude_home({'CLAUDE_CONFIG_DIR': '/x'}), Path('/x'))

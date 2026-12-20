@@ -7,7 +7,7 @@ from .runner import DryRunner, Runner
 from .steps import Context, Options, Outcome, Status, Step
 from .ui import Ui
 
-from . import command, floor, mcp, plugins, prereqs, security
+from . import busy, command, floor, mcp, plugins, prereqs, security
 
 STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP, command.STEP]
 CLOSING = 'Open Claude Code anywhere and say hi.'
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
                    args.marketplace_source or default_source(), args.security, args.cloud, args.auto_update)
     ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
-    runner = runner or Runner()
+    runner = runner or Runner(busy=busy.busy_factory(sys.stdout, sys.stdout.isatty() and sys.stdin.isatty() and not args.cloud))
     if opts.dry_run:
         runner = DryRunner()
         ui.say('Nothing will be changed. This shows what would happen.')

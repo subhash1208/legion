@@ -1,8 +1,12 @@
 import io, json, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from installer import legion_cli
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMANDS = 'Commands: legion profile, legion security, legion machine, legion update. All of them: legion --help'
 
 
 class Tty(io.StringIO):
@@ -71,6 +75,39 @@ class LegionCli(unittest.TestCase):
             code = legion_cli.main(['run'], env={})
         self.assertEqual(code, 2)
         self.assertIn('legion run --help', err.getvalue())
+
+    def test_bare_legion_without_profile_shows_setup_and_commands(self):
+        code, out = cli(self.home)
+        self.assertEqual(code, 0)
+        self.assertIn(legion_cli.NO_PROFILE, out)
+        self.assertIn(COMMANDS, out)
+
+    def test_bare_legion_with_profile_shows_answers_and_commands(self):
+        cli(self.home, 'profile', 'set', 'agent_name=Ava', 'address=boss', 'plan=max')
+        code, out = cli(self.home)
+        self.assertEqual(code, 0)
+        self.assertIn("Agent's name: Ava", out)
+        self.assertIn(COMMANDS, out)
+        self.assertNotIn(legion_cli.NO_PROFILE, out)
+
+    def test_profile_shows_your_name_only_when_set(self):
+        cli(self.home, 'profile', 'set', 'agent_name=Ava', 'user_name=Sam', 'address=boss', 'plan=pro')
+        self.assertIn('Your name: Sam', cli(self.home, 'profile')[1])
+        other = Path(tempfile.mkdtemp())
+        cli(other, 'profile', 'set', 'agent_name=Ava', 'address=boss', 'plan=pro')
+        self.assertNotIn('Your name', cli(other, 'profile')[1])
+
+    def test_version_prints_the_plugin_version(self):
+        version = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+        code, out = cli(self.home, '--version')
+        self.assertEqual(code, 0)
+        self.assertEqual(out, f'Legion {version}\n')
+
+    def test_version_without_plugin_json_says_unknown(self):
+        with mock.patch.object(legion_cli, 'PLUGIN_ROOT', self.home):  # no .claude-plugin/plugin.json here
+            code, out = cli(self.home, '--version')
+        self.assertEqual(code, 0)
+        self.assertEqual(out, 'Legion (unknown version)\n')
 
     def test_from_claude(self):
         self.assertTrue(legion_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))

@@ -41,7 +41,7 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
 `claude plugin disable legion`.
 
 ## What each step does
-1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing.
+1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing. It lists the versions Legion uses, and any other Python or Node versions it finds.
 2. **Plugins.** A plugin is an add-on for Claude Code. This adds Legion and its helpers:
    `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
@@ -56,6 +56,8 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
    not on your PATH, the installer tells you the full path to use.
 
 When it finishes it says: *Open Claude Code anywhere and say hi.*
+
+You can then delete the folder you downloaded. Legion runs from its own copy in `~/.legion/app`, and `legion update` gets new versions from GitHub.
 
 ## Why the community plugins are pinned
 Plugins written by other people are locked to a version the Legion team has reviewed, so a later change by a stranger
@@ -85,7 +87,7 @@ yourself (a plugin or a server with the same name) is left as it is. The excepti
 ## Updating
 To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
 updated copy. The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
-it in `~/.legion/app`.
+it in `~/.legion/app`. If Legion is already up to date it says so and stops; `legion update --force` runs the installer anyway.
 The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
 Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
 that check off.
@@ -125,11 +127,13 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 
 | Command | What it does |
 |---|---|
+| `legion` | Shows your answers and the main commands |
 | `legion profile` | Shows your answers |
 | `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
 | `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
+| `legion --version` | Shows which Legion version you have |
 
 Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
 the main model if you have not picked one yourself.

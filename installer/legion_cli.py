@@ -1,6 +1,6 @@
 """The legion command: shows and changes Legion's settings. Inside Claude it can tighten but never loosen security."""
 from __future__ import annotations
-import argparse, os, subprocess, sys
+import argparse, json, os, subprocess, sys
 from pathlib import Path
 
 from . import machine, profile, routing_apply
@@ -20,8 +20,8 @@ class Parser(argparse.ArgumentParser):
 NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
 BAD_PROFILE = ('Your Legion profile could not be read. Run `legion profile set agent_name=... address=... plan=...` '
                'to rewrite it, or /legion:start in Claude Code.')
-LABELS = {'agent_name': "Agent's name", 'address': 'I call you', 'plan': 'Claude plan', 'approvals': 'Approval stops',
-          'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
+LABELS = {'agent_name': "Agent's name", 'user_name': 'Your name', 'address': 'I call you', 'plan': 'Claude plan',
+          'approvals': 'Approval stops', 'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
 
 
 def from_claude(env, stdin) -> bool:
@@ -50,6 +50,7 @@ def confirm(question: str) -> bool:
 
 def parse(argv):
     p = Parser(prog='legion', description="Show or change Legion's settings.")
+    p.add_argument('--version', action='version', version=f'Legion {plugin_version(PLUGIN_ROOT) or "(unknown version)"}')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Parser)
     prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
     prof.add_argument('action', nargs='?', choices=['set'])
@@ -64,7 +65,8 @@ def parse(argv):
     sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
     sub.add_parser('deploy', help='record where this project is live: legion deploy --help')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
-    sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
+    upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
+    upd.add_argument('--force', action='store_true', help='run the installer even when Legion is already up to date')
     return p.parse_args(argv)
 
 
@@ -131,7 +133,23 @@ def apply(home, env) -> int:
     return 0
 
 
-def update(env, stdin, runner: Runner | None = None, call=subprocess.call) -> int:
+def plugin_version(root) -> str | None:
+    """The version in the plugin's plugin.json, or None when it cannot be read."""
+    try:
+        return json.loads((Path(root) / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def installed_version(home: Path) -> str | None:
+    """The version of the copy the installer put in <home>/app, or None when there is none."""
+    try:
+        return (home / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
+    except OSError:
+        return None
+
+
+def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force: bool = False) -> int:
     """Update the plugin, then run the installer from the updated copy in the person's terminal."""
     if from_claude(env, stdin):
         print('Run legion update in your own terminal, not inside Claude: the installer asks you questions.')
@@ -148,9 +166,16 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call) -> in
     if root is None or not (Path(root) / script).exists():
         print('Could not find the updated Legion plugin. Run the installer from a fresh download instead (docs/install.md).')
         return 1
+    new = plugin_version(root)
+    if not force and new and new == installed_version(legion_home(env)):
+        print(f'Legion is already up to date ({new}). To run the installer anyway: legion update --force')
+        return 0
     cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']
     print('Running the Legion installer from the updated plugin...')
-    return call([*cmd, str(Path(root) / script)])
+    code = call([*cmd, str(Path(root) / script)])
+    if code == 0:
+        print('Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.')
+    return code
 
 
 def main(argv=None, *, env=None, stdin=None) -> int:
@@ -166,6 +191,10 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if argv[:1] == ['deploy']:  # likewise: deploy takes its own subcommands
         from engine import deploy_cli
         return deploy_cli.main(argv[1:], env=env)
+    if argv == []:
+        code = show(legion_home(env))
+        print('Commands: legion profile, legion security, legion machine, legion update. All of them: legion --help')
+        return code
     try:
         args = parse(argv)
     except SystemExit as exc:
@@ -199,7 +228,7 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if args.cmd == 'machine':
         return machine_check(home, env, args.save)
     if args.cmd == 'update':
-        return update(env, stdin)
+        return update(env, stdin, force=args.force)
     return 2
 
 
