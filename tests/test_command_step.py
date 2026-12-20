@@ -70,6 +70,11 @@ class CommandStep(unittest.TestCase):
         (self.legion / 'python').unlink()
         self.assertEqual(self.go().status, Status.FAILED)
 
+    def test_agent_refresh_line_on_its_own_line(self):
+        lines = self.go().message.split('\n')
+        self.assertTrue(lines[0].endswith('to see or change your Legion settings.'), lines)
+        self.assertTrue(lines[-1].startswith('Legion set up its helper agents'), lines)
+
 
 class ShimQuoting(unittest.TestCase):
     def test_apostrophe_in_app_path(self):
