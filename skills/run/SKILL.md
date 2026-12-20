@@ -31,6 +31,7 @@ Run every `legion` command from the project folder, on its own, never after a `c
   (subagents cannot spawn subagents): you dispatch any support agents and reviewers.
 - If a helper comes back as started in the background, run `legion run wait --helper` and end your turn. Never sleep to
   wait for a helper: when it reports, run `legion run continue`.
+- If a helper ends with an API error, or a safety filter stops it, dispatch it once more with the same prompt; for `legion-reviewer`, pass `model: "sonnet"` on that retry. Only if the retry fails too, stop and ask the user, in plain words, without the error text or any request ID.
 - When a tool call is blocked with a `Legion check:` message, call AskUserQuestion with Legion's exact input, then follow the user's choice.
 - Write every `produces` file at its path.
 - Only `legion-tester` writes or edits tests. In `code-generation`, dispatch `legion-tester` before

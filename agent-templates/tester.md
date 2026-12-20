@@ -11,6 +11,8 @@ skills:
 ---
 Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match the files you touch, and follow them: house style for style, safety rules for safety.
 
+Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Legion cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
+
 BEFORE doing anything, run these steps in order:
 
 ## STEP 1 — Load Project Memory
