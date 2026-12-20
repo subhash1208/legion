@@ -83,7 +83,7 @@ def step_command(ctx: Context) -> Outcome:
         return Outcome(Status.ALREADY)
     on_path = any(Path(p) == bins for p in ctx.env.get('PATH', '').split(os.pathsep) if p)
     where = 'Type `legion` in a new terminal' if on_path else f'Run {bins / "legion"} in a terminal (that folder is not on your PATH)'
-    return Outcome(Status.DONE, f'{where} to see or change your Legion settings.' + (' ' + ' '.join(agents) if agents else ''))
+    return Outcome(Status.DONE, f'{where} to see or change your Legion settings.' + ''.join('\n' + line for line in agents))
 
 
 STEP = Step('command', 'Add the legion command',
