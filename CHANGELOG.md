@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Legion checks once a day whether a newer version is out and tells you once. Turn it off with `LEGION_NO_UPDATE_CHECK=1`.
+- The installer asks whether Claude Code should keep Legion updated automatically (`--auto-update` to say yes without the question).
+- A chat still running an older Legion no longer puts its old agents back over newer ones.
+- Helper agents that stop on an API error are retried once, and write files with the file tools instead of the shell.
+- Clearer, simpler and safer rules for the implementer and tester agents.
+
 ## 0.1.1
 
 - A run that got stuck says why, and goes on once the stage is finished.
