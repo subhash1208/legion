@@ -22,6 +22,9 @@ class RoutingApply(unittest.TestCase):
     def settings(self):
         return json.loads((self.claude / 'settings.json').read_text(encoding='utf-8'))
 
+    def set_version(self, version):
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'legion', 'version': version}), encoding='utf-8')
+
     def apply(self, plan='max'):
         return ra.apply(self.plugin, self.claude, self.legion, plan)
 
@@ -112,9 +115,49 @@ class RoutingApply(unittest.TestCase):
         self.assertTrue(self.apply())  # the situation changed, so it speaks again
 
     def test_update_line_after_plugin_update(self):
-        self.assertIn('I set up', self.apply()[0])
+        first = self.apply('max')
+        self.assertEqual(first[0], 'Legion set up its helper agents for your Max plan.')
         (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'More.\n', encoding='utf-8')
-        self.assertIn("I updated Legion's agents", self.apply()[0])
+        second = self.apply('max')
+        self.assertEqual(second[0], 'Legion refreshed its helper agents for your Max plan.')
+
+    def test_older_plugin_leaves_newer_agents(self):
+        self.set_version('0.1.1')
+        self.apply()
+        self.assertIn('version=0.1.1', self.agent('legion-reviewer'))
+        agents = self.claude / 'agents'
+        files = {p: p.read_bytes() for p in agents.glob('legion-*.md')}
+        settings = (self.claude / 'settings.json').read_bytes()
+        self.set_version('0.1.0')
+        (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Older.\n', encoding='utf-8')
+        self.assertEqual(self.apply(), [ra.OLDER])
+        self.assertEqual({p: p.read_bytes() for p in agents.glob('legion-*.md')}, files)
+        self.assertEqual((self.claude / 'settings.json').read_bytes(), settings)
+        self.assertEqual(self.apply(), [])
+
+    def test_newer_plugin_still_updates(self):
+        self.set_version('0.1.0')
+        self.apply()
+        self.set_version('0.1.1')
+        (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Newer.\n', encoding='utf-8')
+        lines = self.apply()
+        self.assertIn('version=0.1.1', self.agent('legion-reviewer'))
+        self.assertIn('Newer.', self.agent('legion-reviewer'))
+        self.assertIn('Legion refreshed its helper agents', lines[0])
+        self.assertNotIn(ra.OLDER, lines)
+
+    def test_unknown_version_does_not_block(self):
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "legion"}', encoding='utf-8')
+        self.apply()
+        self.assertIn('version=unknown', self.agent('legion-reviewer'))
+        (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Unknown.\n', encoding='utf-8')
+        lines = self.apply()
+        self.assertIn('Unknown.', self.agent('legion-reviewer'))
+        self.assertNotIn(ra.OLDER, lines)
+
+    def test_parse_orders_versions_numerically(self):
+        self.assertGreater(ra._parse('0.1.10'), ra._parse('0.1.9'))
+        self.assertIsNone(ra._parse('unknown'))
 
     def test_unreadable_agent_file_does_not_crash(self):
         (self.claude / 'agents').mkdir(parents=True)
