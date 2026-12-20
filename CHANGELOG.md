@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Running the installer again no longer asks mise to set up Node and Python when they are already there, so it is faster and quieter.
+- The part before step 1 has a "Getting ready" heading and ends with one "Checked." or "Done." line.
+- The "open a NEW terminal" note on Windows only shows when the installer changed something.
+
 ## 0.1.5
 
 - The installer's first step says "Checked." before the versions it found, instead of "Already done, nothing changed."

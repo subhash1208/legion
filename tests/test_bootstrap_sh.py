@@ -141,7 +141,59 @@ class BootstrapTest(unittest.TestCase):
         self.shims()
         rc, out, log = self.run_sh()
         self.assertEqual(rc, 0, out)
-        self.assertEqual([l for l in log if l.startswith("mise ")], ["mise use -g node@26 python@3.14"])
+        self.assertEqual([l for l in log if l.startswith("mise use")], ["mise use -g node@26 python@3.14"])
+
+    def mise_versions(self, node, python):
+        """Fake mise: `current` prints the given versions, `use` only logs."""
+        self.put("mise", '#!/bin/sh\necho "mise $*" >> "$STUB_LOG"\n[ "$1" = which ] && exit 1\n'
+                 f'case $* in *"current node"*) echo {node} ;; *"current python"*) echo {python} ;; esac\n')
+
+    def test_ready_mise_skips_mise_use_and_says_checked(self):
+        self.present(*ALL)
+        self.mise_versions("26.5.0", "3.14.6")
+        (self.home / ".zprofile").write_bytes(b"# legion: mise shims\n")
+        rc, out, log = self.run_sh()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([l for l in log if l.startswith("mise use")], [])
+        self.assertTrue(any(l.startswith("mise -C ") and l.endswith("current node") for l in log), log)
+        self.assertIn("Checked. Node 26 and Python 3.14 are ready, and the mise shims are on your PATH.", out)
+        self.assertLess(out.index("Getting ready"), out.index("Checked."))
+        self.assertNotIn("I need ", out)
+
+    def test_old_mise_versions_run_mise_use_once_and_say_done(self):
+        for node, python in (("", ""), ("22.1.0", "3.13.1"), (None, None)):
+            with self.subTest(node=node):
+                self.log.write_text("")
+                (self.home / ".zprofile").unlink(missing_ok=True)
+                self.present(*ALL)
+                if node is None:  # `current` exits non-zero
+                    self.put("mise", '#!/bin/sh\necho "mise $*" >> "$STUB_LOG"\ncase $* in *current*) exit 3 ;; esac\n[ "$1" = which ] && exit 1\nexit 0\n')
+                else:
+                    self.mise_versions(node, python)
+                rc, out, log = self.run_sh()
+                self.assertEqual(rc, 0, out)
+                self.assertEqual([l for l in log if l.startswith("mise use")], ["mise use -g node@26 python@3.14"])
+                done = [l for l in out.splitlines() if l.startswith("Done.")]
+                self.assertIn("Installed Node 26 and Python 3.14.", done[0])
+
+    def test_shims_block_written_says_added_to_profile(self):
+        cases = (("26.5.0", "3.14.6", "Done. Added the mise shims to"), ("22.1.0", "3.13.1", "Done. Installed Node 26 and Python 3.14. Added the mise shims to"))
+        for node, python, want in cases:
+            with self.subTest(node=node):
+                (self.home / ".zprofile").unlink(missing_ok=True)
+                self.present(*ALL)
+                self.mise_versions(node, python)
+                rc, out, _ = self.run_sh()
+                self.assertEqual(rc, 0, out)
+                done = [l for l in out.splitlines() if l.startswith("Done.")]
+                self.assertRegex(done[0], "^" + re.escape(want) + r" \S+/home/\.zprofile\.$")
+
+    def test_cloud_mode_prints_no_getting_ready(self):
+        self.present("python3")
+        rc, out, log = self.run_sh("--cloud")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("Getting ready", out)
+        self.assertIn("python3 -m installer --cloud", log)
 
     def test_shims_added_to_profile_once(self):
         self.present(*ALL)
