@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- The installer's first step says "Checked." before the versions it found, instead of "Already done, nothing changed."
+- `legion update` shows the moving "Working..." line while it updates the plugin.
+
 ## 0.1.4
 
 - Typing `legion` on its own shows your answers and the main commands instead of an error.

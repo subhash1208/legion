@@ -77,6 +77,25 @@ class UiTest(unittest.TestCase):
         for s in ('Step 2 of 4', 'Add plugins', 'These add skills'): self.assertIn(s, text)
 
 
+class LineTest(unittest.TestCase):
+    def test_line_check_only_already_says_checked(self):
+        self.assertEqual(main.line(Outcome(Status.ALREADY, 'In use: Git'), check_only=True), 'Checked. In use: Git')
+
+    def test_line_check_only_done_keeps_done_wording(self):
+        self.assertEqual(main.line(Outcome(Status.DONE, 'Installed Git'), check_only=True), 'Done. Installed Git')
+
+    def test_line_default_already_says_already_done(self):
+        self.assertEqual(main.line(Outcome(Status.ALREADY, 'x')), 'Already done, nothing changed. x')
+
+    def test_line_check_only_empty_message_has_no_trailing_space(self):
+        self.assertEqual(main.line(Outcome(Status.ALREADY), check_only=True), 'Checked.')
+        self.assertEqual(main.line(Outcome(Status.ALREADY)), 'Already done, nothing changed.')
+
+    def test_line_check_only_leaves_skipped_and_failed_alone(self):
+        self.assertEqual(main.line(Outcome(Status.SKIPPED, 'why'), check_only=True), 'Skipped: why')
+        self.assertEqual(main.line(Outcome(Status.FAILED, 'broke'), check_only=True), 'Problem: broke')
+
+
 class RunnerTest(unittest.TestCase):
     def test_runner_missing_program(self):
         self.assertEqual(runner.Runner().run(['definitely-not-a-program']).code, 127)
@@ -168,6 +187,23 @@ class MainTest(unittest.TestCase):
     def test_every_step_has_plain_title_and_why(self):
         for s in main.STEPS:
             for text in (s.title, s.why): self.assertTrue(0 < len(text) < 200, s.key)
+
+    def test_main_prereqs_already_prints_checked(self):
+        code, out = run_main([fake('prereqs', Status.ALREADY, message='In use: Git 2.55.0')])
+        self.assertEqual(code, 0)
+        self.assertIn('Checked. In use: Git 2.55.0', out.splitlines())
+        self.assertNotIn('Already done', out)
+
+    def test_main_other_steps_already_keep_already_done_wording(self):
+        code, out = run_main([fake('plugins', Status.ALREADY, message='all there')])
+        self.assertIn('Already done, nothing changed. all there', out.splitlines())
+        self.assertNotIn('Checked.', out)
+
+    def test_main_prereqs_failed_prints_problem(self):
+        code, out = run_main([fake('prereqs', Status.FAILED, message='no Git')])
+        self.assertEqual(code, 1)
+        self.assertIn('Problem: no Git', out.splitlines())
+        self.assertNotIn('Checked.', out)
 
     def test_real_step_order(self):
         self.assertEqual([s.key for s in main.STEPS], ['prereqs', 'plugins', 'mcp', 'floor', 'security', 'command'])
