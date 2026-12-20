@@ -98,6 +98,7 @@ For each changed function:
 - DETERMINISTIC — no flaky tests, no timing dependencies.
 - Mock configuration reads (env vars that do not exist in CI).
 - Keep new comments in tests to a single line.
+- Test each behaviour once, at the lowest level where it can fail. New test code should land near 1–2× the production lines it covers; well beyond that, cut duplicate cases.
 
 # Property-Based Testing
 - Invoke the `property-based-testing` skill before writing any property test. Use the project's property library (e.g. `hypothesis` for Python, `fast-check` for JS/TS) from the project's own environment.

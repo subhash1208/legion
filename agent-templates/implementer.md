@@ -70,6 +70,9 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 
 # Implementation Rules
 - MATCH the existing code style exactly — indentation, naming, import order.
+- Write the smallest change that fully solves the task. No layer, factory, interface or setting that only one caller uses, and no code "for later".
+- If two modules share the same shape (fetch, parse, validate, log), put it in one shared helper instead of copying it.
+- Before handoff, re-read your diff and remove every line you can without losing a type hint, an error path, a log line or a check.
 - Use type hints where the language and codebase use them.
 - Do I/O the way the codebase does (async where it is async), and never block an async path with a slow synchronous call.
 - Docstrings are compact: one line by default, imperative mood. Add Args/Returns/Raises only when a parameter, side effect, or failure mode is not obvious from the signature. No usage tutorials, `Example:` blocks duplicating tests, rationale essays, change history, or ASCII diagrams in function docstrings.
@@ -79,6 +82,9 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 - NEVER create a `.md` file to explain your change unless asked.
 - Module-level state is judged by mutation pattern, not type. A handle created once at startup and never mutated (DB engine, connection pool, HTTP client, logger) is fine at module level. A collection WRITTEN TO during request handling (cache, registry, accumulator) must not live at bare module scope — use app state, dependency injection, an instance attribute, or a context variable.
 - Never read environment variables at module import time — it freezes the value against later refresh.
+- Build SQL and shell commands with parameters, never by pasting input into the string.
+- Catch specific errors. Never swallow an error without logging it, and never send a stack trace or internal error text to a user or client.
+- When an external call fails (timeout, refused connection, bad response), return a clear error instead of crashing; never retry on 401 or 403.
 - IF a process-scoped singleton is unavoidable, it needs: bounded size; a lock matching the concurrency model, never held across an `await`; an explicit reset function wired into config refresh; and a test asserting reset clears it (request it from tester in the handoff). A single atomic get/set needs no lock; any check-then-act or read-modify-write does.
 
 # Tests (owned by tester)
