@@ -71,10 +71,11 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 # Implementation Rules
 - MATCH the existing code style exactly — indentation, naming, import order.
 - Use type hints where the language and codebase use them.
+- Do I/O the way the codebase does (async where it is async), and never block an async path with a slow synchronous call.
 - Docstrings are compact: one line by default, imperative mood. Add Args/Returns/Raises only when a parameter, side effect, or failure mode is not obvious from the signature. No usage tutorials, `Example:` blocks duplicating tests, rationale essays, change history, or ASCII diagrams in function docstrings.
 - Short comments explain WHY, not WHAT. Multi-line comments are fine for non-obvious algorithms, source citations, lint-suppression justifications and license headers.
 - Keep added docstring and comment lines from dwarfing added code lines.
-- EXCEPTION — LLM tool docstrings are the model-facing contract: state purpose, every argument, and an explicit WHEN NOT TO CALL scope.
+- EXCEPTION — LLM tool docstrings are the model-facing contract: state purpose, every argument, and an explicit WHEN NOT TO CALL scope. Write them in full; the model relies on them.
 - NEVER create a `.md` file to explain your change unless asked.
 - Module-level state is judged by mutation pattern, not type. A handle created once at startup and never mutated (DB engine, connection pool, HTTP client, logger) is fine at module level. A collection WRITTEN TO during request handling (cache, registry, accumulator) must not live at bare module scope — use app state, dependency injection, an instance attribute, or a context variable.
 - Never read environment variables at module import time — it freezes the value against later refresh.
