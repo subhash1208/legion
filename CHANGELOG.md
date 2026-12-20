@@ -7,6 +7,7 @@
 - `legion update` says Legion is already up to date instead of rerunning the installer (`--force` runs it anyway), and reminds you that open chats keep the old version.
 - After an automatic update, Legion simply says to run `legion update`.
 - The README and install guide explain updating and that the downloaded folder can be deleted.
+- While the installer waits on a slow step it shows a moving "Working..." line with a seconds counter and a tip.
 
 ## 0.1.3
 
