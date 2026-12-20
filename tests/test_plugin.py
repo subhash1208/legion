@@ -17,7 +17,7 @@ def commands():
 class PluginTest(unittest.TestCase):
     def test_manifest(self):
         m = load('.claude-plugin/plugin.json')
-        self.assertEqual((m['name'], m['license'], m['version']), ('legion', 'Apache-2.0', '0.1.1'))
+        self.assertEqual((m['name'], m['license'], m['version']), ('legion', 'Apache-2.0', '0.1.2'))
 
     def test_helper_plugins_come_with_the_plugin(self):
         listed = {p['name'] for p in load('.claude-plugin/marketplace.json')['plugins']}
