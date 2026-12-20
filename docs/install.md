@@ -65,7 +65,7 @@ cannot reach your machine without a review. Details: `docs/pinned-plugins.md`.
 
 ## Why mise
 mise is one small tool that installs Node 26 and Python 3.14 for you, without administrator rights. The installer runs
-`mise use -g node@26 python@3.14`, which sets them as mise's global defaults. Your own Python and Node installs are kept.
+`mise use -g node@26 python@3.14`, which sets them as mise's global defaults. It skips this when mise already gives Node 26 and Python 3.14. Your own Python and Node installs are kept.
 Projects that set their own versions with mise (for example in a `.mise.toml` file) keep using those.
 
 Legion's safety checks (its hooks) run in a plain shell that does not read your personal startup files, so they need

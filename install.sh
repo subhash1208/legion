@@ -71,6 +71,14 @@ has_block() {
   return 1
 }
 
+# mise_ready: succeeds when mise already gives Node 26 and Python 3.14 outside any project folder.
+mise_ready() {
+  n=$(mise -C "$HOME" current node 2>/dev/null) || return 1
+  p=$(mise -C "$HOME" current python 2>/dev/null) || return 1
+  case $n in 26.*) ;; *) return 1 ;; esac
+  case $p in 3.14.*) ;; *) return 1 ;; esac
+}
+
 # ---- hand over to the Python installer ----
 handover() {
   PY=
@@ -132,6 +140,9 @@ elif [ -z "$PM" ]; then
   case $MISSING in *git*) die "no known package manager (apt-get, dnf, pacman, zypper) to install git." ;; esac
 fi
 
+say "Getting ready"
+say "  Legion needs Node 26 and Python 3.14 (mise provides them) and the mise shims on your PATH, because its hooks start in a shell that does not run mise."
+
 # ---- 1. git ----
 if ! have git; then
   say "I need Git because Legion and Claude Code use it to fetch plugins and track your work."
@@ -165,8 +176,12 @@ if ! have mise; then
 fi
 
 # ---- 3. node 26 and python 3.14 ----
-say "I need Node 26 and Python 3.14 because Legion's hooks and tools run on them; mise provides them."
-run mise use -g node@26 python@3.14 || die "mise could not install Node 26 and Python 3.14."
+TOOLS=
+if ! mise_ready; then
+  if [ -z "$DRY" ]; then say "Installing Node 26 and Python 3.14 with mise..."; fi
+  run mise use -g node@26 python@3.14 || die "mise could not install Node 26 and Python 3.14."
+  TOOLS=1
+fi
 
 # ---- 4. shims on PATH ----
 case ${SHELL:-} in
@@ -174,18 +189,19 @@ case ${SHELL:-} in
   */bash) if [ -f "$HOME/.bash_profile" ]; then PROFILE=$HOME/.bash_profile; else PROFILE=$HOME/.profile; fi ;;
   *) PROFILE=$HOME/.profile ;;
 esac
-if has_block "$PROFILE"; then
-  say "The mise shims are already on your PATH in $PROFILE."
-elif [ -n "$DRY" ]; then
-  say "would add the mise shims to $PROFILE"
-else
-  say "I need the mise shims on your PATH because Legion's hooks start in a shell that does not run mise."
-  {
-    printf '\n%s\n' "$MARK"
-    # shellcheck disable=SC2016
-    printf '%s\n' 'export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"'
-    printf '%s\n' "$ENDMARK"
-  } >>"$PROFILE" || die "cannot write $PROFILE."
+ADDED=
+if ! has_block "$PROFILE"; then
+  if [ -n "$DRY" ]; then
+    say "would add the mise shims to $PROFILE"
+  else
+    {
+      printf '\n%s\n' "$MARK"
+      # shellcheck disable=SC2016
+      printf '%s\n' 'export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"'
+      printf '%s\n' "$ENDMARK"
+    } >>"$PROFILE" || die "cannot write $PROFILE."
+    ADDED=1
+  fi
 fi
 
 # ---- 5. (no clean-shell Python check: hooks use the Python the installer pins in Legion's folder) ----
@@ -206,6 +222,19 @@ if ! have claude; then
   if [ -z "$DRY" ] && ! have claude; then
     say "Note: claude is not found yet. Open a new terminal after this finishes."
   fi
+fi
+
+if [ -z "$DRY" ]; then
+  if [ -z "$MISSING" ] && [ -z "$TOOLS" ] && [ -z "$ADDED" ]; then
+    say "Checked. Node 26 and Python 3.14 are ready, and the mise shims are on your PATH."
+  else
+    msg="Done."
+    if [ -n "$MISSING" ]; then msg="$msg Installed the missing tools."; fi
+    if [ -n "$TOOLS" ]; then msg="$msg Installed Node 26 and Python 3.14."; fi
+    if [ -n "$ADDED" ]; then msg="$msg Added the mise shims to $PROFILE."; fi
+    say "$msg"
+  fi
+  say ""
 fi
 
 handover "$@"
