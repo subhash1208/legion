@@ -43,22 +43,32 @@ class Update(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / 'legion-0.1.1'
         self.root.mkdir()
+        self.home = Path(tmp.name) / 'legion-home'
         self.sent, self.exit_code = [], 7
 
     def script(self, name):
         (self.root / name).write_text('# dummy installer\n', encoding='utf-8')
 
+    def plugin(self, version):
+        (self.root / '.claude-plugin').mkdir(exist_ok=True)
+        (self.root / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'version': version}), encoding='utf-8')
+
+    def installed(self, version):
+        (self.home / 'app').mkdir(parents=True, exist_ok=True)
+        (self.home / 'app' / 'VERSION').write_text(version + '\r\n', encoding='utf-8')
+
     def call(self, cmd):
         self.sent.append(cmd)
         return self.exit_code
 
-    def update(self, replies=None, env=None, stdin=None):
+    def update(self, replies=None, env=None, stdin=None, force=False):
         listing = Result(0, json.dumps([{'id': 'legion@legion', 'installPath': str(self.root)}]), '')
         runner = Scripted({LIST: listing, **(replies or {})})
         out = io.StringIO()
+        env = {'LEGION_HOME': str(self.home)} if env is None else env
         with redirect_stdout(out):
-            code = legion_cli.update({} if env is None else env, Tty() if stdin is None else stdin,
-                                     runner=runner, call=self.call)
+            code = legion_cli.update(env, Tty() if stdin is None else stdin,
+                                     runner=runner, call=self.call, force=force)
         return code, out.getvalue(), runner
 
     def test_update_from_claude_refuses_and_runs_nothing(self):
@@ -138,11 +148,82 @@ class Update(unittest.TestCase):
                 code, _, _ = self.update()
                 self.assertEqual(code, exit_code)
 
+    def test_update_same_version_says_up_to_date_and_skips_installer(self):
+        self.plugin('0.1.3')
+        self.installed('0.1.3')
+        self.script('install.sh')
+        with on('posix'):
+            code, out, runner = self.update()
+        self.assertEqual(code, 0)
+        self.assertIn('Legion is already up to date (0.1.3). To run the installer anyway: legion update --force', out)
+        self.assertEqual(self.sent, [])
+        self.assertEqual([argv for argv, _ in runner.calls[:2]], [MARKET, UPDATE])
+
+    def test_update_same_version_with_force_runs_installer(self):
+        self.plugin('0.1.3')
+        self.installed('0.1.3')
+        self.script('install.sh')
+        with on('posix'):
+            code, out, _ = self.update(force=True)
+        self.assertEqual(self.sent, [['sh', str(self.root / 'install.sh')]])
+        self.assertNotIn('already up to date', out)
+        self.assertEqual(code, 7)
+
+    def test_update_different_version_runs_installer(self):
+        self.plugin('0.1.4')
+        self.installed('0.1.3')
+        self.script('install.sh')
+        with on('posix'):
+            code, out, _ = self.update()
+        self.assertEqual(self.sent, [['sh', str(self.root / 'install.sh')]])
+        self.assertNotIn('already up to date', out)
+
+    def test_update_missing_app_version_runs_installer(self):
+        self.plugin('0.1.3')
+        self.script('install.sh')
+        with on('posix'):
+            self.update()
+        self.assertEqual(self.sent, [['sh', str(self.root / 'install.sh')]])
+
+    def test_update_app_version_that_is_a_folder_runs_installer(self):
+        self.plugin('0.1.3')
+        (self.home / 'app' / 'VERSION').mkdir(parents=True)
+        self.script('install.sh')
+        with on('posix'):
+            self.update()
+        self.assertEqual(self.sent, [['sh', str(self.root / 'install.sh')]])
+
+    def test_update_unreadable_plugin_json_runs_installer(self):
+        self.installed('0.1.3')
+        self.script('install.sh')
+        path = self.root / '.claude-plugin' / 'plugin.json'
+        for raw in (None, b'not json', b'{}', b'[]', b'{"version": null}', b'\xff\xfe'):
+            with self.subTest(raw=raw):
+                self.sent.clear()
+                path.parent.mkdir(exist_ok=True)
+                if raw is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(raw)
+                with on('posix'):
+                    self.update()
+                self.assertEqual(self.sent, [['sh', str(self.root / 'install.sh')]])
+
     def test_main_routes_update_to_update(self):
-        env, stdin = {'LEGION_HOME': str(self.root)}, Tty()
+        env, stdin = {'LEGION_HOME': str(self.home)}, Tty()
         with mock.patch.object(legion_cli, 'update', return_value=5) as update:
             self.assertEqual(legion_cli.main(['update'], env=env, stdin=stdin), 5)
-        update.assert_called_once_with(env, stdin)
+        update.assert_called_once_with(env, stdin, force=False)
+
+    def test_main_update_force_routes_force_true(self):
+        env, stdin = {'LEGION_HOME': str(self.home)}, Tty()
+        with mock.patch.object(legion_cli, 'update', return_value=0) as update:
+            legion_cli.main(['update', '--force'], env=env, stdin=stdin)
+        update.assert_called_once_with(env, stdin, force=True)
+
+    def test_parse_update_force_flag_defaults_off(self):
+        self.assertFalse(legion_cli.parse(['update']).force)
+        self.assertTrue(legion_cli.parse(['update', '--force']).force)
 
     def test_parse_update_has_help_for_the_person(self):
         self.assertEqual(legion_cli.parse(['update']).cmd, 'update')

@@ -85,7 +85,7 @@ yourself (a plugin or a server with the same name) is left as it is. The excepti
 ## Updating
 To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
 updated copy. The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
-it in `~/.legion/app`.
+it in `~/.legion/app`. If Legion is already up to date it says so and stops; `legion update --force` runs the installer anyway.
 The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
 Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
 that check off.
