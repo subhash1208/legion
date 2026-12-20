@@ -1,5 +1,7 @@
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
+
+from installer.update_check import OFF_VARS
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'session-rules.py'
@@ -15,9 +17,11 @@ class SessionRulesTest(unittest.TestCase):
         self.legion, self.claude = tmp / 'legion', tmp / 'claude'
         self.legion.mkdir()
 
-    def run_hook(self, stdin='{}'):
+    def run_hook(self, stdin='{}', update_check=False):
         env = {**os.environ, 'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude),
-               'CLAUDE_PROJECT_DIR': str(self.legion / 'project')}  # a temp project, never the real one
+               'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'}  # a temp project, no network
+        if update_check:  # the daily check on: drop every off switch the developer's shell may set
+            for var in OFF_VARS: env.pop(var, None)
         return subprocess.run([sys.executable, str(HOOK)], input=stdin.encode('utf-8'), capture_output=True, timeout=60,
                               env=env)
 
@@ -154,6 +158,15 @@ class SessionRulesTest(unittest.TestCase):
 
     def test_not_installed_says_nothing_new(self):
         self.assertNotIn(UPDATED, self.context())
+
+    def test_newer_release_in_stubbed_state_is_said(self):
+        newer = f"{int(PLUGIN_VERSION.split('.')[0]) + 1}.0.0"
+        (self.legion / 'update-check.json').write_text(
+            json.dumps({'checked': time.time(), 'latest': newer, 'said': None}), encoding='utf-8')
+        proc = self.run_hook(update_check=True)  # checked is fresh, so no fetch
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text = json.loads(proc.stdout)['hookSpecificOutput']['additionalContext']
+        self.assertIn(f'Tell the user once, in plain words: Legion {newer} is out', text)
 
     def test_bad_stdin_exits_zero(self):
         for stdin in ('not json', ''):

@@ -138,6 +138,13 @@ class MainTest(unittest.TestCase):
             main.main(['--security', 'nope'], runner=runner.Runner(), ui=ui.Ui(True, False), env={})
         self.assertEqual(cm.exception.code, 2)
 
+    def test_auto_update_flag_parsed(self):
+        seen = []
+        probe = Step('p', 't', 'w', True, lambda ctx: (seen.append(ctx.options), Outcome(Status.DONE, ''))[1])
+        run_main([probe], ['--auto-update'])
+        run_main([probe], [])
+        self.assertEqual((seen[0].auto_update, seen[1].auto_update), (True, False))
+
     def test_default_marketplace_source(self):
         data = ROOT / 'installer' / 'data' / 'plugins.json'
         if not data.is_file(): self.skipTest('plugins.json arrives with the plugins step')

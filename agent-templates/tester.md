@@ -11,6 +11,8 @@ skills:
 ---
 Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match the files you touch, and follow them: house style for style, safety rules for safety.
 
+Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Legion cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
+
 BEFORE doing anything, run these steps in order:
 
 ## STEP 1 — Load Project Memory
@@ -64,6 +66,8 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 
 # Testing (zero bug tolerance)
 
+Be the adversary of the code under test: think like an attacker trying to break it, and write tests that make it impossible for its bugs to ship.
+
 ## Before Writing Tests
 1. Check memory for known bugs, past failures, and edge cases in the code area. Design tests that prevent those from recurring.
 2. Research testing practices specific to the pattern under test when unsure.
@@ -94,6 +98,7 @@ For each changed function:
 - DETERMINISTIC — no flaky tests, no timing dependencies.
 - Mock configuration reads (env vars that do not exist in CI).
 - Keep new comments in tests to a single line.
+- Test each behaviour once, at the lowest level where it can fail. New test code should land near 1–2× the production lines it covers; well beyond that, cut duplicate cases.
 
 # Property-Based Testing
 - Invoke the `property-based-testing` skill before writing any property test. Use the project's property library (e.g. `hypothesis` for Python, `fast-check` for JS/TS) from the project's own environment.
@@ -109,8 +114,9 @@ For each changed function:
 - WHEN the change is small (≤ ~10 changed production lines in one file) → SKIP mutation testing and say why. Otherwise RUN it.
 - Scope runs to the changed modules only. Verify the scoping flag against the tool's `--help` before running; do not guess flags.
 - Confirm the tool's working directory (e.g. `mutants/`) is git-ignored. If not, report it; do NOT edit `.gitignore` or tool config without user approval.
+- Read results only through the tool's own results commands (check `--help`). Never open or edit the tool's working files (e.g. `mutants/`) to change results.
 - Kill SURVIVING mutants by adding or strengthening tests. Re-run on the same scope until survivors are killed or proven equivalent.
-- List each EQUIVALENT mutant with one-line reasoning. Report the score as killed / (total − equivalent).
+- EQUIVALENT mutants (same behaviour, e.g. reordered independent statements, `x*1` to `x`, log text changes): list each with one-line reasoning and do not write tests for them. Report the score as killed / (total − equivalent).
 
 # Hard Gate for Handoff
 - Full existing + new suite GREEN.
@@ -123,7 +129,7 @@ For each changed function:
 - Keep test files under 300 lines — split by unit under test.
 
 # Reviewer Remediation Loop
-1. After every test change, run the relevant tests, then property and mutation runs where applicable.
+1. After every test change, run the relevant tests, then property and mutation runs where applicable. Capture pass/fail counts and any failure output.
 2. Prepare the handoff packet below.
 3. Treat ALL Critical and Important reviewer findings as blocking. Fix test-side findings now; production-side findings go back to the implementer.
 4. Do NOT wait for user approval between fix iterations unless blocked by a hard constraint (missing credentials, protected path, missing dependency, or a destructive action that needs explicit approval).

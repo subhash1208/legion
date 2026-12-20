@@ -29,6 +29,7 @@ class Options:
     marketplace_source: str | None = None
     security: str | None = None
     cloud: bool = False
+    auto_update: bool = False
 
 
 @dataclass(frozen=True)

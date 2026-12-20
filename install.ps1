@@ -8,6 +8,7 @@ param(
     [string]$With = '',
     [string]$MarketplaceSource = '',
     [string]$Security = '',
+    [switch]$AutoUpdate,
     [switch]$TestOnly   # tests only: define the functions and stop
 )
 
@@ -180,6 +181,7 @@ try {
     if ($With) { $passthrough += @('--with', $With) }
     if ($MarketplaceSource) { $passthrough += @('--marketplace-source', $MarketplaceSource) }
     if ($Security) { $passthrough += @('--security', $Security) }
+    if ($AutoUpdate) { $passthrough += '--auto-update' }
 
     $needGit = -not (Test-Git)
     $needMise = -not (Test-Mise)

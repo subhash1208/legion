@@ -71,6 +71,8 @@ The implementer writes its structured results to `.legion/inception/reverse-engi
 
 The conductor dispatches `legion-architect` to synthesize the scan into nine artifacts under `.legion/inception/reverse-engineering/`. It reads the scan file and the template `lifecycle/knowledge/implementer/re-artifacts.md`, and follows the same skip rules when it checks the source. If you work alone, the implementer scan and this step are done by the conductor itself.
 
+**Evidence rules.** Existing documents (README, CLAUDE.md, comments, old design notes) are claims to check against the code, not facts. In the artifacts, mark each claim about behaviour as verified (you read the code) or unverified (taken from a document or inferred), and give a file and line for each main flow you trace. Name configuration and environment variables only by name; never open secret files.
+
 1. **business-overview.md**: business domain, purpose, key functionality
 2. **architecture.md**: system architecture, patterns, component relationships, with Mermaid diagrams. It must include an Interaction Diagrams section showing how business transactions are implemented across components (sequence or flow diagrams).
 3. **code-structure.md**: package and module organization, file classification, code patterns

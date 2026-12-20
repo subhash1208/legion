@@ -100,6 +100,11 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('C:\\OnlyInRegistry', out)
         self.assertIn('C:\\M', out)
 
+    def test_auto_update_switch_reaches_python_installer(self):
+        r = ps(['-File', str(SCRIPT), '-DryRun', '-AutoUpdate'], env={'LEGION_FAKE_MISSING': 'git,mise,claude'})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('python -m installer --dry-run --auto-update', r.stdout)
+
     def test_claude_install_is_download_then_run(self):
         r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude'})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

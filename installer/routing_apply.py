@@ -12,11 +12,29 @@ from .floor import FloorError, read_settings, write_atomic, write_json_atomic
 
 MARKER = '<!-- legion-routed'
 PREFIX = 'legion-'
+OLDER = 'This chat is still running an older Legion than the one installed, so I left Legion\'s helper agents as they are. Type /reload-plugins or start a new chat to use the update.'
 
 
 def _version(plugin_root: Path) -> str:
     try: return json.loads((plugin_root / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
     except (OSError, ValueError, KeyError): return 'unknown'
+
+
+def _parse(v: str) -> tuple[int, ...] | None:
+    try: return tuple(int(x) for x in v.split('.'))
+    except ValueError: return None
+
+
+def _newest_installed(agents_dir: Path) -> str | None:
+    pairs = []
+    for p in agents_dir.glob(PREFIX + '*.md'):
+        try: text = p.read_text(encoding='utf-8', errors='replace')
+        except OSError: continue
+        m = re.search(re.escape(MARKER) + r'.*?version=([^\s;]+)', text)
+        if not m: continue
+        parsed = _parse(m.group(1))
+        if parsed is not None: pairs.append((parsed, m.group(1)))
+    return max(pairs)[1] if pairs else None
 
 
 def render(text: str, role: str, routed: tuple[str, str] | None, plan: str, version: str) -> str:
@@ -85,6 +103,13 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
     try: record = json.loads(rec_path.read_text(encoding='utf-8'))
     except (OSError, ValueError): record = {}
     if not isinstance(record, dict): record = {}
+    newest = _newest_installed(claude_home / 'agents') if (claude_home / 'agents').exists() else None
+    n, m = (_parse(newest) if newest else None), _parse(_version(plugin_root))
+    if n is not None and m is not None and n > m:
+        # An old chat must not roll back agents a newer chat wrote; say it once per newest version.
+        if record.get('older_said') == newest: return []
+        write_json_atomic(rec_path, {**record, 'older_said': newest})
+        return [OLDER]
     before = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')} if (claude_home / 'agents').exists() else {}
     lines = _agents(plugin_root, claude_home / 'agents', plan, routes)
     main_lines, new_record = _main_model(claude_home, record, routes['main'])
@@ -97,6 +122,6 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
         write_json_atomic(rec_path, new_record)
     out = kept if kept != record.get('said') else []
     if changed:
-        verb = 'updated' if record.get('version') else 'set up'  # a record means Legion ran here before
-        out.insert(0, f'I {verb} Legion\'s agents with the models for the {plan.capitalize()} plan.')
+        start = 'Legion refreshed its helper agents' if record.get('version') else 'Legion set up its helper agents'  # a record means Legion ran here before
+        out.insert(0, f'{start} for your {plan.capitalize()} plan.')
     return out

@@ -14,6 +14,6 @@ TEST_LEGION_HOME = _BASE / 'legion-home'
 
 def hook_env(**extra):
     """os.environ with LEGION_HOME pointed at the test folder; extra keys win."""
-    env = {**os.environ, 'LEGION_HOME': str(TEST_LEGION_HOME)}
+    env = {**os.environ, 'LEGION_HOME': str(TEST_LEGION_HOME), 'LEGION_NO_UPDATE_CHECK': '1'}  # no network from a hook test
     env.update(extra)
     return env

@@ -1,9 +1,11 @@
 """Step: add the marketplaces and install Legion's plugins. Existing ones are left alone."""
 from __future__ import annotations
-import json, re
+import copy, json, re, shutil
 from pathlib import Path
 
+from . import floor, update_check
 from .claude_cli import ClaudeCli
+from .paths import claude_home
 from .steps import Context, Outcome, Status, Step
 
 DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(encoding='utf-8'))
@@ -30,6 +32,46 @@ def same_source(a: str, b: str) -> bool:
         s = re.sub(r'^https://github\.com/', '', s)
         return s[:-4] if s.endswith('.git') else s
     return norm(a) == norm(b)
+
+
+def merge_auto_update(settings: dict, repo: str) -> tuple[dict, bool]:
+    """Settings with Legion's marketplace set to auto-update, keeping any source already there. (settings, whether changed)"""
+    out = copy.deepcopy(settings)
+    markets = out.setdefault('extraKnownMarketplaces', {})
+    if not isinstance(markets, dict):
+        raise floor.FloorError('"extraKnownMarketplaces" is not an object')
+    entry = markets.setdefault('legion', {})
+    if not isinstance(entry, dict):
+        raise floor.FloorError('"extraKnownMarketplaces.legion" is not an object')
+    entry.setdefault('source', {'source': 'github', 'repo': repo})
+    if entry.get('autoUpdate') is True: return out, False
+    entry['autoUpdate'] = True
+    return out, True
+
+
+def offer_auto_update(ctx: Context, repo: str) -> str:
+    """One note line on Claude Code's automatic updates for Legion; asks, applies or stays quiet as the options say."""
+    if not update_check.REPO.match(repo): return ''  # a local or non-GitHub source has no marketplace to update
+    path, ui, opts = claude_home(ctx.env) / 'settings.json', ctx.ui, ctx.options
+    try:
+        settings = floor.read_settings(path)
+        markets = settings.get('extraKnownMarketplaces')
+        if isinstance(markets, dict) and isinstance(markets.get('legion'), dict) and markets['legion'].get('autoUpdate') is True:
+            return ''
+        want = opts.auto_update or (ui.interactive and not ui.assume_yes and ui.ask_yes_no(
+            'Keep Legion up to date automatically? Claude Code will download new Legion versions in the background.'))
+        if not want:
+            return ('Automatic updates are off. Legion will tell you when a new version is out. '
+                    'To turn them on later: run the installer with --auto-update.')
+        if opts.dry_run: return 'Would turn on automatic updates for Legion.'
+        merged, _ = merge_auto_update(settings, repo)
+        backup = path.with_name(path.name + '.legion-backup')
+        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        floor.write_json_atomic(path, merged)
+    except (floor.FloorError, OSError, UnicodeDecodeError) as e:
+        return f'Could not turn on automatic updates ({e}). You can turn them on in Claude Code: /plugin, Marketplaces, legion.'
+    return ('Automatic updates are on: Claude Code downloads new Legion versions in the background. '
+            'After one arrives, run the installer again to refresh the legion command.')
 
 
 def step_plugins(ctx: Context) -> Outcome:
@@ -71,6 +113,8 @@ def step_plugins(ctx: Context) -> Outcome:
     if failed or wrong:
         msg = [f'could not add {", ".join(failed)}. Run the installer again to retry.'] if failed else []
         return Outcome(Status.FAILED, '\n'.join([*msg, *(f'{w}.' for w in wrong), *notes]))
+    auto = offer_auto_update(ctx, opts.marketplace_source or DATA['legion_marketplace_source'])
+    if auto: notes.append(auto)
     msg = [f'{"Would install" if ctx.options.dry_run else "Installed"} {len(todo)} plugin(s): {", ".join(todo)}.'] if todo else []
     return Outcome(Status.DONE if todo else Status.ALREADY, '\n'.join(msg + notes))
 

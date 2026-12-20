@@ -1,5 +1,5 @@
 """Plugins step: marketplaces and plugins through a fake claude."""
-import sys, unittest
+import atexit, json, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,12 +14,22 @@ from installer.ui import Ui  # noqa: E402
 
 MANDATORY = set(plugins.DATA['mandatory'])
 SUPERPOWERS, PSTACK = 'superpowers@claude-plugins-official', 'pstack@legion'
+SCRATCH = tempfile.TemporaryDirectory(prefix='legion-plugins-test-')  # empty; keeps the real home out of reach
+atexit.register(SCRATCH.cleanup)
+KEEP = 'Keep Legion up to date automatically?'
 
 
-def go(fake, answers=(), interactive=False, **opts):
+def go(fake, answers=(), interactive=False, home=None, **opts):
     said, answers = [], list(answers)
     ui = Ui(False, interactive, out=said.append, read=lambda q: answers.pop(0))
-    return plugins.step_plugins(Context(ui, fake, {}, Options(**opts))), said
+    env = {'CLAUDE_CONFIG_DIR': str(home or SCRATCH.name)}
+    return plugins.step_plugins(Context(ui, fake, env, Options(**opts))), said
+
+
+def go_asking(fake, home, answer='n', **opts):
+    prompts = []
+    ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answer)[1])
+    return plugins.step_plugins(Context(ui, fake, {'CLAUDE_CONFIG_DIR': str(home)}, Options(**opts))), prompts
 
 
 class PluginsTest(unittest.TestCase):
@@ -63,12 +73,12 @@ class PluginsTest(unittest.TestCase):
 
     def test_optional_only_with_flag_or_yes_answer(self):
         f = FakeClaude()
-        go(f, answers=['n', 'n'], interactive=True)
+        go(f, answers=['n', 'n', 'n'], interactive=True)
         self.assertFalse({SUPERPOWERS, PSTACK} & set(f.plugins))
         go(f, with_optional=('superpowers',))
         self.assertIn(SUPERPOWERS, f.plugins)
         self.assertNotIn(PSTACK, f.plugins)
-        go(f, answers=['y'], interactive=True)
+        go(f, answers=['y', 'n'], interactive=True)
         self.assertIn(PSTACK, f.plugins)
 
     def test_optional_not_asked_without_tty(self):
@@ -150,14 +160,55 @@ class PluginsTest(unittest.TestCase):
 
     def test_optional_not_asked_when_same_name_installed(self):
         f = FakeClaude(plugins=['pstack@pstack-claude'], marketplaces=['pstack-claude'])
-        prompts, answers = [], ['n']
+        prompts, answers = [], ['n', 'n']
         ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
-        plugins.step_plugins(Context(ui, f, {}, Options()))
-        self.assertEqual(len(prompts), 1)  # only superpowers is asked
+        plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name}, Options()))
+        self.assertEqual(len([q for q in prompts if 'Also install' in q]), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
 
     def test_bundled_names_match_plugin_json(self):
         self.assertEqual(plugins.BUNDLED, {'ponytail', 'property-based-testing', 'mutation-testing'})
+
+
+class StepAutoUpdateTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='legion-step-test-')
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.settings = self.home / 'settings.json'
+
+    def test_success_asks_and_notes_when_declined(self):
+        o, prompts = go_asking(FakeClaude(), self.home)
+        self.assertEqual(o.status, Status.DONE)
+        self.assertTrue([q for q in prompts if KEEP in q])
+        self.assertIn('Automatic updates are off', o.message)
+        self.assertFalse(self.settings.exists())
+
+    def test_success_with_flag_turns_on_without_asking(self):
+        o, prompts = go_asking(FakeClaude(), self.home, auto_update=True)
+        self.assertFalse([q for q in prompts if KEEP in q])
+        self.assertIn('Automatic updates are on', o.message)
+        self.assertIs(json.loads(self.settings.read_text(encoding='utf-8'))['extraKnownMarketplaces']['legion']['autoUpdate'], True)
+
+    def test_already_installed_still_offers(self):
+        f = FakeClaude()
+        go(f, home=self.home)
+        o, prompts = go_asking(f, self.home)
+        self.assertEqual(o.status, Status.ALREADY)
+        self.assertTrue([q for q in prompts if KEEP in q])
+
+    def test_failed_install_does_not_ask_or_write(self):
+        f = FakeClaude(fail=[('claude', 'plugin', 'install', 'ponytail@legion')])
+        o, prompts = go_asking(f, self.home)
+        self.assertEqual(o.status, Status.FAILED)
+        self.assertFalse([q for q in prompts if KEEP in q])
+        self.assertFalse(self.settings.exists())
+
+    def test_local_marketplace_source_is_not_offered(self):
+        o, prompts = go_asking(FakeClaude(), self.home, marketplace_source=r'C:\dev\legion')
+        self.assertFalse([q for q in prompts if KEEP in q])
+        self.assertNotIn('Automatic updates', o.message)
+
 
 
 if __name__ == '__main__':
