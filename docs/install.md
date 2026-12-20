@@ -85,6 +85,9 @@ yourself (a plugin or a server with the same name) is left as it is. The excepti
 ## Updating
 To get a newer Legion, update the plugin with `claude plugin update legion@legion`, then re-run the installer. The plugin
 update alone leaves the `legion` command on the old copy, because the installer is what refreshes it in `~/.legion/app`.
+The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
+Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
+that check off.
 
 ## Optional extras
 Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With superpowers,pstack`). The extras are

@@ -29,6 +29,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument('--marketplace-source', default=None, help="override Legion's marketplace source")
     p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
     p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security')
+    p.add_argument('--auto-update', action='store_true', help="turn on Claude Code's automatic updates for Legion")
     return p.parse_args(argv)
 
 
@@ -44,7 +45,7 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
     if args.cloud:  # the cloud computer has everything but Legion: never ask, and take the safest security mode
         args.yes, args.security = True, args.security or 'manual'
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
-                   args.marketplace_source or default_source(), args.security, args.cloud)
+                   args.marketplace_source or default_source(), args.security, args.cloud, args.auto_update)
     ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
     runner = runner or Runner()
     if opts.dry_run:

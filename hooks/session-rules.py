@@ -43,20 +43,23 @@ def profile_context() -> list[str]:
 
 UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
            'to finish the update, run the Legion installer again in their own terminal (docs/install.md, Updating).')
+CHECK = 'Tell the user once, in plain words: '
 
 
 def update_context() -> list[str]:
     """The line for a Legion command copy older than the plugin (`claude plugin update` refreshes only the plugin). Silent without a copy."""
     sys.path.insert(0, str(ROOT))
+    from installer import update_check
     from installer.paths import legion_home
+    out = [CHECK + line for line in update_check.check(ROOT, legion_home(os.environ), os.environ)]
     if not (legion_home(os.environ) / 'app').is_dir():
-        return []
+        return out
     plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
     try:
         copy = (legion_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
     except OSError:  # a copy from before VERSION existed counts as older
         copy = None
-    return [UPDATED] if copy != plugin else []
+    return ([UPDATED] if copy != plugin else []) + out
 
 
 def run_context(source) -> list[str]:
