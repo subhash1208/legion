@@ -108,6 +108,8 @@ When the deliverable is infrastructure-as-code (always in the `infra` work type)
 
 Add the work type's floor on top: `mvp`, `enterprise`, `feature` and `infra` also need 80% line coverage, and CI execution before merge when the plan runs CI Pipeline; `bugfix` and `security-patch` need the targeted regression with the existing suite green; `poc`, `refactor` and `workshop` add nothing extra, and the existing suite stays green. The plan must include test files and the test configuration (for example `vitest.config`, `jest.config`, `pytest.ini`). Tests are not deferred to Build and Test, which verifies and extends them.
 
+**Bugfix and security-patch order.** Reproduce the defect first and record the exact steps or command and its output; if it cannot be reproduced, say so and stop to ask instead of guessing a fix. Before changing a function, search for every caller and note any that rely on the current behaviour. The regression test must fail before the fix: record that failing run, then the passing run after it. Fix the root cause once, where it starts (shared code if that is where it lives), not at the first symptom.
+
 **Testing Contract.** Put a `## Testing Contract` section in the plan that states, in one place:
 - the methodology and order, taken from the user's testing rules in `.legion/memory/project.md` and the team practices in `.legion/inception/practices-discovery/` if they exist, otherwise test-after
 - the exact unit-scoped command to run the tests
