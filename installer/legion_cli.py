@@ -4,6 +4,7 @@ import argparse, json, os, subprocess, sys
 from pathlib import Path
 
 from . import machine, profile, routing_apply
+from .busy import busy_factory
 from .claude_cli import ClaudeCli
 from .paths import claude_home
 from .runner import Runner
@@ -154,7 +155,7 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
     if from_claude(env, stdin):
         print('Run legion update in your own terminal, not inside Claude: the installer asks you questions.')
         return 1
-    runner = runner or Runner()
+    runner = runner or Runner(busy=busy_factory(sys.stdout, True))
     print('Updating the Legion plugin...')
     for argv in (['claude', 'plugin', 'marketplace', 'update', 'legion'], ['claude', 'plugin', 'update', 'legion@legion']):
         r = runner.run(argv, changes=True)

@@ -86,6 +86,26 @@ class Update(unittest.TestCase):
         self.assertEqual(runner.calls[:2], [(MARKET, True), (UPDATE, True)])
         self.assertIn('Updating the Legion plugin...', out)
 
+    def test_update_without_runner_builds_runner_with_busy_factory(self):
+        built = []
+
+        def make(**kwargs):
+            built.append(kwargs)
+            return Scripted({LIST: Result(0, '[]', '')})  # no plugin listed: stops before any installer runs
+        out = io.StringIO()
+        with mock.patch.object(legion_cli, 'Runner', side_effect=make), mock.patch.object(legion_cli, 'subprocess'):
+            with redirect_stdout(out):
+                code = legion_cli.update({'LEGION_HOME': str(self.home)}, Tty(), call=self.call)
+        self.assertEqual(len(built), 1)
+        self.assertIsNotNone(built[0]['busy'])
+        self.assertIs(built[0]['busy']().stream, out)  # the working line goes to the same stdout
+        self.assertEqual((code, self.sent), (1, []))
+
+    def test_update_with_injected_runner_never_builds_a_runner(self):
+        with mock.patch.object(legion_cli, 'Runner') as cls, mock.patch.object(legion_cli, 'subprocess'):
+            self.update()
+        cls.assert_not_called()
+
     def test_update_marketplace_failure_stops_before_plugin_update(self):
         code, out, runner = self.update({MARKET: Result(1, '', 'no marketplace')})
         self.assertEqual(code, 1)

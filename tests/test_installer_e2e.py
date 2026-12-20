@@ -80,9 +80,10 @@ class E2ETest(unittest.TestCase):
         self.assertEqual(fake.mutations, [])
         self.assertEqual(self.snapshot(), before)  # no new file, so no new backup either
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
-        results = [l for l in out if l.startswith(('Done.', 'Already done', 'Skipped', 'Problem'))]
+        results = [l for l in out if l.startswith(('Done.', 'Already done', 'Checked. ', 'Skipped', 'Problem'))]
         self.assertEqual(len(results), 6)
-        self.assertTrue(all(l.startswith('Already done') for l in results), results)
+        self.assertTrue(results[0].startswith('Checked. '), results)  # step 1 only looks, so it says so
+        self.assertTrue(all(l.startswith('Already done') for l in results[1:]), results)
 
     def test_dry_run_changes_nothing_anywhere(self):
         fake = Fake()

@@ -80,7 +80,7 @@ that known Python and not whichever one is first on your PATH. The checks need P
 recommended version.
 
 ## Running it again
-Safe any time. A second run checks each step, reports `Already done, nothing changed.` and changes nothing. If a step
+Safe any time. A second run checks each step, reports `Checked.` for the first step and `Already done, nothing changed.` for the rest, and changes nothing. If a step
 had a problem, fix what it says and run it again; only the missing pieces are added. Anything you already set up
 yourself (a plugin or a server with the same name) is left as it is. The exception is ponytail, property-based-testing and mutation-testing: Claude Code always adds Legion's own copy of these, so if you had one already, the installer tells you and shows how to remove yours.
 

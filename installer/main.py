@@ -33,8 +33,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def line(o: Outcome) -> str:
-    head = {Status.DONE: 'Done.', Status.ALREADY: 'Already done, nothing changed.',
+def line(o: Outcome, check_only: bool = False) -> str:
+    already = 'Checked.' if check_only else 'Already done, nothing changed.'
+    head = {Status.DONE: 'Done.', Status.ALREADY: already,
             Status.SKIPPED: 'Skipped:', Status.FAILED: 'Problem:'}[o.status]
     return f'{head} {o.message}'.rstrip()
 
@@ -59,7 +60,7 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
             outcome = step.run(ctx)
         except Exception as e:  # a step must never end the install with a traceback
             outcome = Outcome(Status.FAILED, f'something unexpected went wrong ({e}). Run the installer again.')
-        ui.say(line(outcome))
+        ui.say(line(outcome, step.key == 'prereqs'))
         if outcome.status is Status.FAILED:
             failed = failed or step.mandatory
             if step.key == 'prereqs': break  # nothing later can work without them
