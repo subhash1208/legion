@@ -41,7 +41,7 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
 `claude plugin disable legion`.
 
 ## What each step does
-1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing.
+1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing. It lists the versions Legion uses, and any other Python or Node versions it finds.
 2. **Plugins.** A plugin is an add-on for Claude Code. This adds Legion and its helpers:
    `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.

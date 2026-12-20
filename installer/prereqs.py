@@ -33,23 +33,36 @@ def _version(run: Runner, argv: list[str], minimum: tuple[int, ...]) -> tuple[in
     return v if v and v[:len(minimum)] >= minimum else None
 
 
-def find_node(run: Runner) -> tuple[str, tuple[int, ...]] | None:
-    """The Node 24+ to use: mise's own first, since an older Node installed for all users can come first on the
-    PATH (Windows searches the system Path before the user's); else node on PATH."""
+def _candidates(run: Runner, tool: str) -> list[str]:
+    """The executables to try for tool: mise's own first, since an older one installed for all users can come first
+    on the PATH (Windows searches the system Path before the user's); then the PATH names."""
     # shortcut: mise which gives a versioned folder, so pruning old Node versions breaks MCP servers until the
     # installer reruns; switch to the mise shim path if that bites.
-    r = run.run(['mise', 'which', 'node'], timeout=30)
-    for exe in ([r.out.strip()] if r.code == 0 and r.out.strip() else []) + ['node']:
+    r = run.run(['mise', 'which', tool], timeout=30)
+    first = [r.out.strip()] if r.code == 0 and r.out.strip() else []
+    return first + {'python': ['python3', 'python', 'py'], 'node': ['node']}[tool]
+
+
+def others_found(run: Runner, tool: str, chosen: tuple[int, ...] | None) -> list[tuple[int, ...]]:
+    """The versions of tool on this computer other than chosen, each once, in candidate order."""
+    found: list[tuple[int, ...]] = []
+    for exe in _candidates(run, tool):
+        v = _version(run, [exe, '--version'], ())
+        if v and v != chosen and v not in found: found.append(v)
+    return found
+
+
+def find_node(run: Runner) -> tuple[str, tuple[int, ...]] | None:
+    """The Node 24+ to use, from the candidates in order."""
+    for exe in _candidates(run, 'node'):
         v = _version(run, [exe, '--version'], MIN_NODE)
         if v: return exe, v
     return None
 
 
 def find_python(run: Runner) -> tuple[str, tuple[int, ...]] | None:
-    """The Python 3.9+ to use: mise's own first, since an older Python installed for all users can come first on
-    the PATH (Windows searches the system Path before the user's); else python3, python, py on the PATH."""
-    r = run.run(['mise', 'which', 'python'], timeout=30)
-    for exe in ([r.out.strip()] if r.code == 0 and r.out.strip() else []) + ['python3', 'python', 'py']:
+    """The Python 3.9+ to use, from the candidates in order."""
+    for exe in _candidates(run, 'python'):
         v = _version(run, [exe, '--version'], MIN_PYTHON)
         if v: return exe, v
     return None
@@ -84,14 +97,22 @@ def step_prereqs(ctx: Context) -> Outcome:
         return Outcome(Status.FAILED, f'missing: {", ".join(missing)}. {CLOUD_HELP if ctx.options.cloud else BOOTSTRAP}')
     if not found['claude']:
         return Outcome(Status.FAILED, CLOUD_CLAUDE_HELP if ctx.options.cloud else CLAUDE_HELP)
+    py, node = found['python'], found['node']
+    parts = [f'Git {_dotted(found["git"])}', f'Python {_dotted(py)} (Legion uses this one)']
+    if node: parts.append(f'Node {_dotted(node)}')
+    parts.append(f'Claude Code {_dotted(found["claude"])}')
+    lines = ['In use: ' + ', '.join(parts) + '.']
+    others = ([f'Python {_dotted(v)}' for v in others_found(ctx.run, 'python', py)] +
+              [f'Node {_dotted(v)}' for v in others_found(ctx.run, 'node', node)])
+    if others: lines.append('Also on this computer: ' + ', '.join(others) + '.')
     notes = []
     if found['python'][:2] < SUPPORTED_SINCE:  # a note only: nothing is installed and nobody is asked
         xy = _dotted(found['python'][:2])
         notes.append(f'Your Python {xy} works with Legion. Python {_dotted(RECOMMENDED_PYTHON)} is recommended, '
                      f'because {xy} no longer gets security fixes.')
-    if not found['node']:
+    if not node:
         notes.append(f'Node.js {MIN_NODE[0]} or newer was not found; it is optional (only two extra helpers need it).')
-    return Outcome(Status.ALREADY, ' '.join(['Git, Python and Claude Code are in place.'] + notes))
+    return Outcome(Status.ALREADY, ' '.join(lines + notes))
 
 
 STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python and Claude Code (Node is optional: without it the memory and thinking helpers are skipped); this only looks, it installs nothing.',
