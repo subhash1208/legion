@@ -125,6 +125,13 @@ class BootstrapPs1(unittest.TestCase):
         self.assertNotIn('Note:', r.stdout)
         self.assertEqual(self.mise_calls(), [])
 
+    def test_summary_line_is_not_followed_by_a_blank_line(self):
+        for user, want in ((r'%LOCALAPPDATA%\mise\shims', 'Checked.'), ('', 'Done.')):
+            with self.subTest(want=want):
+                lines = self.copy_run([], ready=True, user=user).stdout.splitlines()
+                i = next(n for n, line in enumerate(lines) if line.startswith(want))
+                self.assertTrue(i + 1 == len(lines) or lines[i + 1].strip(), lines[i:i + 2])
+
     def test_ready_path_missing_says_done_added_folder_with_note(self):
         r = self.copy_run([], ready=True, user='')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

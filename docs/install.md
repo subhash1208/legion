@@ -131,6 +131,7 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 | `legion profile` | Shows your answers |
 | `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
 | `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
+| `legion projects` | Lists the folders where Legion has been used and what it left there. Read-only. |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
 | `legion --version` | Shows which Legion version you have |

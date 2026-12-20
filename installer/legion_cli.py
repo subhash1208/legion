@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
 
-from . import machine, profile, routing_apply
+from . import machine, profile, projects, routing_apply
 from .busy import busy_factory
 from .claude_cli import ClaudeCli
 from .paths import claude_home
@@ -58,6 +58,7 @@ def parse(argv):
     prof.add_argument('pairs', nargs='*', metavar='name=value')
     mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
     mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
+    sub.add_parser('projects', help='list the folders where Legion has been used and what it left there')
     sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
     sec.add_argument('mode', nargs='?', choices=list(security.RANK) + ['forget', 'rules'])
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
@@ -83,6 +84,9 @@ def show(home) -> int:
         if key in data:
             value = data[key]
             print(f'{label}: {"yes" if value is True else "no" if value is False else value}')
+    n = projects.count(home)
+    if n > 0:
+        print(f'Projects: {n} (legion projects lists them)')
     return 0
 
 
@@ -194,7 +198,7 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return deploy_cli.main(argv[1:], env=env)
     if argv == []:
         code = show(legion_home(env))
-        print('Commands: legion profile, legion security, legion machine, legion update. All of them: legion --help')
+        print('Commands: legion profile, legion projects, legion security, legion machine, legion update. All of them: legion --help')
         return code
     try:
         args = parse(argv)
@@ -228,6 +232,9 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return apply(home, env)
     if args.cmd == 'machine':
         return machine_check(home, env, args.save)
+    if args.cmd == 'projects':  # read-only, so Claude may run it too
+        print('\n'.join(projects.report(home)))
+        return 0
     if args.cmd == 'update':
         return update(env, stdin, force=args.force)
     return 2

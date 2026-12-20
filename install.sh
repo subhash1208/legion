@@ -234,7 +234,6 @@ if [ -z "$DRY" ]; then
     if [ -n "$ADDED" ]; then msg="$msg Added the mise shims to $PROFILE."; fi
     say "$msg"
   fi
-  say ""
 fi
 
 handover "$@"

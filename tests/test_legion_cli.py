@@ -3,10 +3,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from installer import legion_cli
+from installer import legion_cli, projects
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMANDS = 'Commands: legion profile, legion security, legion machine, legion update. All of them: legion --help'
+COMMANDS = 'Commands: legion profile, legion projects, legion security, legion machine, legion update. All of them: legion --help'
+PROJECTS_LINE = 'Projects: 1 (legion projects lists them)'
 
 
 class Tty(io.StringIO):
@@ -96,6 +97,39 @@ class LegionCli(unittest.TestCase):
         other = Path(tempfile.mkdtemp())
         cli(other, 'profile', 'set', 'agent_name=Ava', 'address=boss', 'plan=pro')
         self.assertNotIn('Your name', cli(other, 'profile')[1])
+
+    def test_profile_shows_projects_line_only_when_some_are_noted(self):
+        cli(self.home, 'profile', 'set', 'agent_name=Ava', 'address=boss', 'plan=pro')
+        self.assertNotIn('Projects:', cli(self.home, 'profile')[1])
+        projects.record(self.home, self.home, '2026-12-20')
+        self.assertEqual(cli(self.home, 'profile')[1].splitlines()[-1], PROJECTS_LINE)
+        self.assertIn(PROJECTS_LINE, cli(self.home)[1])
+
+    def test_projects_prints_the_report(self):
+        folder = self.home / 'work'
+        folder.mkdir()
+        projects.record(self.home, folder, '2026-12-20')
+        code, out = cli(self.home, 'projects')
+        self.assertEqual(code, 0)
+        self.assertEqual(out, '\n'.join(projects.report(self.home)) + '\n')
+        self.assertIn('Legion has been used in 1 folder', out)
+        self.assertIn(str(folder), out)
+
+    def test_projects_with_nothing_recorded_says_so(self):
+        code, out = cli(self.home, 'projects')
+        self.assertEqual(code, 0)
+        self.assertIn('Legion has not noted any folders yet', out)
+
+    def test_projects_works_inside_claude(self):
+        projects.record(self.home, self.home, '2026-12-20')
+        code, out = cli(self.home, 'projects', env={'CLAUDECODE': '1'}, stdin=io.StringIO())
+        self.assertEqual(code, 0)
+        self.assertIn('Legion has been used in 1 folder', out)
+
+    def test_help_lists_projects(self):
+        code, out = cli(self.home, '--help')
+        self.assertEqual(code, 0)
+        self.assertIn('  projects', out)
 
     def test_version_prints_the_plugin_version(self):
         version = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
