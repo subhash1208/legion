@@ -1,4 +1,5 @@
 """The only place that knows the claude command line. Reads never raise; changes return a Result."""
+from __future__ import annotations
 import json
 
 from .runner import Result, Runner
@@ -34,6 +35,14 @@ class ClaudeCli:
 
     def plugin_ids(self) -> set[str]:
         return self._names(['plugin', 'list', '--json'], 'id')
+
+    def install_path(self, plugin_id: str) -> str | None:
+        """Where Claude Code keeps the plugin's files; None when it is not listed or the output is unreadable."""
+        r = self.run.run(['claude', 'plugin', 'list', '--json'])
+        try:
+            return next((str(x['installPath']) for x in json.loads(r.out) if x.get('id') == plugin_id), None) if r.code == 0 else None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
 
     def plugin_install(self, plugin_id: str) -> Result:
         return self.run.run(['claude', 'plugin', 'install', plugin_id, '--scope', 'user'], changes=True)

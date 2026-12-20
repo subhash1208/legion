@@ -1,5 +1,6 @@
-import json, os, subprocess, sys, tempfile, time, unittest
+import ast, json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from installer.update_check import OFF_VARS
 
@@ -8,7 +9,23 @@ HOOK = ROOT / 'hooks' / 'session-rules.py'
 CORE = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
 PLUGIN_VERSION = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
 UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
-           'to finish the update, run the Legion installer again in their own terminal (docs/install.md, Updating).')
+           'to finish the update, run this in their own terminal: ')
+
+
+def expected_command(os_name):
+    """The installer command the hook names: PowerShell on Windows, sh elsewhere, both from the plugin root."""
+    if os_name == 'nt':
+        return f'powershell -ExecutionPolicy Bypass -File "{ROOT / "install.ps1"}"'
+    return f'sh "{ROOT / "install.sh"}"'
+
+
+def updated_line_for(os_name):
+    """Runs the hook's updated_line() alone with os.name faked, so both branches are checked on any OS."""
+    tree = ast.parse(HOOK.read_text(encoding='utf-8'))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'updated_line')
+    ns = {'os': SimpleNamespace(name=os_name), 'ROOT': ROOT}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(HOOK), 'exec'), ns)
+    return ns['updated_line']()
 
 
 class SessionRulesTest(unittest.TestCase):
@@ -150,11 +167,17 @@ class SessionRulesTest(unittest.TestCase):
 
     def test_older_copy_asks_for_the_installer(self):
         self.installed('0.0.1')
-        self.assertIn(UPDATED, self.context())
+        self.assertIn(UPDATED + expected_command(os.name), self.context())
 
     def test_missing_version_file_asks_for_the_installer(self):
         self.installed(None)
-        self.assertIn(UPDATED, self.context())
+        self.assertIn(UPDATED + expected_command(os.name), self.context())
+
+    def test_updated_line_names_the_installer_per_os(self):
+        self.assertEqual(updated_line_for('nt'), UPDATED + expected_command('nt'))
+        self.assertEqual(updated_line_for('posix'), UPDATED + expected_command('posix'))
+        self.assertIn(str(ROOT / 'install.sh'), updated_line_for('posix'))
+        self.assertNotIn('install.ps1', updated_line_for('posix'))
 
     def test_not_installed_says_nothing_new(self):
         self.assertNotIn(UPDATED, self.context())

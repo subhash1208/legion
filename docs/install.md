@@ -83,8 +83,9 @@ had a problem, fix what it says and run it again; only the missing pieces are ad
 yourself (a plugin or a server with the same name) is left as it is. The exception is ponytail, property-based-testing and mutation-testing: Claude Code always adds Legion's own copy of these, so if you had one already, the installer tells you and shows how to remove yours.
 
 ## Updating
-To get a newer Legion, update the plugin with `claude plugin update legion@legion`, then re-run the installer. The plugin
-update alone leaves the `legion` command on the old copy, because the installer is what refreshes it in `~/.legion/app`.
+To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
+updated copy. The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
+it in `~/.legion/app`.
 The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
 Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
 that check off.

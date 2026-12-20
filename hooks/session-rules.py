@@ -41,9 +41,15 @@ def profile_context() -> list[str]:
     return out
 
 
-UPDATED = ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
-           'to finish the update, run the Legion installer again in their own terminal (docs/install.md, Updating).')
 CHECK = 'Tell the user once, in plain words: '
+
+
+def updated_line() -> str:
+    """The line for a Legion command copy older than the plugin; the old copy may not know `legion update`, so it names the installer."""
+    script = 'install.ps1' if os.name == 'nt' else 'install.sh'
+    cmd = f'powershell -ExecutionPolicy Bypass -File "{ROOT / script}"' if os.name == 'nt' else f'sh "{ROOT / script}"'
+    return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+            'to finish the update, run this in their own terminal: ' + cmd)
 
 
 def update_context() -> list[str]:
@@ -59,7 +65,7 @@ def update_context() -> list[str]:
         copy = (legion_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
     except OSError:  # a copy from before VERSION existed counts as older
         copy = None
-    return ([UPDATED] if copy != plugin else []) + out
+    return ([updated_line()] if copy != plugin else []) + out
 
 
 def run_context(source) -> list[str]:

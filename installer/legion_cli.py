@@ -1,8 +1,10 @@
 """The legion command: shows and changes Legion's settings. Inside Claude it can tighten but never loosen security."""
-import argparse, os, sys
+from __future__ import annotations
+import argparse, os, subprocess, sys
 from pathlib import Path
 
 from . import machine, profile, routing_apply
+from .claude_cli import ClaudeCli
 from .paths import claude_home
 from .runner import Runner
 from . import security
@@ -62,6 +64,7 @@ def parse(argv):
     sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
     sub.add_parser('deploy', help='record where this project is live: legion deploy --help')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
+    sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
     return p.parse_args(argv)
 
 
@@ -128,6 +131,28 @@ def apply(home, env) -> int:
     return 0
 
 
+def update(env, stdin, runner: Runner | None = None, call=subprocess.call) -> int:
+    """Update the plugin, then run the installer from the updated copy in the person's terminal."""
+    if from_claude(env, stdin):
+        print('Run legion update in your own terminal, not inside Claude: the installer asks you questions.')
+        return 1
+    runner = runner or Runner()
+    print('Updating the Legion plugin...')
+    for argv in (['claude', 'plugin', 'marketplace', 'update', 'legion'], ['claude', 'plugin', 'update', 'legion@legion']):
+        r = runner.run(argv, changes=True)
+        if r.code != 0:
+            print(f'Could not update the Legion plugin: {(r.err or r.out).strip()}')
+            return 1
+    root = ClaudeCli(runner).install_path('legion@legion')
+    script = 'install.ps1' if os.name == 'nt' else 'install.sh'
+    if root is None or not (Path(root) / script).exists():
+        print('Could not find the updated Legion plugin. Run the installer from a fresh download instead (docs/install.md).')
+        return 1
+    cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']
+    print('Running the Legion installer from the updated plugin...')
+    return call([*cmd, str(Path(root) / script)])
+
+
 def main(argv=None, *, env=None, stdin=None) -> int:
     env = os.environ if env is None else env
     stdin = sys.stdin if stdin is None else stdin
@@ -173,6 +198,8 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return apply(home, env)
     if args.cmd == 'machine':
         return machine_check(home, env, args.save)
+    if args.cmd == 'update':
+        return update(env, stdin)
     return 2
 
 
