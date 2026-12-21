@@ -262,7 +262,6 @@ try {
             if ($claudeAdded) { $parts += "Added Claude Code's folder to your user Path." }
             Write-Host ('Done. ' + ($parts -join ' '))
         }
-        Write-Host ''
     }
 
     if ($DryRun) {

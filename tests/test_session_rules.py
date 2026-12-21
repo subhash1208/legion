@@ -2,6 +2,7 @@ import __future__, ast, json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from installer import projects
 from installer.update_check import OFF_VARS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,11 +38,12 @@ class SessionRulesTest(unittest.TestCase):
         self.legion, self.claude = tmp / 'legion', tmp / 'claude'
         self.legion.mkdir()
 
-    def run_hook(self, stdin='{}', update_check=False):
+    def run_hook(self, stdin='{}', update_check=False, **extra):
         env = {**os.environ, 'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude),
                'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'}  # a temp project, no network
         if update_check:  # the daily check on: drop every off switch the developer's shell may set
             for var in OFF_VARS: env.pop(var, None)
+        env.update(extra)
         return subprocess.run([sys.executable, str(HOOK)], input=stdin.encode('utf-8'), capture_output=True, timeout=60,
                               env=env)
 
@@ -205,6 +207,22 @@ class SessionRulesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         text = json.loads(proc.stdout)['hookSpecificOutput']['additionalContext']
         self.assertIn(f'Tell the user once, in plain words: Legion {newer} is out', text)
+
+    def test_session_start_records_the_folder(self):
+        project = self.legion / 'project'
+        project.mkdir()
+        text = self.context()
+        self.assertTrue(text.startswith(CORE))
+        self.assertEqual([e['path'] for e in projects.load(self.legion).values()], [str(project)])
+
+    def test_session_start_survives_unwritable_home(self):
+        blocked = self.legion.parent / 'home-is-a-file'  # LEGION_HOME that is a file, so nothing can be written there
+        blocked.write_text('x', encoding='utf-8')
+        proc = self.run_hook(LEGION_HOME=str(blocked))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text = json.loads(proc.stdout)['hookSpecificOutput']['additionalContext']
+        self.assertTrue(text.startswith(CORE))
+        self.assertIn('/legion:start', text)
 
     def test_bad_stdin_exits_zero(self):
         for stdin in ('not json', ''):

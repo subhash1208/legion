@@ -122,6 +122,14 @@ try:
         text += ''.join('\n' + part + '\n' for part in run_context(source))
 except Exception as exc:  # the run line is a bonus; the rules above must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
+try:
+    sys.path.insert(0, str(ROOT))
+    import datetime
+    from installer import projects
+    from installer.paths import legion_home
+    projects.record(legion_home(os.environ), os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd(), datetime.date.today().isoformat())
+except Exception:  # noting the folder is a bonus; it must never stop a chat
+    pass
 if text:
     add_context("SessionStart", text)
 sys.exit(0)

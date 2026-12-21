@@ -160,6 +160,18 @@ class BootstrapTest(unittest.TestCase):
         self.assertLess(out.index("Getting ready"), out.index("Checked."))
         self.assertNotIn("I need ", out)
 
+    def test_summary_line_is_not_followed_by_a_blank_line(self):
+        for node, python, want in (("26.5.0", "3.14.6", "Checked."), ("22.1.0", "3.13.1", "Done.")):
+            with self.subTest(want=want):
+                self.present(*ALL)
+                self.mise_versions(node, python)
+                (self.home / ".zprofile").write_bytes(b"# legion: mise shims\n")
+                rc, out, _ = self.run_sh()
+                self.assertEqual(rc, 0, out)
+                lines = out.splitlines()
+                i = next(n for n, line in enumerate(lines) if line.startswith(want))
+                self.assertFalse(i + 1 < len(lines) and lines[i + 1] == "", lines[i:i + 2])
+
     def test_old_mise_versions_run_mise_use_once_and_say_done(self):
         for node, python in (("", ""), ("22.1.0", "3.13.1"), (None, None)):
             with self.subTest(node=node):

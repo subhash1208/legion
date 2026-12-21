@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- New: `legion projects` lists every folder where Legion has been used and what it left there (run files, project skills, saved approvals). Legion notes a folder each time you open Claude there.
+- `legion profile` shows how many folders Legion has been used in.
+- One blank line before "Step 1 of 6" instead of two.
+
 ## 0.1.6
 
 - Running the installer again no longer asks mise to set up Node and Python when they are already there, so it is faster and quieter.
