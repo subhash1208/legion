@@ -18,6 +18,8 @@ STUBS = (
     "function mise {{ Add-Content -LiteralPath '{log}' -Value ($args -join ' '); $global:LASTEXITCODE = 0 }}\n"
 )
 WINGET_STUB = "function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {{ Write-Host 'stub winget' }}\n"
+# The Python installer stand-in: a script, not a .cmd, because cmd.exe would expand %LOCALAPPDATA% in its arguments.
+PY_PS1 = "Set-Content -LiteralPath '{args}' -Value ($args -join ' ')\nWrite-Output 'installer-ran'\n"
 
 
 def ps(args, env=None, **kw):
@@ -51,12 +53,22 @@ class BootstrapPs1(unittest.TestCase):
         folder.mkdir(exist_ok=True)
         (folder / 'python.cmd').write_text('@echo off\r\necho %s\r\nexit /b %d\r\n' % (text, code), encoding='ascii')
 
+    def isolated(self):
+        """Legion, Claude and bin folders under the temp folder, so no run can reach the real home."""
+        return {'LEGION_HOME': str(self.tmp / 'legion'), 'CLAUDE_CONFIG_DIR': str(self.tmp / 'claude'), 'LEGION_BIN': str(self.tmp / 'bin')}
+
+    def installer_args(self):
+        """What the copied script passed to the Python installer ('' when it did not run it)."""
+        f = self.tmp / 'py' / 'args.txt'
+        return f.read_text().strip() if f.exists() else ''
+
     def copy_run(self, args, ready, missing='none', user='', winget=False):
         """Run a copy of install.ps1 whose mise, registry and installer calls are stubbed (winget too when asked)."""
         py = self.tmp / 'py'
-        self.stub_python(py, 'installer-ran')
+        py.mkdir(exist_ok=True)
+        (py / 'python.ps1').write_text(PY_PS1.format(args=py / 'args.txt'), encoding='ascii')
         stubs = STUBS.format(ready='$true' if ready else '$false', user=user,
-                             py=str(py / 'python.cmd'), log=str(self.tmp / 'mise.log'))
+                             py=str(py / 'python.ps1'), log=str(self.tmp / 'mise.log'))
         if winget:
             stubs += WINGET_STUB
         src = SCRIPT.read_bytes()
@@ -65,7 +77,7 @@ class BootstrapPs1(unittest.TestCase):
         copy.parent.mkdir(exist_ok=True)
         copy.write_bytes(src.replace(MARKER, stubs.encode('ascii') + MARKER))
         return ps(['-File', str(copy), *args],
-                  env={'LEGION_FAKE_MISSING': missing, 'USERPROFILE': str(self.tmp)})
+                  env={'LEGION_FAKE_MISSING': missing, 'USERPROFILE': str(self.tmp), **self.isolated()})
 
     def mise_calls(self):
         log = self.tmp / 'mise.log'
@@ -124,6 +136,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('Checked. Node 26 and Python 3.14 are ready, and the mise folder is on your Path.', r.stdout)
         self.assertNotIn('Note:', r.stdout)
         self.assertEqual(self.mise_calls(), [])
+        self.assertEqual(self.installer_args(), '-m installer')  # nothing installed or added: nothing recorded
 
     def test_summary_line_is_not_followed_by_a_blank_line(self):
         for user, want in ((r'%LOCALAPPDATA%\mise\shims', 'Checked.'), ('', 'Done.')):
@@ -139,6 +152,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertEqual(done, ['Done. Added the mise folder to your user Path.'])
         self.assertIn('Note: after this finishes, open a NEW terminal window', r.stdout)
         self.assertEqual(self.mise_calls(), [])
+        self.assertEqual(self.installer_args(), r'-m installer --path-added %LOCALAPPDATA%\mise\shims')
 
     def test_claude_folder_added_is_named_in_done_line(self):
         (self.tmp / '.local' / 'bin').mkdir(parents=True)
@@ -147,6 +161,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         done = [l.strip() for l in r.stdout.splitlines() if l.startswith('Done.')]
         self.assertEqual(done, ["Done. Added Claude Code's folder to your user Path."])
+        self.assertEqual(self.installer_args(), r'-m installer --path-added %USERPROFILE%\.local\bin')
 
     def test_not_ready_runs_mise_use_once_and_summarises_each_part(self):
         r = self.copy_run([], ready=False, user='')
@@ -155,6 +170,7 @@ class BootstrapPs1(unittest.TestCase):
         done = [l.strip() for l in r.stdout.splitlines() if l.startswith('Done.')]
         self.assertEqual(done, ['Done. Installed Node 26 and Python 3.14. Added the mise folder to your user Path.'])
         self.assertIn('Note:', r.stdout)
+        self.assertEqual(self.installer_args(), r'-m installer --installed mise_tools=yes --path-added %LOCALAPPDATA%\mise\shims')
 
     def test_missing_git_says_installed_missing_tools_with_note(self):
         r = self.copy_run(['-Yes'], ready=True, missing='git', user=r'%LOCALAPPDATA%\mise\shims', winget=True)
@@ -162,6 +178,12 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('stub winget', r.stdout)
         self.assertIn('Done. Installed the missing tools.', r.stdout)
         self.assertIn('Note:', r.stdout)
+        self.assertEqual(self.installer_args(), '-m installer --yes --installed git=winget')
+
+    def test_missing_mise_records_mise_winget(self):
+        r = self.copy_run(['-Yes'], ready=True, missing='mise', user=r'%LOCALAPPDATA%\mise\shims', winget=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.installer_args(), '-m installer --yes --installed mise=winget')
 
     def test_store_python_stub_not_trusted(self):
         self.stub_python(self.tmp / 'store', 'Python was not found; run from the Microsoft Store', 0)
@@ -210,12 +232,12 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('C:\\M', out)
 
     def test_auto_update_switch_reaches_python_installer(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun', '-AutoUpdate'], env={'LEGION_FAKE_MISSING': 'git,mise,claude'})
+        r = ps(['-File', str(SCRIPT), '-DryRun', '-AutoUpdate'], env={'LEGION_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('python -m installer --dry-run --auto-update', r.stdout)
 
     def test_claude_install_is_download_then_run(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude'})
+        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude', **self.isolated()})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r'Invoke-WebRequest https://claude\.ai/install\.ps1 -OutFile \S+\.ps1')
         self.assertRegex(r.stdout, r'powershell -ExecutionPolicy Bypass -File \S+\.ps1')
@@ -244,7 +266,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('found=True', out)
 
     def test_no_yes_non_interactive_installs_nothing(self):
-        r = ps(['-NonInteractive', '-File', str(SCRIPT)], env={'LEGION_FAKE_MISSING': 'git,mise,claude'})
+        r = ps(['-NonInteractive', '-File', str(SCRIPT)], env={'LEGION_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('-Yes', r.stdout)
         self.assertNotIn('Running:', r.stdout)
@@ -255,7 +277,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIsNone(re.search(r'(?i)\|\s*(powershell|pwsh)', text))
 
     def test_winget_missing_prints_pages(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'git,mise,winget'})
+        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'git,mise,winget', **self.isolated()})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('https://git-scm.com/download/win', r.stdout)
         self.assertIn('https://mise.jdx.dev/installing-mise.html', r.stdout)

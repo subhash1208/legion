@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- New: `legion uninstall` removes what Legion installed, asking about each part (or `--all`). Your project run files stay, and anything you had before Legion is left alone.
+- The installer now keeps a record of what it adds, so uninstall removes exactly that.
+
 ## 0.2.1
 
 - The safety check no longer blocks a command just because a commit message or a pull request's title or description mentions a protected file. The text has to be one plain quoted string.

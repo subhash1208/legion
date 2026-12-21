@@ -19,6 +19,20 @@ def bin_dir(env) -> Path:
     return Path(env['LEGION_BIN']) if env.get('LEGION_BIN') else Path.home() / '.local' / 'bin'
 
 
+SCRIPT_MARK = 'legion: Legion settings command'  # the comment line both shims carry; a user's own `legion` lacks it
+
+
+def legion_scripts(env) -> list[Path]:
+    """The legion shims in bin_dir that Legion wrote (they carry SCRIPT_MARK)."""
+    out, bins = [], bin_dir(env)
+    for name in ('legion', 'legion.cmd'):
+        p = bins / name
+        try: text = p.read_text(encoding='utf-8', errors='replace')
+        except OSError: continue
+        if SCRIPT_MARK in text: out.append(p)
+    return out
+
+
 def _files(root: Path) -> dict[str, bytes]:
     out = {}
     for part in PARTS:

@@ -105,6 +105,37 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertIsNone(ClaudeCli(Failing()).install_path('legion@legion'))
         self.assertIsNone(ClaudeCli(Missing()).install_path('legion@legion'))
 
+    def test_plugin_uninstall_argv_and_removes_it(self):
+        fake = FakeClaude(plugins=['legion@legion'])
+        self.assertEqual(ClaudeCli(fake).plugin_uninstall('legion@legion').code, 0)
+        self.assertEqual(fake.mutations[-1], ['claude', 'plugin', 'uninstall', 'legion@legion', '--scope', 'user'])
+        self.assertEqual(ClaudeCli(fake).plugin_ids(), set())
+
+    def test_plugin_uninstall_failure_is_a_result(self):
+        fake = FakeClaude(plugins=['x@m'], fail={('claude', 'plugin', 'uninstall')})
+        self.assertNotEqual(ClaudeCli(fake).plugin_uninstall('x@m').code, 0)
+        self.assertEqual(ClaudeCli(fake).plugin_ids(), {'x@m'})
+
+    def test_marketplace_remove_argv_and_removes_it(self):
+        fake = FakeClaude(marketplaces=['legion'])
+        self.assertEqual(ClaudeCli(fake).marketplace_remove('legion').code, 0)
+        self.assertEqual(fake.mutations[-1], ['claude', 'plugin', 'marketplace', 'remove', 'legion'])
+        self.assertEqual(ClaudeCli(fake).marketplace_names(), set())
+
+    def test_mcp_remove_argv_and_removes_it(self):
+        fake = FakeClaude(mcps=['memory'])
+        self.assertEqual(ClaudeCli(fake).mcp_remove('memory').code, 0)
+        self.assertEqual(fake.mutations[-1], ['claude', 'mcp', 'remove', 'memory', '--scope', 'user'])
+        self.assertFalse(ClaudeCli(fake).mcp_exists('memory'))
+
+    def test_mcp_details_shows_the_command_it_runs(self):
+        fake = FakeClaude(mcps=['memory'], commands={'memory': 'node C:/Legion/mcp/index.js'})
+        self.assertIn('C:/Legion/mcp/index.js', ClaudeCli(fake).mcp_details('memory'))
+
+    def test_mcp_details_unknown_or_failed_is_empty(self):
+        self.assertEqual(ClaudeCli(FakeClaude()).mcp_details('nope'), '')
+        self.assertEqual(ClaudeCli(Missing()).mcp_details('memory'), '')
+
     def test_available(self):
         self.assertTrue(ClaudeCli(FakeClaude()).available())
 

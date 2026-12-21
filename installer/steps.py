@@ -30,6 +30,9 @@ class Options:
     security: str | None = None
     cloud: bool = False
     auto_update: bool = False
+    installed: tuple[str, ...] = ()  # NAME=HOW from the setup scripts, e.g. git=winget
+    path_added: tuple[str, ...] = ()  # Path folders the setup scripts added
+    profile_added: str | None = None  # shell profile that got the mise shims block
 
 
 @dataclass(frozen=True)

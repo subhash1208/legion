@@ -229,7 +229,7 @@ class StepTests(unittest.TestCase):
         before = (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns)
         self.assertIs(floor.step_floor(ctx(self.home)).status, Status.ALREADY)
         self.assertEqual(before, (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns))
-        self.assertEqual([p.name for p in pin.parent.iterdir()], ['python'])  # no temp file left
+        self.assertEqual(sorted(p.name for p in pin.parent.iterdir()), ['installed.json', 'python'])  # no temp file left
 
     def test_step_rewrites_a_stale_pin(self):
         pin = self.home.parent / 'legion' / 'python'

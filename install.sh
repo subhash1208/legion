@@ -154,6 +154,7 @@ if ! have git; then
     zypper) run $SUDO zypper install -y git ;;
   esac || die "git did not install. Install git yourself, then run this again."
   if [ -z "$DRY" ] && ! have git; then die "git is still not found. Open a new terminal and run this again."; fi
+  [ -n "$DRY" ] || set -- "$@" --installed "git=$PM"
 fi
 
 # ---- 2. mise ----
@@ -161,18 +162,23 @@ if ! have mise; then
   say "I need mise because it installs the Node and Python versions Legion uses, without touching your system ones."
   if [ "$OS" = Darwin ]; then
     run brew install mise || die "mise did not install."
+    HOW_MISE=brew
   elif have apt; then
     run $SUDO apt install -y extrepo && run $SUDO extrepo enable mise && run $SUDO apt update \
       && run $SUDO apt install -y mise || die "mise did not install through the package repository."
+    HOW_MISE=apt
   elif have dnf; then
     run $SUDO dnf copr enable -y jdxcode/mise && run $SUDO dnf install -y mise \
       || die "mise did not install through dnf."
+    HOW_MISE=dnf
   else
     fetch_run https://mise.run mise-install.sh sh || die "mise was not installed. See https://mise.jdx.dev/installing-mise.html"
+    HOW_MISE=script
   fi
   PATH=$HOME/.local/bin:$PATH
   export PATH
   if [ -z "$DRY" ] && ! have mise; then die "mise is still not found. Open a new terminal and run this again."; fi
+  [ -n "$DRY" ] || set -- "$@" --installed "mise=$HOW_MISE"
 fi
 
 # ---- 3. node 26 and python 3.14 ----
@@ -181,6 +187,7 @@ if ! mise_ready; then
   if [ -z "$DRY" ]; then say "Installing Node 26 and Python 3.14 with mise..."; fi
   run mise use -g node@26 python@3.14 || die "mise could not install Node 26 and Python 3.14."
   TOOLS=1
+  [ -n "$DRY" ] || set -- "$@" --installed mise_tools=yes
 fi
 
 # ---- 4. shims on PATH ----
@@ -201,6 +208,7 @@ if ! has_block "$PROFILE"; then
       printf '%s\n' "$ENDMARK"
     } >>"$PROFILE" || die "cannot write $PROFILE."
     ADDED=1
+    set -- "$@" --profile-added "$PROFILE"
   fi
 fi
 
@@ -212,16 +220,20 @@ if ! have claude; then
   if [ -n "$DRY" ]; then
     fetch_run https://claude.ai/install.sh claude-install.sh bash
     say "if that fails, would run: npm install -g @anthropic-ai/claude-code"
-  elif ! fetch_run https://claude.ai/install.sh claude-install.sh bash; then
+  elif fetch_run https://claude.ai/install.sh claude-install.sh bash; then
+    HOW_CLAUDE=script
+  else
     say "The official installer did not work, so I am trying npm instead."
     run npm install -g @anthropic-ai/claude-code \
       || die "Claude Code did not install. See https://code.claude.com/docs/en/setup"
+    HOW_CLAUDE=npm
   fi
   PATH=$HOME/.local/bin:$PATH
   export PATH
   if [ -z "$DRY" ] && ! have claude; then
     say "Note: claude is not found yet. Open a new terminal after this finishes."
   fi
+  [ -n "$DRY" ] || set -- "$@" --installed "claude=$HOW_CLAUDE"
 fi
 
 if [ -z "$DRY" ]; then

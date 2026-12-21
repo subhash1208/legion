@@ -1,5 +1,5 @@
 """Installer core: plain-words output, runner, paths and the step loop."""
-import io, json, subprocess, sys, unittest
+import io, json, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -35,13 +35,18 @@ def fake(key, status, mandatory=True, log=None, message=''):
     return Step(key, f'Title {key}', f'Why {key}', mandatory, run)
 
 
-def run_main(step_list, argv=()):
+def isolated_env(home: Path) -> dict:
+    """Legion, Claude and bin folders all under a temp folder, never the real home."""
+    return {'LEGION_HOME': str(home / 'legion'), 'CLAUDE_CONFIG_DIR': str(home / 'claude'), 'LEGION_BIN': str(home / 'bin')}
+
+
+def run_main(step_list, argv=(), env=None):
     buf = io.StringIO()
     saved = main.STEPS
     main.STEPS = step_list
     try:
-        with redirect_stdout(buf):
-            code = main.main(list(argv), runner=runner.Runner(), ui=ui.Ui(True, False), env={})
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(buf):
+            code = main.main(list(argv), runner=runner.Runner(), ui=ui.Ui(True, False), env=env or isolated_env(Path(tmp)))
     finally:
         main.STEPS = saved
     return code, buf.getvalue()
@@ -237,6 +242,57 @@ class MainTest(unittest.TestCase):
         self.assertEqual(seen[0].marketplace_source, expected)
         run_main([probe], ['--marketplace-source', r'C:\dev\legion'])
         self.assertEqual(seen[1].marketplace_source, r'C:\dev\legion')
+
+
+def record_after(argv):
+    """Run main with the given flags in an isolated home; returns (exit code, installed.json data or None)."""
+    with tempfile.TemporaryDirectory() as home:
+        env = isolated_env(Path(home))
+        code, _ = run_main([fake('a', Status.DONE)], argv, env=env)
+        f = Path(env['LEGION_HOME']) / 'installed.json'
+        return code, json.loads(f.read_text(encoding='utf-8')) if f.exists() else None
+
+
+class RecordTest(unittest.TestCase):
+    def test_main_records_installed_git_and_user_path(self):
+        code, data = record_after(['--installed', 'git=winget', '--path-added', 'C:/x'])
+        self.assertEqual(code, 0)
+        self.assertEqual(data['tools'], {'git': 'winget', 'user_path': ['C:/x']})
+
+    def test_main_records_mise_tools_as_json_true(self):
+        _, data = record_after(['--installed', 'mise_tools=yes'])
+        self.assertIs(data['tools']['mise_tools'], True)
+
+    def test_main_records_every_setup_flag_with_unexpanded_folders(self):
+        argv = ['--installed', 'git=winget', '--installed', 'mise=winget', '--installed', 'mise_tools=yes',
+                '--installed', 'claude=npm', '--path-added', '%LOCALAPPDATA%\\mise\\shims',
+                '--path-added', '%USERPROFILE%\\.local\\bin', '--profile-added', '/h/.zprofile']
+        _, data = record_after(argv)
+        self.assertEqual(data['tools'], {'git': 'winget', 'mise': 'winget', 'mise_tools': True, 'claude': 'npm',
+                                         'user_path': ['%LOCALAPPDATA%\\mise\\shims', '%USERPROFILE%\\.local\\bin'],
+                                         'profile': '/h/.zprofile'})
+
+    def test_main_without_setup_flags_writes_no_record(self):
+        self.assertEqual(record_after([]), (0, None))
+
+    def test_main_dry_run_writes_no_record(self):
+        self.assertEqual(record_after(['--installed', 'git=winget', '--dry-run']), (0, None))
+
+    def test_main_second_run_keeps_first_recorded_how(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = isolated_env(Path(home))
+            run_main([fake('a', Status.DONE)], ['--installed', 'git=winget'], env=env)
+            run_main([fake('a', Status.DONE)], ['--installed', 'git=brew', '--installed', 'mise=brew'], env=env)
+            data = json.loads((Path(env['LEGION_HOME']) / 'installed.json').read_text(encoding='utf-8'))
+        self.assertEqual(data['tools'], {'git': 'winget', 'mise': 'brew'})
+
+    def test_help_does_not_mention_setup_flags(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf), self.assertRaises(SystemExit) as cm:
+            main.main(['--help'], runner=runner.Runner(), ui=ui.Ui(True, False), env={})
+        self.assertEqual(cm.exception.code, 0)
+        for flag in ('--installed', '--path-added', '--profile-added'):
+            self.assertNotIn(flag, buf.getvalue())
 
 
 if __name__ == '__main__':

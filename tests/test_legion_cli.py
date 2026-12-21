@@ -1,12 +1,16 @@
-import io, json, tempfile, unittest
+import io, json, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from installer import legion_cli, projects
-
 ROOT = Path(__file__).resolve().parents[1]
-COMMANDS = 'Commands: legion profile, legion projects, legion security, legion machine, legion update. All of them: legion --help'
+sys.path.insert(0, str(ROOT / 'tests'))
+
+from fake_claude import FakeClaude  # noqa: E402
+from installer import legion_cli, projects  # noqa: E402
+
+COMMANDS = ('Commands: legion profile, legion projects, legion security, legion machine, legion update, legion uninstall. '
+            'All of them: legion --help')
 PROJECTS_LINE = 'Projects: 1 (legion projects lists them)'
 
 
@@ -150,6 +154,55 @@ class LegionCli(unittest.TestCase):
         self.assertTrue(legion_cli.from_claude({}, io.StringIO()))
         self.assertTrue(legion_cli.from_claude({}, None))
         self.assertFalse(legion_cli.from_claude({}, Tty()))
+
+    def test_help_lists_uninstall_and_its_flags(self):
+        code, out = cli(self.home, 'uninstall', '--help')
+        self.assertEqual(code, 0)
+        for text in ('--all', 'remove every part without asking about each one', '--dry-run',
+                     'show what would be removed, change nothing'):
+            self.assertIn(text, out)
+        top = cli(self.home, '--help')[1]
+        self.assertIn('  uninstall', top)
+        self.assertIn('remove what Legion installed', top)
+
+    def test_uninstall_inside_claude_refuses_and_runs_nothing(self):
+        with mock.patch('installer.runner.Runner.run', side_effect=AssertionError('no command may run')):
+            code, out = cli(self.home, 'uninstall', env={'CLAUDECODE': '1'}, stdin=io.StringIO())
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules.")
+
+    def test_uninstall_dry_run_wiring_changes_nothing(self):
+        fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
+        env = {'CLAUDE_CONFIG_DIR': str(self.home / 'claude'), 'LEGION_BIN': str(self.home / 'bin')}
+        with mock.patch('installer.runner.Runner.run', lambda self_, argv, **kw: fake.run(argv, **kw)):
+            code, out = cli(self.home, 'uninstall', '--dry-run', env=env)
+        self.assertEqual(code, 0)
+        self.assertIn('Dry run: nothing was changed.', out)
+        self.assertEqual(fake.mutations, [])
+
+    def test_ask_returns_the_stripped_line(self):
+        with mock.patch('installer.legion_cli.open', create=True, side_effect=lambda *a, **k: Console('  Remove  \n')):
+            self.assertEqual(legion_cli.ask('Q? '), 'Remove')
+
+    def test_ask_without_a_terminal_gives_empty(self):
+        with mock.patch('installer.legion_cli.open', create=True, side_effect=OSError('no terminal')):
+            self.assertEqual(legion_cli.ask('Q? '), '')
+
+    def test_confirm_only_accepts_yes_in_any_case(self):
+        for answer, want in ((' YES ', True), ('Yes', True), ('y', False), ('no', False), ('', False)):
+            with self.subTest(answer=answer):
+                with mock.patch('installer.legion_cli.open', create=True, side_effect=lambda *a, **k: Console(answer)):
+                    self.assertIs(legion_cli.confirm('Q? '), want)
+
+
+class Console(io.StringIO):
+    """Stands in for the terminal device: writes are kept, the one line typed is what readline gives back."""
+    def __init__(self, answer):
+        super().__init__()
+        self.answer = answer
+
+    def readline(self, *args):
+        return self.answer
 
 
 if __name__ == '__main__':

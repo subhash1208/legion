@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy, datetime, json, shutil
 from pathlib import Path
 
+from . import receipt
 from .floor import FloorError, read_settings, write_json_atomic
 from .paths import claude_home, legion_home
 from .prereqs import platform_kind
@@ -91,6 +92,41 @@ def conflicts(settings: dict, mode: str) -> list[str]:
     return out
 
 
+def _section(settings: dict, name: str) -> dict:
+    sec = settings.get(name)
+    return sec if isinstance(sec, dict) else {}
+
+
+def befores(old: dict, new: dict) -> dict:
+    """For each permissions/sandbox key that changed: its value before, or absent. Uninstall puts these back."""
+    out = {}
+    for section in ('permissions', 'sandbox'):
+        was, now = _section(old, section), _section(new, section)
+        for key in dict.fromkeys([*was, *now]):
+            if key not in was: out[f'{section}.{key}'] = {'absent': True}
+            elif key not in now or was[key] != now[key]: out[f'{section}.{key}'] = {'before': was[key]}
+    return out
+
+
+def restore(settings: dict, befores: dict) -> tuple[dict, list[str]]:
+    """Settings with each key from befores() put back, or deleted when it was absent. (settings, keys changed)"""
+    out, changed = copy.deepcopy(settings), []
+    for dotted, state in befores.items():
+        section, _, key = dotted.partition('.')
+        if not isinstance(state, dict): continue
+        if state.get('absent'):
+            sec = out.get(section)
+            if not isinstance(sec, dict) or key not in sec: continue
+            del sec[key]
+            if not sec: del out[section]
+        else:
+            sec = out.setdefault(section, {})
+            if not isinstance(sec, dict) or (key in sec and sec[key] == state.get('before')): continue
+            sec[key] = state.get('before')
+        changed.append(dotted)
+    return out, changed
+
+
 def _choose_mode(ctx: Context, kind: str, settings: dict) -> tuple[str | None, Outcome | None]:
     ui, avail = ctx.ui, available_modes(kind)
     if auto_disabled(settings): avail = [m for m in avail if m != 'automatic']
@@ -134,8 +170,11 @@ def step_security(ctx: Context) -> Outcome:
         return Outcome(Status.DONE, f'Would set {mode} mode ({", ".join(changed) or "no settings changes"}) in {path}.{note}')
     if changed:
         backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        if path.exists() and not backup.exists():
+            shutil.copy2(path, backup)
+            receipt.note(home, backup=[str(backup)])
         write_json_atomic(path, merged)
+        receipt.note(home, security=befores(settings, merged))
     write_record(home, mode, kept=clash)  # last, so a failed settings write leaves no record
     return Outcome(Status.DONE, f'{mode.capitalize()} mode is set.{note} {LATER}')
 
@@ -196,8 +235,15 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
         return 2, f'{path}: {e}'
     if merged != settings:
         backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        if path.exists() and not backup.exists():
+            shutil.copy2(path, backup)
+            receipt.note(home, backup=[str(backup)])
         write_json_atomic(path, merged)
+        if project:
+            from engine import asks  # lazy, as in legion_cli: user-level changes never need the engine
+            receipt.note(home, project_security={asks.project_key(project): befores(settings, merged)})
+        else:
+            receipt.note(home, security=befores(settings, merged))
     where = f'for {project} only' if project else 'for all your projects'
     if not project:
         write_record(home, mode, by='chat' if from_claude else 'terminal')

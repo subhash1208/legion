@@ -35,18 +35,23 @@ def from_claude(env, stdin) -> bool:
         return True
 
 
-def confirm(question: str) -> bool:
-    """Ask on the terminal device itself, not stdin, so piped input cannot answer. No terminal means no."""
+def ask(question: str) -> str:
+    """Ask on the terminal device itself, not stdin, so piped input cannot answer. No terminal gives ''."""
     try:
         if os.name == 'nt':
             with open('CONOUT$', 'w', encoding='utf-8') as out, open('CONIN$', encoding='utf-8') as inp:
                 out.write(question); out.flush()
-                return inp.readline().strip().lower() == 'yes'
+                return inp.readline().strip()
         with open('/dev/tty', 'r+', encoding='utf-8') as tty:
             tty.write(question); tty.flush()
-            return tty.readline().strip().lower() == 'yes'
+            return tty.readline().strip()
     except OSError:
-        return False
+        return ''
+
+
+def confirm(question: str) -> bool:
+    """True only when the person types yes on the terminal."""
+    return ask(question).lower() == 'yes'
 
 
 def parse(argv):
@@ -69,6 +74,9 @@ def parse(argv):
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
     upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
     upd.add_argument('--force', action='store_true', help='run the installer even when Legion is already up to date')
+    uni = sub.add_parser('uninstall', help='remove what Legion installed (run it in your own terminal)')
+    uni.add_argument('--all', action='store_true', help='remove every part without asking about each one')
+    uni.add_argument('--dry-run', action='store_true', help='show what would be removed, change nothing')
     return p.parse_args(argv)
 
 
@@ -198,7 +206,7 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return deploy_cli.main(argv[1:], env=env)
     if argv == []:
         code = show(legion_home(env))
-        print('Commands: legion profile, legion projects, legion security, legion machine, legion update. All of them: legion --help')
+        print('Commands: legion profile, legion projects, legion security, legion machine, legion update, legion uninstall. All of them: legion --help')
         return code
     try:
         args = parse(argv)
@@ -237,6 +245,10 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return 0
     if args.cmd == 'update':
         return update(env, stdin, force=args.force)
+    if args.cmd == 'uninstall':
+        from . import uninstall  # imports from this module, so it loads after this module is ready
+        return uninstall.uninstall(env, stdin, all_=args.all, dry_run=args.dry_run, run=Runner(), ask=ask,
+                                   confirm=confirm, call=subprocess.call)
     return 2
 
 

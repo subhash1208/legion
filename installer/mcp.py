@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import receipt
 from .claude_cli import ClaudeCli
 from .paths import legion_home
 from .prereqs import MIN_NODE, find_node
@@ -59,6 +60,7 @@ def step_mcp(ctx: Context) -> Outcome:
         if r.code != 0:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)
+    receipt.note(home, mcp=added)  # a dry run returned above when anything was to be added
     msg = ''
     if left: msg += f'Already set up, left as it is: {", ".join(left)}. '
     if added: msg += f'Added: {", ".join(added)}. '
