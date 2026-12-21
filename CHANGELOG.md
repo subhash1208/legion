@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The safety check no longer blocks a command just because a commit message or a pull request's title or description mentions a protected file. The text has to be one plain quoted string.
+
 ## 0.2.0
 
 - New: `legion projects` lists every folder where Legion has been used and what it left there (run files, project skills, saved approvals). Legion notes a folder each time you open Claude there.

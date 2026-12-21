@@ -257,7 +257,7 @@ def unmask(text):
     return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
-def touched(text, cwd, masked=None, plain=None):
+def touched(text, cwd, masked=None):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
@@ -277,12 +277,11 @@ def touched(text, cwd, masked=None, plain=None):
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
-    # the device checks read the text without a git commit message (`plain`: text and masked text): a message is prose, not a path
-    ptext, pmasked = plain or (text, masked)
-    if re.search(DEVICE, ptext, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", ptext), re.I):
+    # (git commit and gh message text is blanked earlier, in check(), so prose is not read here as a path)
+    if re.search(DEVICE, text, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", text), re.I):
         return MESSAGE  # a device or volume path could name any folder, however its backslashes are doubled or escaped
-    for word in re.split(r"[\s;&|<>(){}=,]+", ptext) + [unmask(w) for w in re.split(r"\s+", pmasked) + re.split(
-            r"\s+", re.sub(r"\\(.)", r"\1", pmasked))]:
+    for word in re.split(r"[\s;&|<>(){}=,]+", text) + [unmask(w) for w in re.split(r"\s+", masked) + re.split(
+            r"\s+", re.sub(r"\\(.)", r"\1", masked))]:
         if re.search(r"[\\/]", word) and (re.search(DEVNAME, word, re.I) or os.name == "nt" and re.match(
                 r"/proc/(?:sys|cygdrive)(?:/|$)", word, re.I)):
             return MESSAGE  # a device name inside a path word (not prose), or Cygwin's window onto the NT namespace
@@ -291,7 +290,7 @@ def touched(text, cwd, masked=None, plain=None):
     # cannot expand it. A ~ inside a name (PROJEC~1) is literal, and so is any ~ [ { ? inside quotes.
     literal_mask = re.search("[" + chr(MASK) + "-" + chr(MASK + 0xFF) + "]", text)  # a typed private-use character could pose as a mask: nothing is exempt then
     text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
-                             pmasked, flags=re.I))  # no commit message: a .legion in prose is not a home path
+                             masked, flags=re.I))  # (a commit message is blanked in check() first)
     flat_rel = text_rel.replace(chr(92), "")
     if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
@@ -318,10 +317,7 @@ def touched(text, cwd, masked=None, plain=None):
     words += [unmask(t) for t in re.split(r"\s+", masked) + re.split(r"\s+", re.sub(r"\\(.)", r"\1", masked)) if t]
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
-    plain_tokens = set(re.split(r"[\s;&|<>(){}=,]+", ptext)) | {unmask(t) for t in re.findall(ABS, pmasked, re.I)}
     for token in words:
-        if re.match(DEVICE, token) and token not in plain_tokens:
-            continue  # a device-style word that only a commit message holds is prose (the settings and .legion checks still read it)
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
@@ -362,15 +358,127 @@ def pick(found):
     return next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
 
 
-# `git ... commit -m "text"`: a message that is one fully quoted literal is prose, not a path git writes, so the device checks
-# skip it. An unquoted message, or one with $ ` < > inside, is read like any other word. A segment ends at ; & | < > ` $( and a newline.
-MSG_SEGMENT = r"""\bgit\b(?:"[^"]*"|'[^']*'|(?!\$\()[^;&|\n"'`<>])*"""
-MSG_ARG = r"""(?<![\w-])(?:-[a-zA-Z]*m|--message)(?:\s+|=)(?:"[^"$`<>]*"|'[^'$`<>]*')"""
+# A message that is one plain quoted literal is prose, not a path, so it is blanked before the checks read the command.
+# The scanner reads quotes, parentheses and redirect &/| as the shell does: ANSI-C $'.., heredocs, here-strings, backticks, \' and (..) bail.
+BAIL_TEXT = ("$'", "<<", "@'", '@"', "<#")
+QUOTES = ("'", '"')
+GIT_FLAGS = (r"-[a-zA-Z]*m|--message", r"--message=")
+GH_FLAGS = (r"-[btn]|--(?:body|title|notes|subject)", r"--(?:body|title|notes|subject)=")
+GH_VERBS = ("pr", "issue", "release")
+GH_ACTIONS = ("create", "edit", "comment", "review", "merge")
+
+
+def add_part(word, kind, start, end, text):
+    if kind == "plain" and word and word[-1][0] == "plain":  # adjacent plain characters are one part
+        word[-1] = ("plain", word[-1][1], end, word[-1][3] + text)
+    else:
+        word.append((kind, start, end, text))
+
+
+def quote_end(command, start):
+    """Index just past the quote that closes the one at start, or None when it is unclosed or holds a bailed construct."""
+    if command[start] == "'":
+        close = command.find("'", start + 1)
+        return None if close < 0 else close + 1
+    j = start + 1
+    while j < len(command) and command[j] != '"':
+        if command[j] == "\\":
+            if command[j + 1:j + 2] == '"':
+                return None
+            j += 2
+        elif command[j] == "`":
+            return None
+        else:
+            j += 1
+    return None if j >= len(command) else j + 1
+
+
+def split_words(command):
+    """The commands of a shell line, each a list of words; a word is a list of parts (kind, start, end, text) where kind is
+    'plain', "'" or '"'. None when the line holds a construct the scanner does not read as the shell does."""
+    if any(bail in command for bail in BAIL_TEXT):
+        return None
+    commands, cmd, word, i = [], [], [], 0
+    while i < len(command):
+        c, end = command[i], i + 1
+        if c == "\\":
+            if command[i + 1:i + 2] in ("'", '"', "`"):
+                return None
+            end = min(i + 2, len(command))
+            add_part(word, "plain", i, end, command[i:end])
+        elif c in QUOTES:
+            end = quote_end(command, i)
+            if end is None:
+                return None
+            add_part(word, c, i, end, command[i + 1:end - 1])
+        elif c == "`":
+            return None
+        elif c == "#" and not word:
+            end = command.find("\n", i)  # a comment runs to the newline, which still ends the command
+            end = len(command) if end < 0 else end
+        elif c in "()" or c == "&" and (command[i - 1:i] in ("<", ">") or command[i + 1:i + 2] == ">") or c == "|" and (
+                command[i - 1:i] == ">"):
+            return None  # bash reads the word after these as an argument (cp $(x) git ..., cp a >& git ...), not a command
+        elif c in " \t;&|\n":
+            if word:
+                cmd.append(word)
+                word = []
+            if c in ";&|\n" and cmd:
+                commands.append(cmd)
+                cmd = []
+        else:
+            add_part(word, "plain", i, end, c)
+        i = end
+    if word:
+        cmd.append(word)
+    if cmd:
+        commands.append(cmd)
+    return commands
+
+
+def plain_word(word):
+    """The text of a word that is exactly one plain part, else None."""
+    return word[0][3] if len(word) == 1 and word[0][0] == "plain" else None
+
+
+def literal(parts):
+    """True when parts is exactly one quoted part, and a double-quoted one holds no $ (so its text is fixed)."""
+    return len(parts) == 1 and parts[0][0] in QUOTES and not (parts[0][0] == '"' and "$" in parts[0][3])
+
+
+def option_spans(words, flags, eq_flags):
+    """(start, end) of each literal message that follows a message flag, or is the value of a `--flag=` word."""
+    spans = []
+    for i, word in enumerate(words):
+        if len(word) == 2 and word[0][0] == "plain" and re.fullmatch(eq_flags, word[0][3]) and literal(word[1:]):
+            spans.append((word[1][1], word[1][2]))
+        elif i + 1 < len(words) and plain_word(word) and re.fullmatch(flags, plain_word(word)) and literal(words[i + 1]):
+            spans.append((words[i + 1][0][1], words[i + 1][0][2]))
+    return spans
+
+
+def message_spans(words):
+    """(start, end) of each message literal in one command: git commit -m, or gh pr|issue|release <verb> --body and the like."""
+    name = plain_word(words[0])
+    if name is None:
+        return []
+    name = re.split(r"[\\/]", name)[-1].casefold().removesuffix(".exe")
+    texts = [plain_word(w) for w in words]
+    if name == "git" and "commit" in texts:
+        return option_spans(words, *GIT_FLAGS)
+    if name == "gh" and len(texts) > 2 and texts[1] in GH_VERBS and texts[2] in GH_ACTIONS:
+        return option_spans(words, *GH_FLAGS)
+    return []
 
 
 def without_messages(command):
-    return re.sub(MSG_SEGMENT, lambda m: re.sub(MSG_ARG, " ", m.group(0)) if re.search(r"\bcommit\b", m.group(0)) else m.group(0),
-                  command)
+    """command with each message literal replaced by '' (or unchanged, when the scanner bails), so the checks read prose as prose."""
+    commands = split_words(command)
+    if commands is None:
+        return command
+    for start, end in sorted((span for words in commands for span in message_spans(words)), reverse=True):
+        command = command[:start] + "''" + command[end:]  # from the end, so the earlier offsets stay valid
+    return command
 
 
 NUMERIC = r"x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|N\{([^}]*)\}"
@@ -472,10 +580,7 @@ def scan_text(command, cwd):
     def strip(text):  # \" is one quote to Bash (in or out of double quotes): drop it whole, not leave a backslash behind
         return re.sub(r"\\\"|[\"'`]", "", text)
     _, unparsed, expanded = expand(command)
-    bare = without_messages(command)  # (for the device checks only)
-    expanded_bare = expand(bare)[2]
-    found = [touched(strip(command), cwd, strip(mask_quoted(command)), (strip(bare), strip(mask_quoted(bare)))),
-             touched(expanded, cwd, mask_quoted(expanded), (expanded_bare, mask_quoted(expanded_bare)))]
+    found = [touched(strip(command), cwd, strip(mask_quoted(command))), touched(expanded, cwd, mask_quoted(expanded))]
     reason = pick(found)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
@@ -516,7 +621,7 @@ def check(tool, args, data):
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
-    command = shell_command(tool, args)
+    command = without_messages(shell_command(tool, args))
     return security_reason(command) or shell_reason(command, cwd)
 
 

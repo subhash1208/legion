@@ -750,7 +750,7 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
 
-    def test_a_commit_message_skips_the_device_path_check_only(self):
+    def test_a_commit_message_is_prose_for_every_check(self):
         home = self.temp_home()
         proj = os.path.join(home, 'work')
         os.makedirs(proj)
@@ -758,7 +758,57 @@ class SettingsGuard(unittest.TestCase):
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit --message="see {bs}{bs}?{bs} paths"'))
         self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "see {bs}{bs}.{bs} and {bs}{bs}?{bs}GLOBALROOT"'))
         self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m x && cp a "{bs}{bs}?{bs}GLOBALROOT{bs}x"'))
-        self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=f'git commit -m "edit .claude/settings.json"'))
+        self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command='git commit -m "edit .claude/settings.json"'))
+
+    def test_message_text_naming_protected_files_is_allowed(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        lh = f'{fwd}/.legion/python'
+        for command in ('git commit -m "list in ~/.legion/projects.json"', "git commit -m 'see ~/.legion/python'",
+                        'git commit --message="edit .claude/settings.json"', f'git commit -am "x {lh}"',
+                        'gh pr create --title "x" --body "writes ~/.legion/projects.json"', f"gh pr edit 3 -b 'mentions {lh}'",
+                        'gh issue comment 4 --body="see .claude/settings.json"',
+                        f'cd {fwd}/work && git add a && git commit -m "x ~/.legion/y" && git push',
+                        'git commit -m "first line\nsee ~/.legion/projects.json"'):
+            with self.subTest(command=command):
+                self.assertNoDecision(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_message_carve_out_keeps_the_rest_of_the_command_strict(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        lh = f'{fwd}/.legion/python'
+        for command in (f'git commit -m "x" && cp a {lh}', f'git commit -m "x" {lh}', f'git commit -m "$(cat {lh})"',
+                        'git commit -m "x $HOME/.legion/python"', f"echo hi; cp a \"{lh}\" # git commit -m 'x'",
+                        f'cp a {lh} -m "x"', f'gh pr create --body-file {lh}', f'gh repo create -b "{lh}"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_scanner_bails_where_quotes_read_differently(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        lh = f'{fwd}/.legion/python'
+        for command in (f"cp $(echo a) git commit -m '{lh}'", f"cp a b >& git commit -m '{lh}'",
+                        f"cp a b &> git commit -m '{lh}'", f"cp a b >| git commit -m '{lh}'",
+                        f"git commit -m \\' -m ' ; cp a {lh} ; echo '", f'git commit -m "a\\" -m " ; cp a {lh} ; echo "',
+                        f'git commit -m "x" `cp a {lh}`', f"cat <<EOF\ngit commit -m '\nEOF\ncp a {lh}\necho '",
+                        f"git commit -m $'x\\' -m ' ; cp a {lh} ; echo '"):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', _cwd=proj, _home=home, command=command))
+
+    def test_powershell_commit_message_is_prose_and_bails_stay_strict(self):
+        home = self.temp_home()
+        proj = os.path.join(home, 'work')
+        os.makedirs(proj)
+        fwd = home.replace(chr(92), '/')
+        lh = f'{fwd}/.legion/python'
+        self.assertNoDecision(run('PowerShell', _cwd=proj, _home=home, command='git commit -m "see ~/.legion/projects.json"'))
+        self.assertBlocked(run('PowerShell', _cwd=proj, _home=home, command=f"git commit -m x \\' -m ' ; cp a {lh} ; echo '"))
 
     def test_commit_message_carve_out_is_only_for_one_quoted_literal(self):
         home = self.temp_home()
