@@ -14,10 +14,12 @@ SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}
 
 class FakeClaude(Runner):
     def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None, mise_node=None,
-                 commands=None):
+                 commands=None, refs=None):
         self.plugins, self.marketplaces, self.mcps = list(plugins), list(marketplaces), list(mcps)
         # marketplace name -> source it points to; names not given default to their real public source
         self.sources = dict(sources or {})
+        # marketplace name -> the #ref it was added with; list --json shows "ref" only for these
+        self.refs = dict(refs or {})
         # server name -> the command line `claude mcp get` shows for it; a server added by mcp add shows its command
         self.commands = dict(commands or {})
         self.fail = {tuple(f) for f in fail}  # argv prefixes that exit 1
@@ -42,14 +44,19 @@ class FakeClaude(Runner):
         if exe == 'npm': return self._npm(rest)
         if exe != 'claude': return Result(127, '', f'{exe} not found')
         if rest == ['--version']: return Result(0, '2.1.334 (Claude Code)\n', '')
-        if rest[:3] == ['plugin', 'marketplace', 'list']: return self._json([{'name': m, 'source': 'github', 'repo': self.sources.get(m, SOURCE_OF.get(m, m)),
-                                                                              'installLocation': f'/fake/{m}'} for m in self.marketplaces])
+        if rest[:3] == ['plugin', 'marketplace', 'list']:
+            return self._json([{'name': m, 'source': 'github', 'repo': self.sources.get(m, SOURCE_OF.get(m, m)),
+                                'installLocation': f'/fake/{m}', **({'ref': self.refs[m]} if m in self.refs else {})} for m in self.marketplaces])
         if rest[:2] == ['plugin', 'list']: return self._json([{'id': p, 'enabled': True} for p in self.plugins])
         if rest[:3] == ['plugin', 'marketplace', 'add']:
-            # a source like owner/repo names the marketplace by its repo name; tests may pre-seed or ignore this
-            self.marketplaces.append(SOURCE_NAMES.get(rest[3]) or rest[3].replace('\\', '/').rstrip('/').split('/')[-1])
+            # a source like owner/repo#ref names the marketplace by its repo name; the #ref is recorded, not used as a name
+            source, _, ref = rest[3].partition('#')
+            name = SOURCE_NAMES.get(source) or source.replace('\\', '/').rstrip('/').split('/')[-1]
+            self.marketplaces.append(name)
+            if ref: self.refs[name] = ref
             return Result(0, '', '')
         if rest[:3] == ['plugin', 'marketplace', 'remove']:
+            self.refs.pop(rest[3], None)
             return self._drop(self.marketplaces, rest[3], 'marketplace')
         if rest[:2] == ['plugin', 'uninstall']: return self._drop(self.plugins, rest[2], 'plugin')
         if rest[:2] == ['plugin', 'install']:

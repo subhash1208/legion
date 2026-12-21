@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5
+
+- Installs and updates now follow the main branch by name, so they stay on released versions when GitHub's default branch changes.
+- An existing install that follows GitHub's default branch gets a one-line note on how to move it to main.
+- CONTRIBUTING now says to open pull requests against the develop branch.
+
 ## 0.3.4
 
 - New: `python tools/bump_version.py patch` or `feature` raises the plugin version and adds its CHANGELOG section.

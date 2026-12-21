@@ -7,7 +7,7 @@ An agentic crew setup that takes one prompt to production.
 *One prompt. A legion of agents.* · *No team? No problem.*
 
 ## Install
-Get the code: `git clone https://github.com/subhash1208/legion` (or GitHub's Code > Download ZIP), then open a terminal in that folder.
+Get the code: `git clone --branch main https://github.com/subhash1208/legion` (or download [the main branch as a ZIP](https://github.com/subhash1208/legion/archive/refs/heads/main.zip) and unpack it), then open a terminal in that folder.
 
 Run the one-command installer from that folder. It sets up everything (Python, Node, helper
 plugins, safety rules, security mode):
@@ -19,7 +19,7 @@ Or add only the plugin from Claude Code. (A marketplace is the list of plugins C
 checks block actions and the plugin is no use:
 
 ```
-claude plugin marketplace add subhash1208/legion
+claude plugin marketplace add subhash1208/legion#main
 claude plugin install legion@legion
 ```
 

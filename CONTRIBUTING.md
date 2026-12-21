@@ -2,9 +2,11 @@
 
 Thanks for helping. Every idea is welcome.
 
+Open pull requests against the develop branch. main only receives releases from develop.
+
 ## How changes get in
 1. Make a branch from `develop`. Any name works; `feature/<what>` or `fix/<what>` helps reviewers.
-2. Open a pull request into `develop`. PRs into `main` are refused; `main` only receives releases from `develop`.
+2. Open the pull request. PRs into `main` are refused.
 3. The automatic checks run. If one fails, its comment says what broke, why it matters and how to fix it.
 4. A maintainer reviews and merges.
 

@@ -48,6 +48,7 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(o.status, Status.DONE)
         self.assertEqual(set(f.plugins), MANDATORY)
         self.assertEqual(set(f.marketplaces), {'legion', 'claude-plugins-official'})
+        self.assertEqual(f.refs, {'legion': 'main'})
 
     def test_second_run_makes_no_changes(self):
         f = FakeClaude()
@@ -68,7 +69,7 @@ class PluginsTest(unittest.TestCase):
     def test_default_source_is_public_repo(self):
         f = FakeClaude()
         go(f)
-        self.assertIn(['claude', 'plugin', 'marketplace', 'add', 'subhash1208/legion', '--scope', 'user'], f.mutations)
+        self.assertIn(['claude', 'plugin', 'marketplace', 'add', 'subhash1208/legion#main', '--scope', 'user'], f.mutations)
 
     def test_marketplace_source_flag_used_for_legion(self):
         f = FakeClaude()

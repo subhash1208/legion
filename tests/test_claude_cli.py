@@ -37,6 +37,15 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertEqual(ClaudeCli(FakeClaude(marketplaces=['a'], garbage=True)).marketplace_sources(), {})
         self.assertEqual(ClaudeCli(Missing()).marketplace_sources(), {})
 
+    def test_marketplace_sources_adds_ref_only_when_listed(self):
+        out = ('[{"name": "legion", "source": "github", "repo": "subhash1208/legion", "ref": "main"},'
+               ' {"name": "a", "source": "github", "repo": "o/r", "ref": ""}]')
+        self.assertEqual(ClaudeCli(Listing(out)).marketplace_sources(), {'legion': 'subhash1208/legion#main', 'a': 'o/r'})
+
+    def test_marketplace_sources_shows_ref_pinned_with_fake_claude(self):
+        cli = ClaudeCli(FakeClaude(marketplaces=['legion'], refs={'legion': 'main'}))
+        self.assertEqual(cli.marketplace_sources(), {'legion': 'subhash1208/legion#main'})
+
     def test_plugin_ids_parsed(self):
         self.assertEqual(ClaudeCli(FakeClaude(plugins=['x@m'])).plugin_ids(), {'x@m'})
 

@@ -7,7 +7,7 @@ Work through these in order. Each step needs the one before it.
 3. In the copy's `.github/CODEOWNERS`, replace `@OWNER` with your GitHub name. [CODEOWNERS: the file that names who must approve each change.] If you make the existing repo public instead of an export, change `* @OWNER` in the repo's own `.github/CODEOWNERS` to your GitHub name before step 9.
 4. Create the new GitHub repo (owner), empty. Or skip this step and use the existing private repo `subhash1208/legion`, if the owner decides to make that one public.
 5. Push the export as `develop`, and push the same commit as `main`. Skip this if you are using the existing repo, because both branches are already there.
-6. Set `main` as the default branch, not `develop`: work lands on `develop` and reaches `main` by pull request.
+6. `develop` is the default branch, so outside PRs open against it; installs and updates name `main` (`subhash1208/legion#main`), so users still get releases only. Work lands on `develop` and reaches `main` by pull request.
 7. Protect `main` and `develop`: no direct pushes, required checks from `.github/workflows/pr-checks.yml` [required checks: automated tests that must pass before a merge], and review from `.github/CODEOWNERS`.
 8. No CLA for the first release: contributions come in under Apache 2.0 section 5 (see CONTRIBUTING.md). If a CLA is wanted later, install the CLA Assistant app and link it. [CLA: a contributor agreement that lets the owner accept outside contributions.]
 9. Make the repo public. This needs the owner's yes at that moment.

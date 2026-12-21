@@ -47,6 +47,16 @@ class MergeAutoUpdateTest(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(out['extraKnownMarketplaces']['legion'], {'source': {'source': 'github', 'repo': 'me/fork'}, 'autoUpdate': True})
 
+    def test_merge_auto_update_new_entry_writes_ref_when_pinned(self):
+        out, _ = plugins.merge_auto_update({}, self.REPO + '#main')
+        self.assertEqual(out['extraKnownMarketplaces']['legion'], {
+            'source': {'source': 'github', 'repo': self.REPO, 'ref': 'main'}, 'autoUpdate': True})
+
+    def test_merge_auto_update_existing_source_is_kept_when_pinned(self):
+        settings = {'extraKnownMarketplaces': {'legion': {'source': {'source': 'github', 'repo': 'me/fork'}}}}
+        out, _ = plugins.merge_auto_update(settings, self.REPO + '#main')
+        self.assertEqual(out['extraKnownMarketplaces']['legion']['source'], {'source': 'github', 'repo': 'me/fork'})
+
     def test_merge_auto_update_string_true_is_not_on(self):
         out, changed = plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': {'autoUpdate': 'true'}}}, self.REPO)
         self.assertTrue(changed)

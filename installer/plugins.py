@@ -27,15 +27,17 @@ def same_name(plugin_id: str, installed_ids: set[str]) -> str | None:
 
 
 def same_source(a: str, b: str) -> bool:
+    """Whether two sources name the same repo or folder; a pinned branch (#ref) is ignored."""
     def norm(s: str) -> str:
-        s = s.strip().replace('\\', '/').rstrip('/').lower()
+        s = update_check.split_ref(s.strip())[0].replace('\\', '/').rstrip('/').lower()
         s = re.sub(r'^https://github\.com/', '', s)
         return s[:-4] if s.endswith('.git') else s
     return norm(a) == norm(b)
 
 
-def merge_auto_update(settings: dict, repo: str) -> tuple[dict, bool]:
+def merge_auto_update(settings: dict, source: str) -> tuple[dict, bool]:
     """Settings with Legion's marketplace set to auto-update, keeping any source already there. (settings, whether changed)"""
+    repo, ref = update_check.split_ref(source)
     out = copy.deepcopy(settings)
     markets = out.setdefault('extraKnownMarketplaces', {})
     if not isinstance(markets, dict):
@@ -43,7 +45,7 @@ def merge_auto_update(settings: dict, repo: str) -> tuple[dict, bool]:
     entry = markets.setdefault('legion', {})
     if not isinstance(entry, dict):
         raise floor.FloorError('"extraKnownMarketplaces.legion" is not an object')
-    entry.setdefault('source', {'source': 'github', 'repo': repo})
+    entry.setdefault('source', {'source': 'github', 'repo': repo, **({'ref': ref} if ref else {})})
     if entry.get('autoUpdate') is True: return out, False
     entry['autoUpdate'] = True
     return out, True
@@ -59,9 +61,38 @@ def unmerge_auto_update(settings: dict) -> tuple[dict, bool]:
     return out, True
 
 
-def offer_auto_update(ctx: Context, repo: str) -> str:
+def _save_settings(ctx: Context, path: Path, merged: dict) -> None:
+    """Write Claude Code's settings, keeping a one-time backup of the user's original."""
+    backup = path.with_name(path.name + '.legion-backup')
+    if path.exists() and not backup.exists():
+        shutil.copy2(path, backup)
+        receipt.note(legion_home(ctx.env), backup=[str(backup)])
+    floor.write_json_atomic(path, merged)
+
+
+def repin_saved_source(ctx: Context, source: str) -> str | None:
+    """Point a saved settings entry for Legion's repo at our ref, so marketplace add is not refused. Note line; None on failure."""
+    repo, ref = update_check.split_ref(source)
+    if not ref or not update_check.REPO.match(repo): return ''
+    path = claude_home(ctx.env) / 'settings.json'
+    try:
+        settings = floor.read_settings(path)
+        markets = settings.get('extraKnownMarketplaces')
+        entry = markets.get('legion') if isinstance(markets, dict) else None
+        src = entry.get('source') if isinstance(entry, dict) else None
+        if not isinstance(src, dict) or not same_source(str(src.get('repo', '')), repo) or src.get('ref') == ref: return ''
+        if ctx.options.dry_run: return f"Would point Legion's saved marketplace entry in settings.json at {source}."
+        merged = copy.deepcopy(settings)
+        merged['extraKnownMarketplaces']['legion']['source'] = {**src, 'source': 'github', 'repo': repo, 'ref': ref}
+        _save_settings(ctx, path, merged)
+    except (floor.FloorError, OSError, UnicodeDecodeError):
+        return None
+    return f"Pointed Legion's saved marketplace entry in settings.json at {source}."
+
+
+def offer_auto_update(ctx: Context, source: str) -> str:
     """One note line on Claude Code's automatic updates for Legion; asks, applies or stays quiet as the options say."""
-    if not update_check.REPO.match(repo): return ''  # a local or non-GitHub source has no marketplace to update
+    if not update_check.REPO.match(update_check.split_ref(source)[0]): return ''  # a local or non-GitHub source has no marketplace to update
     path, ui, opts = claude_home(ctx.env) / 'settings.json', ctx.ui, ctx.options
     try:
         settings = floor.read_settings(path)
@@ -74,12 +105,7 @@ def offer_auto_update(ctx: Context, repo: str) -> str:
             return ('Automatic updates are off. Legion will tell you when a new version is out. '
                     'To turn them on later: run the installer with --auto-update.')
         if opts.dry_run: return 'Would turn on automatic updates for Legion.'
-        merged, _ = merge_auto_update(settings, repo)
-        backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists():
-            shutil.copy2(path, backup)
-            receipt.note(legion_home(ctx.env), backup=[str(backup)])
-        floor.write_json_atomic(path, merged)
+        _save_settings(ctx, path, merge_auto_update(settings, source)[0])
         receipt.note(legion_home(ctx.env), auto_update=('legion' not in (markets or {})) or None)
     except (floor.FloorError, OSError, UnicodeDecodeError) as e:
         return f'Could not turn on automatic updates ({e}). You can turn them on in Claude Code: /plugin, Marketplaces, legion.'
@@ -112,15 +138,22 @@ def step_plugins(ctx: Context) -> Outcome:
     if todo: ui.say("Adding the Legion plugin and its helpers: your crew's agents, skills and safety checks.")
     bad_markets, failed, wrong = set(), [], []
     for m, have_src in cli.marketplace_sources().items():
+        ref = update_check.split_ref(sources[m])[1] if m == 'legion' else None
+        if ref and same_source(have_src, sources[m]) and not update_check.split_ref(have_src)[1]:
+            notes.append(f"Your Legion install follows GitHub's default branch, not {ref}. "
+                         f'To move it to {ref}: legion uninstall, then run the installer again.')
         if m in sources and m not in adds and any(p.endswith('@' + m) for p in todo) and not same_source(have_src, sources[m]):
             bad_markets.add(m)
             wrong.append(f'the marketplace "{m}" already points to {have_src}, but Legion expects {sources[m]}. '
                          f'To fix it, run: claude plugin marketplace remove {m}  then run the installer again')
+    repin = repin_saved_source(ctx, sources['legion']) if 'legion' in adds else ''
+    if repin: notes.append(repin)
     added_markets, installed = [], []
     for m in adds:
         if m not in sources or cli.marketplace_add(sources[m]).code != 0:
             bad_markets.add(m)
             failed.append(f'marketplace {m}')
+            if m == 'legion' and repin is None: notes.append('If this keeps failing, run legion uninstall, then the installer again.')
         else: added_markets.append(m)
     for pid in todo:
         if pid.rsplit('@', 1)[1] in bad_markets: continue

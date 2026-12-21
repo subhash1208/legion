@@ -1,4 +1,4 @@
-"""Once-a-day check for a newer Legion on the default branch, said once per version. Never raises."""
+"""Once-a-day check for a newer Legion on the branch the source names (main by default), said once per version. Never raises."""
 from __future__ import annotations
 import json, math, re, time, urllib.request
 from pathlib import Path
@@ -7,10 +7,20 @@ from typing import Callable, Mapping
 from .floor import write_json_atomic
 from .routing_apply import _parse, _version
 
-URL = 'https://raw.githubusercontent.com/{repo}/main/.claude-plugin/plugin.json'
+URL = 'https://raw.githubusercontent.com/{repo}/{ref}/.claude-plugin/plugin.json'
 DAY = 24 * 60 * 60
 OFF_VARS = ('LEGION_NO_UPDATE_CHECK', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_UPDATES')
 REPO = re.compile(r'^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$')
+REF = re.compile(r'^(?!.*\.\.)(?!/)[A-Za-z0-9_./-]+$')
+
+
+def split_ref(source: str) -> tuple[str, str | None]:
+    """(repo, ref) from 'owner/repo#ref' or 'owner/repo@ref' as Claude Code reads them; ref is None when there is none."""
+    for sep in '#@':
+        repo, found, ref = source.partition(sep)
+        # a local folder may hold '#' or '@' itself; '@' after a URL is the git@host form, not a ref
+        if found and ref and sep not in ref and (REPO.match(repo) or (sep == '#' and repo.startswith(('http', 'git')))): return repo, ref
+    return source, None
 
 
 def _fetch(url: str) -> str:
@@ -30,16 +40,19 @@ def _state(path: Path) -> dict:
 
 def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: float | None, fetch: Callable[[str], str]) -> list[str]:
     if any(env.get(v) for v in OFF_VARS): return []
-    try: repo = json.loads((plugin_root / 'installer' / 'data' / 'plugins.json').read_text(encoding='utf-8')).get('legion_marketplace_source')
+    try: source = json.loads((plugin_root / 'installer' / 'data' / 'plugins.json').read_text(encoding='utf-8')).get('legion_marketplace_source')
     except (OSError, ValueError, AttributeError): return []
-    if not isinstance(repo, str) or not REPO.match(repo): return []
+    if not isinstance(source, str): return []
+    repo, ref = split_ref(source)
+    ref = ref or 'main'
+    if not REPO.match(repo) or not REF.match(ref): return []
     path = legion_home / 'update-check.json'
     old = _state(path)
     state = dict(old)
     now = time.time() if now is None else now
     if now - state.get('checked', 0) >= DAY:
         try:
-            latest = json.loads(fetch(URL.format(repo=repo)))['version']
+            latest = json.loads(fetch(URL.format(repo=repo, ref=ref)))['version']
             if isinstance(latest, str): state['latest'] = latest
         except Exception:  # offline or a bad reply: keep the last known version, and do not retry until tomorrow
             pass

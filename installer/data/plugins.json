@@ -1,5 +1,5 @@
 {
-  "legion_marketplace_source": "subhash1208/legion",
+  "legion_marketplace_source": "subhash1208/legion#main",
   "marketplaces": {
     "claude-plugins-official": "anthropics/claude-plugins-official"
   },

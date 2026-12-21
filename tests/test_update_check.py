@@ -123,7 +123,20 @@ class UpdateCheck(unittest.TestCase):
         self.set_repo('my.org/legion-tools_2')
         fake = Fake()
         self.check(fake)
-        self.assertEqual(fake.urls, [uc.URL.format(repo='my.org/legion-tools_2')])
+        self.assertEqual(fake.urls, [uc.URL.format(repo='my.org/legion-tools_2', ref='main')])
+
+    def test_check_pinned_source_fetches_its_ref(self):
+        self.set_repo('subhash1208/legion#dev')
+        fake = Fake()
+        self.check(fake)
+        self.assertEqual(fake.urls, [uc.URL.format(repo='subhash1208/legion', ref='dev')])
+
+    def test_check_pinned_source_with_bad_ref_is_ignored_without_fetch(self):
+        for source in ('subhash1208/legion#a b', 'subhash1208/legion#a..b'):
+            self.set_repo(source)
+            fake = Fake()
+            self.assertEqual(self.check(fake), [], source)
+            self.assertEqual(fake.urls, [], source)
 
     def test_check_missing_or_broken_plugins_json_is_ignored(self):
         plugins = self.plugin / 'installer' / 'data' / 'plugins.json'
@@ -198,6 +211,43 @@ class UpdateCheck(unittest.TestCase):
         with mock.patch.object(uc.urllib.request, 'urlopen', return_value=io.BytesIO(b'\xff\xfe')):
             with self.assertRaises(UnicodeDecodeError):
                 uc._fetch('https://example.invalid/plugin.json')
+
+
+class SplitRef(unittest.TestCase):
+    def test_split_ref_bare_repo_has_no_ref(self):
+        self.assertEqual(uc.split_ref('o/r'), ('o/r', None))
+
+    def test_split_ref_hash_or_at_names_the_ref(self):
+        self.assertEqual(uc.split_ref('o/r#main'), ('o/r', 'main'))
+        self.assertEqual(uc.split_ref('o/r@main'), ('o/r', 'main'))
+
+    def test_split_ref_https_url_with_hash(self):
+        self.assertEqual(uc.split_ref('https://github.com/o/r#main'), ('https://github.com/o/r', 'main'))
+
+    def test_split_ref_ssh_url_is_not_split_on_at(self):
+        ssh = 'git' + '@' + 'github.com:o/r.git'
+        self.assertEqual(uc.split_ref(ssh), (ssh, None))
+
+    def test_split_ref_windows_path_is_not_split(self):
+        for path in (r'C:\dev\legion', r'D:\Work\app\legion@main'):
+            self.assertEqual(uc.split_ref(path), (path, None), path)
+
+    def test_split_ref_local_path_with_hash_is_not_split(self):
+        self.assertEqual(uc.split_ref('D:/w/C#/legion'), ('D:/w/C#/legion', None))
+
+    def test_split_ref_two_hashes_or_empty_ref_is_not_split(self):
+        self.assertEqual(uc.split_ref('a#b#c'), ('a#b#c', None))
+        self.assertEqual(uc.split_ref('o/r#'), ('o/r#', None))
+
+
+class RefPattern(unittest.TestCase):
+    def test_ref_accepts_branch_and_tag_names(self):
+        for ref in ('main', 'develop', 'release/0.3', 'v1.2.3', 'feat_x-1'):
+            self.assertIsNotNone(uc.REF.match(ref), ref)
+
+    def test_ref_rejects_dotdot_spaces_and_leading_slash(self):
+        for ref in ('a..b', '..', 'ma in', 'a b/c', '/main'):
+            self.assertIsNone(uc.REF.match(ref), repr(ref))
 
 
 if __name__ == '__main__':
