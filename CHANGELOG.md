@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4
+
+- New: `python tools/bump_version.py patch` or `feature` raises the plugin version and adds its CHANGELOG section.
+- New: a PR into main fails unless its plugin version is higher than main's and its CHANGELOG has a section for it.
+- The installer scripts are checked in CI: shellcheck for install.sh and hooks/run.sh, PSScriptAnalyzer for install.ps1. The checks report warnings and errors.
+- A small fix in install.ps1's test switch.
+- Dependabot opens weekly PRs to keep the GitHub actions used by CI up to date.
+
 ## 0.3.3
 
 - The safety check no longer asks about `sed` when it only prints lines (such as `sed -n 1,60p file`), and treats `sed -i` or a script file as a write.
