@@ -23,6 +23,7 @@ CONFIRM = 'Type yes to remove the parts above: '
 CLOSE = ("Close every Claude Code window first: an open one keeps Legion's helper tools running and its folder "
          'cannot be deleted.')
 LEFT = 'Left alone: {} (you had it before Legion, or Legion cannot tell).'
+LEFT_HINT = 'To remove one yourself: claude plugin uninstall <name>, or claude mcp remove <name> -s user for a helper tool.'
 
 
 def _fold(value) -> str:
@@ -224,6 +225,7 @@ def uninstall(env, stdin, *, all_: bool, dry_run: bool, run: Runner, ask, confir
     if left:
         print()
         for line in left: print(line)
+        print(LEFT_HINT)
     print()
     print(CLOSE)
     if dry_run:

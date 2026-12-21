@@ -20,8 +20,10 @@ PLUGINS = r"\.claude[\\/]+plugins\b"
 LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 CAT = re.compile(r"(?:\S*[\\/])?cat(?:\.exe)?$", re.I)  # cat, /bin/cat, cat.exe
-LITERAL = " ~[{?}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
+LITERAL = " ~[{?*}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
+GLOB_CHARS = "*?[~"  # quoted in Bash (and Monitor) they are literal; PowerShell's cmdlets still glob them and expand a quoted ~
 MASK = 0xE000  # (not word or white-space characters, so a masked path is one word)
+EXPANSION_STAR = chr(MASK + 0x100)  # outside the mask range: mask_quoted leaves it, scan_text turns it back into *
 # An absolute path word (C:/x, /x, //unc): protected() resolves it exactly, so the bare-name check skips it. A word that starts
 # with ~, $HOME or ./ is not absolute. (Bash's $'..' text is decoded in shell_scan before any of this runs.)
 ABS = r"(?<![\w.~$%})\]" + chr(MASK) + "-" + chr(MASK + len(LITERAL) - 1) + r"])(?:[a-z]:[\\/]|[\\/]{1,2}[\w.$~])[^\s;&|<>(){}=,\"']*"
@@ -66,6 +68,11 @@ def writes_or_runs(names):
     return False
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
+PLAIN_VAR = r"\$\{\w+\}|\$env:\w+|\$\w+|%\w+%"  # $NAME, ${NAME}, $env:NAME, %NAME%: values, not commands
+QUOTE_TOKEN = r"\"[^\"]*\"|'[^']*'|[^;&|\n\"']+|[;&|\n]"  # a quoted run, plain text, or one separator
+# Text whose quoting the scanner may read differently from the shell: an escaped quote, a # comment that can hide a quote,
+# a lone CR (a PowerShell separator), and PowerShell's curly quotes (paired with ASCII ones by PowerShell)
+RISKY = r"\\['\"]|(?:^|(?<=[\s;&|(]))#|\r|[\u2018-\u201e]"  # a # starts a comment only at a word start
 # Read-only listings of tools, matched by their leading words (any words may follow).
 LISTINGS = {tuple(s.split()) for s in ("claude plugin list", "claude plugin marketplace list", "claude mcp list", "claude --version",
                                        "mise ls", "mise which", "mise --version", "which", "where", "command -v")}
@@ -242,13 +249,15 @@ def pin_cd(command, cwd):
 
 
 
-def mask_quoted(text):
+def mask_quoted(text, bash=True):
     """text with the spaces (and ~ [ { ? ...) inside quotes turned to control characters: a quoted path with spaces stays one word.
     Single quotes are fully literal. Double quotes still expand $ ` and %, so a double-quoted string that holds one masks the
-    spaces only (its braces and parentheses may belong to an expansion)."""
+    spaces only (its braces and parentheses may belong to an expansion). PowerShell keeps GLOB_CHARS unmasked for the same reason."""
     def mask(m):
         word = m.group(0)
         keep = " " if word[0] == '"' and re.search(r"[$`%]", word) else LITERAL
+        if not bash:
+            keep = "".join(c for c in keep if c not in GLOB_CHARS)
         return word.translate({ord(c): MASK + LITERAL.index(c) for c in keep})
     return re.sub(r"\"[^\"]*\"|'[^']*'", mask, text)
 
@@ -257,7 +266,7 @@ def unmask(text):
     return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
-def touched(text, cwd, masked=None):
+def touched(text, cwd, masked=None, trust_quotes=True):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
@@ -300,10 +309,11 @@ def touched(text, cwd, masked=None):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
             return MESSAGE
         soft = Ask(HOME_ASK_MESSAGE)
-    globbed = glob_words(text)
+    # a quoted * or [ is literal (Bash does not glob inside quotes); where the quoting is not trusted, the unmasked words count too
+    globbed = glob_words(masked) + ([] if trust_quotes else glob_words(text) + glob_words(flat))
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
         soft = soft or Ask(GLOB_MESSAGE)
-    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(flat)):
+    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(masked.replace("\\", ""))):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
@@ -333,11 +343,24 @@ def touched(text, cwd, masked=None):
 def read_only(command):
     """True only when every command in the line is a known reader and nothing is written or substituted."""
     command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
-    if re.search(r"[$`(){}]", command) or ">" in command or "<<" in command:  # substitution, script blocks, writes, heredocs
+    if re.search(RISKY, command):
+        return False  # the quote-aware split below cannot be trusted here
+    tokens = re.findall(QUOTE_TOKEN, command)
+    if sum(map(len, tokens)) != len(command):
+        return False  # an unclosed quote is the only character no token takes
+    plain = re.sub(PLAIN_VAR, "", command)  # a plain variable only reads a value; the rest is substitution or a write
+    if re.search(r"[$`(){}]", plain) or ">" in plain or "<<" in plain:  # substitution, script blocks, writes, heredocs
         return False
-    for part in re.split(r"[;&|\n]+", command):
+    parts = [""]
+    for tok in tokens:  # separators count only outside quotes
+        if tok in (";", "&", "|", "\n"):
+            parts.append("")
+        else:
+            parts[-1] += tok
+    for part in parts:
         words = re.sub(r"[\"']", "", part).split()
         if not words: continue
+        if re.search(r"[$%]", words[0]): return False  # a variable in command position can name any program
         names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
         if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
             return False
@@ -346,9 +369,9 @@ def read_only(command):
     return True
 
 
-def shell_reason(command, cwd):
+def shell_reason(command, cwd, bash=True):
     folders, scanned = pin_cd(command, cwd)
-    reasons = [shell_scan(scanned, folder) for folder in folders]
+    reasons = [shell_scan(scanned, folder, bash) for folder in folders]
     reason = next((r for r in reasons if r and not isinstance(r, Ask)), None) or next(filter(None, reasons), None)
     return None if reason is None or read_only(command) else reason
 
@@ -536,22 +559,22 @@ def decode_ansi(command):
     return "".join(out), bad
 
 
-def shell_scan(command, cwd):
-    reasons = [scan_text(command, cwd)]
+def shell_scan(command, cwd, bash=True):
+    reasons = [scan_text(command, cwd, bash)]
     try:
         if "$'" in command:  # Bash decodes $'\x2e' before the command runs: judge the decoded text too
             decoded, bad = decode_ansi(command)
-            reasons.append(scan_text(decoded, cwd))
+            reasons.append(scan_text(decoded, cwd, bash))
             if bad:
                 reasons.append(Ask(GLOB_MESSAGE))  # unsure, so ask
         if "$'" in command or re.search(r"\\[xuUN0-7]", command):
-            reasons.extend(decoded_copy_reasons(command, cwd))
+            reasons.extend(decoded_copy_reasons(command, cwd, bash))
     except (ValueError, OverflowError):
         reasons.append(Ask(GLOB_MESSAGE))
     return pick(reasons)
 
 
-def decoded_copy_reasons(command, cwd):
+def decoded_copy_reasons(command, cwd, bash=True):
     """Asks (never blocks) from the whole text with every numeric or named escape decoded (\\x2e, \\56, \\0056, \\u{2e}, \\N{FULL
     STOP}) and each $' turned into a plain quote. Any program may decode escapes (bash -c, python -c, printf | xargs), so this
     guess is made whatever runs: the full scan of the copy, and a path check on each of its words (a quoted path stays whole)."""
@@ -561,26 +584,30 @@ def decoded_copy_reasons(command, cwd):
         if copy == command:
             continue
         copy = re.sub(r"\x00[^\s\"']*", "", copy)  # a word ends at a NUL, as Bash cuts it; a NUL in a path breaks realpath on 3.9
-        found = scan_text(copy, cwd)  # (an echo -e \0NNN octal is the second copy)
+        found = scan_text(copy, cwd, bash)  # (an echo -e \0NNN octal is the second copy)
         out.append(Ask(found) if found else None)
-        for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy)):
+        for word in re.split(r"[\s;&|<>(){}=,]+", mask_quoted(copy, bash)):
             word = unmask(re.sub(r"\\\"|[\"']", "", word))  # \" is one quote to Bash: drop it whole, as scan_text's strip does
             if re.search(r"[\\/]", word) and (reason := protected(word, cwd)):
                 out.append(Ask(reason))
     return out
 
 
-def scan_text(command, cwd):
+def scan_text(command, cwd, bash=True):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $(..)) may hide one
-    def expand(text):
-        while text != (text := re.sub(EXPANSION, "*", text)): pass  # innermost first, until none is left
-        return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", "*", text)
+    def expand(text, star="*"):
+        while text != (text := re.sub(EXPANSION, star, text)): pass  # innermost first, until none is left
+        return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", star, text)
 
     def strip(text):  # \" is one quote to Bash (in or out of double quotes): drop it whole, not leave a backslash behind
         return re.sub(r"\\\"|[\"'`]", "", text)
     _, unparsed, expanded = expand(command)
-    found = [touched(strip(command), cwd, strip(mask_quoted(command))), touched(expanded, cwd, mask_quoted(expanded))]
+    # the * that stands for an expansion is marked while masking, so a quoted "$(x)" still leaves a real glob
+    _, _, marked = expand(command, EXPANSION_STAR)
+    masked_expanded = mask_quoted(marked, bash).replace(EXPANSION_STAR, "*")
+    trust = not re.search(RISKY, command)
+    found = [touched(strip(command), cwd, strip(mask_quoted(command, bash)), trust), touched(expanded, cwd, masked_expanded, trust)]
     reason = pick(found)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
@@ -625,7 +652,7 @@ def check(tool, args, data):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
     command = without_messages(shell_command(tool, args))
-    return pick([security_reason(command), shell_reason(command, cwd)])
+    return pick([security_reason(command), shell_reason(command, cwd, tool != "PowerShell")])
 
 
 run_guard("settings-guard", check)

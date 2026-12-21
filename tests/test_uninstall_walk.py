@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from uninstall_support import SKILL_MARK, Sandbox  # noqa: E402
 from fake_claude import FakeClaude  # noqa: E402
 from installer import floor  # noqa: E402
+from installer.uninstall import LEFT_HINT  # noqa: E402
 
 LEFT_MEMORY = 'Left alone: memory (you had it before Legion, or Legion cannot tell).'
 LEFT_CONTEXT7 = 'Left alone: context7 (you had it before Legion, or Legion cannot tell).'
@@ -166,6 +167,25 @@ class WalkParts(Sandbox):
         with self.assertLogs('installer.receipt', 'WARNING'):
             parts, _ = self.build(FakeClaude(plugins=['legion@legion']))
         self.assertEqual([p.key for p in parts], ['plugins', 'home'])
+
+
+class LeftHintPrinted(Sandbox):
+    def test_left_hint_printed_once_after_the_left_alone_lines(self):
+        self.make_legion()
+        fake = FakeClaude(plugins=['legion@legion', 'context7@claude-plugins-official'],
+                          marketplaces=['legion', 'claude-plugins-official'])
+        r = self.uninstall_run(fake, dry_run=True)
+        lines = r.out.splitlines()
+        self.assertIn('  1. ', r.out)
+        self.assertEqual(lines.count(LEFT_HINT), 1)
+        self.assertLess(lines.index(LEFT_CONTEXT7), lines.index(LEFT_HINT))
+
+    def test_left_hint_absent_when_nothing_is_left_alone(self):
+        self.make_legion()
+        fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
+        r = self.uninstall_run(fake, dry_run=True)
+        self.assertIn('  1. ', r.out)
+        self.assertNotIn(LEFT_HINT, r.out)
 
 
 if __name__ == '__main__':
