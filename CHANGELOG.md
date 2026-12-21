@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- The safety check no longer blocks harmless commands that only mention security in a file name.
+- When it cannot read part of a security command, it asks you instead of blocking.
+
 ## 0.3.0
 
 - New: `legion uninstall` removes what Legion installed, asking about each part (or `--all`). Your project run files stay, and anything you had before Legion is left alone.
