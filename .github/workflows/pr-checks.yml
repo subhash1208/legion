@@ -72,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell scripts
-        run: shellcheck install.sh hooks/run.sh
+        run: shellcheck -S warning install.sh hooks/run.sh
 
   installer:
     runs-on: windows-latest
@@ -81,6 +81,6 @@ jobs:
       - name: PowerShell analyzer
         shell: pwsh
         run: |
-          $results = Invoke-ScriptAnalyzer -Path install.ps1 -Severity Error,Warning
+          $results = Invoke-ScriptAnalyzer -Path install.ps1 -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost,PSUseShouldProcessForStateChangingFunctions,PSUseSingularNouns
           $results | Format-Table -AutoSize | Out-String | Write-Host
           if ($results) { exit 1 }

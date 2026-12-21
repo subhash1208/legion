@@ -19,7 +19,7 @@ $ClaudeDocs = 'https://code.claude.com/docs/en/setup'
 
 function Test-Cmd([string]$Name) {
     # LEGION_FAKE_MISSING is for tests only: it replaces the real lookup.
-    if ($env:LEGION_FAKE_MISSING -ne $null -and $env:LEGION_FAKE_MISSING -ne '') {
+    if ($env:LEGION_FAKE_MISSING) {
         return -not (($env:LEGION_FAKE_MISSING -split ',') -contains $Name)
     }
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
