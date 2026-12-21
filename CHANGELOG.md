@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- The safety check no longer blocks quoted search patterns such as ".*", or searches whose pattern holds a | inside quotes.
+- The safety check no longer blocks read-only commands that use a plain variable such as $HOME.
+- `legion uninstall` now says how to remove a part it leaves alone.
+
 ## 0.3.1
 
 - The safety check no longer blocks harmless commands that only mention security in a file name.
