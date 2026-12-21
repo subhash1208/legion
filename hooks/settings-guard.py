@@ -593,6 +593,8 @@ def scan_text(command, cwd):
 LEGION_SECURITY = r"(?:\blegion(?:\.cmd)?|\blegion_cli)\s+security\s+(automatic|sandboxed|manual)\b"
 RANK = {"automatic": 0, "sandboxed": 1, "manual": 2}
 SECURITY_MESSAGE = "Loosening security is done only by you, in your own terminal: legion security <mode>."
+SECURITY_ASK_MESSAGE = ("This command mentions legion security with a part Legion cannot read ($, `, {, % or brackets), "
+                        "so it cannot tell whether it loosens security. Allow it only if it does not change Legion's security mode.")
 
 
 def security_reason(command):
@@ -604,10 +606,11 @@ def security_reason(command):
         current = None
     floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
     flat = re.sub(r"[\"'`\\]", "", command)  # quotes, escapes
+    # `security` as a whole word only, so file names like installer/security.py do not count
     # fail closed: a security command with a shell expansion ($X, $(..), {a,b}, %X%) has a target the guard can't read
-    if re.search(r"\blegion(?:\.cmd)?\b|\blegion_cli\b", flat, re.I) and re.search(r"\bsecurity\b", flat, re.I) and \
-            re.search(r"[$`{%]|\(", command):
-        return SECURITY_MESSAGE
+    if re.search(r"\blegion(?:\.cmd)?\b|\blegion_cli\b", flat, re.I) and \
+            re.search(r"(?<![\w./\\-])security(?![\w./\\-])", flat, re.I) and re.search(r"[$`{%]|\(", command):
+        return Ask(SECURITY_ASK_MESSAGE)
     for target in re.findall(LEGION_SECURITY, flat, re.I):
         if RANK[target.lower()] < floor:
             return SECURITY_MESSAGE
@@ -622,7 +625,7 @@ def check(tool, args, data):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
     command = without_messages(shell_command(tool, args))
-    return security_reason(command) or shell_reason(command, cwd)
+    return pick([security_reason(command), shell_reason(command, cwd)])
 
 
 run_guard("settings-guard", check)

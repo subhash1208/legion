@@ -240,7 +240,7 @@ class ChecklistTest(unittest.TestCase):
         keys = ['Trials report passed', 'tools/export_public.py', 'CODEOWNERS',
                 'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
                 'CLA Assistant', 'Make the repo public', 'cloud session', 'Raise the version in .claude-plugin/plugin.json',
-                'Tag `v0.3.0`']
+                'Tag `v0.3.1`']
         self.assertEqual(len(items), 12)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
