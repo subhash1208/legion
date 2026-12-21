@@ -47,6 +47,7 @@ class CloudTest(unittest.TestCase):
         fake = Fake(node='v22.11.0')
         self.cloud(fake)
         self.assertIn('legion', fake.marketplaces)
+        self.assertEqual(fake.refs.get('legion'), 'main')
         self.assertEqual(set(PLUGINS['mandatory']), set(fake.plugins))
 
     def test_cloud_pins_python3(self):
@@ -102,7 +103,7 @@ class CloudShTest(tbs.BootstrapTest):
 class CloudDocsTest(unittest.TestCase):
     def test_cloud_doc_has_setup_script(self):
         t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
-        self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 https://github.com/subhash1208/legion /tmp/legion', t)
+        self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion', t)
         self.assertIn('sh /tmp/legion/install.sh --cloud', t)
         self.assertIn('/legion:start', t)
         self.assertIn('will not start', t)

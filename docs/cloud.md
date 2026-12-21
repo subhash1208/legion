@@ -16,15 +16,15 @@ In your cloud environment settings, find the box called "Setup script" and paste
 
 ```
 rm -rf /tmp/legion
-git clone --depth 1 https://github.com/subhash1208/legion /tmp/legion
+git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion
 sh /tmp/legion/install.sh --cloud
 ```
 
 What each line does:
 
 1. `rm -rf /tmp/legion` removes an old copy, if there is one, so the next line cannot fail on a folder that already exists.
-2. `git clone --depth 1 ... /tmp/legion` downloads a copy of Legion into a temporary folder on the cloud computer.
-   `--depth 1` fetches only the newest version, which is faster. Nothing is added to your project.
+2. `git clone --depth 1 --branch main ... /tmp/legion` downloads a copy of Legion into a temporary folder on the cloud computer.
+   `--branch main` takes the released version, and `--depth 1` fetches only its newest copy, which is faster. Nothing is added to your project.
 3. `sh /tmp/legion/install.sh --cloud` runs Legion's installer in cloud mode. It asks you nothing and installs no
    programs, because the cloud computer already has Git, Python and Claude Code. It adds Legion and its helper plugins to Claude Code
    and sets up Legion's safety rules. The two optional helpers (memory and step-by-step thinking) are skipped, because

@@ -23,10 +23,11 @@ class ClaudeCli:
         return self._names(['plugin', 'marketplace', 'list', '--json'], 'name')
 
     def marketplace_sources(self) -> dict[str, str]:
-        """Marketplace name -> where it points (repo, path or url, else source). Unreadable output gives {}."""
+        """Marketplace name -> where it points (repo, path or url, else source), plus '#ref' when pinned. Unreadable output gives {}."""
         r = self.run.run(['claude', 'plugin', 'marketplace', 'list', '--json'])
         try:
-            return {str(x['name']): str(x.get('repo') or x.get('path') or x.get('url') or x['source']) for x in json.loads(r.out)} if r.code == 0 else {}
+            return {str(x['name']): str(x.get('repo') or x.get('path') or x.get('url') or x['source']) + (f'#{x["ref"]}' if x.get('ref') else '')
+                    for x in json.loads(r.out)} if r.code == 0 else {}
         except (ValueError, KeyError, TypeError):
             return {}
 

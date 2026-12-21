@@ -35,7 +35,7 @@ previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mi
 the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing). It does not
+subhash1208/legion#main`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing). It does not
 set Legion's safety floor or security mode, add the `legion` command to your own terminal, or add the memory and thinking
 tools; the one command above sets up everything. Without Python 3.9 or newer, Legion blocks actions until you run the installer or turn it off with
 `claude plugin disable legion`.
