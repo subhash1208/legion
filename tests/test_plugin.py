@@ -17,7 +17,10 @@ def commands():
 class PluginTest(unittest.TestCase):
     def test_manifest(self):
         m = load('.claude-plugin/plugin.json')
-        self.assertEqual((m['name'], m['license'], m['version']), ('legion', 'Apache-2.0', '0.3.3'))
+        self.assertEqual((m['name'], m['license']), ('legion', 'Apache-2.0'))
+        self.assertRegex(m['version'], r'^\d+\.\d+\.\d+$')
+        headings = [line.rstrip() for line in (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').splitlines()]
+        self.assertIn(f"## {m['version']}", headings)
 
     def test_helper_plugins_come_with_the_plugin(self):
         listed = {p['name'] for p in load('.claude-plugin/marketplace.json')['plugins']}

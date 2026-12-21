@@ -1,4 +1,4 @@
-# Release checklist: 0.3.3
+# Release checklist
 
 Work through these in order. Each step needs the one before it.
 
@@ -12,5 +12,5 @@ Work through these in order. Each step needs the one before it.
 8. No CLA for the first release: contributions come in under Apache 2.0 section 5 (see CONTRIBUTING.md). If a CLA is wanted later, install the CLA Assistant app and link it. [CLA: a contributor agreement that lets the owner accept outside contributions.]
 9. Make the repo public. This needs the owner's yes at that moment.
 10. Open a real cloud session with the setup script from [docs/cloud.md](cloud.md); confirm Legion's commands appear and a safety check blocks a test command. Then start a second session and confirm Legion is still there and current. In a session, check that `whoami` and `HOME` match where the install wrote, so `~/.claude` has the plugins and `~/.legion/python` is readable. If plugins installed by a setup script do not reach the session, the fallback is a SessionStart hook in the user's project (decided then). Do not use the Plugins page on claude.ai for this: it skips Legion because of its `bin/` folder.
-11. Raise the version in .claude-plugin/plugin.json for every release, or `claude plugin update` keeps the old copy. Users also re-run the installer, which refreshes the legion command's copy in ~/.legion/app.
-12. Tag `v0.3.3` on `main`.
+11. Raise the version in .claude-plugin/plugin.json for every release, or `claude plugin update` keeps the old copy. Run `python tools/bump_version.py patch` for fixes only, or `python tools/bump_version.py feature` for anything new a user can use. It also adds the CHANGELOG section, which you fill in. The release PR's first line says which one and why. Users also re-run the installer, which refreshes the legion command's copy in ~/.legion/app.
+12. Tag `v<version>` on `main`, where <version> is the one in .claude-plugin/plugin.json.

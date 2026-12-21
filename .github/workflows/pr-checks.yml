@@ -44,6 +44,15 @@ jobs:
       - name: Public content
         run: python tools/check_public.py 2>&1 | tee -a checks.log
 
+      - name: Version
+        if: github.base_ref == 'main'
+        env:
+          BASE_REF: ${{ github.base_ref }}  # via env, never inline: branch names are untrusted
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          git show FETCH_HEAD:.claude-plugin/plugin.json > "$RUNNER_TEMP/base-plugin.json"
+          python tools/check_version.py "$RUNNER_TEMP/base-plugin.json" 2>&1 | tee -a checks.log
+
       - name: Comment on failure
         if: failure() && github.event.pull_request.head.repo.full_name == github.repository
         env:
@@ -57,3 +66,21 @@ jobs:
             echo '```'
           } > comment.md
           gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shell scripts
+        run: shellcheck install.sh hooks/run.sh
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: PowerShell analyzer
+        shell: pwsh
+        run: |
+          $results = Invoke-ScriptAnalyzer -Path install.ps1 -Severity Error,Warning
+          $results | Format-Table -AutoSize | Out-String | Write-Host
+          if ($results) { exit 1 }
