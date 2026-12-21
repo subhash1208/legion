@@ -17,7 +17,10 @@ from _hooklib import Ask, run_guard, shell_command
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-LEGION_VAR = r"\bLEGION_HOME\b"  # Legion's folder by its variable
+LEGION_VAR = r"\$\{?(?:env:)?LEGION_HOME\b|%LEGION_HOME%"  # Legion's folder by a variable that expands to it
+LEGION_BARE = r"\bLEGION_HOME\b"  # the name alone: a search pattern or a prose mention, asked rather than blocked
+LEGION_NAME_ASK = ("This command names LEGION_HOME, the setting for Legion's private folder. "
+                   "Allow it only if it does not change files in that folder.")
 LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
 CAT = re.compile(r"(?:\S*[\\/])?cat(?:\.exe)?$", re.I)  # cat, /bin/cat, cat.exe
 LITERAL = " ~[{?*}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
@@ -52,24 +55,57 @@ HOME_ASK_MESSAGE = ("This command changes folders and names .legion, so Legion c
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
            "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
-           "rg", "find"}
+           "rg", "find", "sed"}
 FIND_WRITES = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint")  # find's actions that write or run
 RG_PREPROCESSOR = ("--pre", "--pre-glob")  # rg runs a program with these
+SED_FLAGS = r"-[nrsuzE]+"  # short flags that only change output or parsing (-i, -f and attached scripts are not here)
+SED_LONG = ("--quiet", "--silent", "--regexp-extended", "--separate", "--unbuffered", "--null-data", "--posix", "--debug")
+SED_PRINT = re.compile(r"\d+(,\d+)?p")  # a line or a range of digits, then p: prints, writes nothing (a $ could be a shell variable)
 
 
-def writes_or_runs(names):
-    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre. Pagers (less, more) are not
-    readers at all: less can write a log file (--log-file, -o)."""
+def sed_prints(args):
+    """True when sed's arguments only print lines: no in-place edit, no script file, and every script is a print of a line range."""
+    scripts, operands, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a in ("-e", "--expression"):
+            if i == len(args):
+                return False
+            scripts.append(args[i])
+            i += 1
+        elif a.startswith("--expression="):
+            scripts.append(a.split("=", 1)[1])
+        elif re.fullmatch(SED_FLAGS, a) or a in SED_LONG:
+            continue
+        elif a.startswith("-"):
+            return False  # -i, -f, --in-place, --file, anything unknown
+        else:
+            operands.append(a)
+    if not scripts:
+        if not operands:
+            return False
+        scripts.append(operands.pop(0))
+    return all(SED_PRINT.fullmatch(s) for s in scripts)
+
+
+def writes_or_runs(names, words):
+    """True when a reader's option writes a file or runs a program: find's actions, rg's --pre, sed's in-place edit or script
+    file. `names` is casefolded, `words` keeps its case (sed's -E is not -e). Pagers (less, more) are not readers at all:
+    less can write a log file (--log-file, -o)."""
     tool, args = names[0], names[1:]
     if tool == "find":
         return any(a.startswith(FIND_WRITES) for a in args)
     if tool == "rg":
         return any(a == p or a.startswith(p + "=") for a in args for p in RG_PREPROCESSOR)
+    if tool == "sed":
+        return not sed_prints(words[1:])
     return False
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
 PLAIN_VAR = r"\$\{\w+\}|\$env:\w+|\$\w+|%\w+%"  # $NAME, ${NAME}, $env:NAME, %NAME%: values, not commands
 QUOTE_TOKEN = r"\"[^\"]*\"|'[^']*'|[^;&|\n\"']+|[;&|\n]"  # a quoted run, plain text, or one separator
+QUOTED_RUN = r"\"[^\"]*\"|'[^']*'"
 # Text whose quoting the scanner may read differently from the shell: an escaped quote, a # comment that can hide a quote,
 # a lone CR (a PowerShell separator), and PowerShell's curly quotes (paired with ASCII ones by PowerShell)
 RISKY = r"\\['\"]|(?:^|(?<=[\s;&|(]))#|\r|[\u2018-\u201e]"  # a # starts a comment only at a word start
@@ -285,6 +321,8 @@ def touched(text, cwd, masked=None, trust_quotes=True):
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
+    if re.search(LEGION_BARE, text, re.I) or re.search(LEGION_BARE, flat, re.I):
+        soft = Ask(LEGION_NAME_ASK)  # a later block still wins: block reasons are returned directly
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
     # (git commit and gh message text is blanked earlier, in check(), so prose is not read here as a path)
     if re.search(DEVICE, text, re.I) or re.search(DEVICE, re.sub(r"\\(.)", r"\1", text), re.I):
@@ -348,6 +386,8 @@ def read_only(command):
     tokens = re.findall(QUOTE_TOKEN, command)
     if sum(map(len, tokens)) != len(command):
         return False  # an unclosed quote is the only character no token takes
+    if any("\n" in tok for tok in tokens if tok[:1] in QUOTES):
+        return False  # a newline inside quotes starts a new command for sed and other programs, though this split sees one
     plain = re.sub(PLAIN_VAR, "", command)  # a plain variable only reads a value; the rest is substitution or a write
     if re.search(r"[$`(){}]", plain) or ">" in plain or "<<" in plain:  # substitution, script blocks, writes, heredocs
         return False
@@ -364,7 +404,9 @@ def read_only(command):
         names = tuple([re.split(r"[\\/]", words[0])[-1].casefold().removesuffix(".exe")] + [w.casefold() for w in words[1:]])
         if names[0] not in READERS and not any(names[:len(listing)] == listing for listing in LISTINGS):
             return False
-        if writes_or_runs(names):
+        if names[0] == "sed" and any(re.search(r"\s", q) for q in re.findall(QUOTED_RUN, part)):
+            return False  # a quoted sed script with a space holds more than one command, which the word split does not see
+        if writes_or_runs(names, words):
             return False
     return True
 

@@ -68,6 +68,7 @@ def parse(argv):
     sec.add_argument('mode', nargs='?', choices=list(security.RANK) + ['forget', 'rules'])
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sec.add_argument('--all', action='store_true', help='with forget: clear the saved approvals of every project')
+    sec.add_argument('rule', nargs='?', metavar='rule', help='with forget: clear only this rule (its number from legion security rules, or its text)')
     sub.add_parser('run', help='drive a lifecycle run: legion run --help')
     sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
     sub.add_parser('deploy', help='record where this project is live: legion deploy --help')
@@ -216,9 +217,22 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if args.cmd == 'profile':
         return set_fields(home, args.pairs) if args.action == 'set' else show(home)
     if args.cmd == 'security':
+        if args.rule is not None and args.mode != 'forget':
+            print('A rule goes only with forget: legion security forget <rule>')
+            return 2
+        if args.rule is not None and args.all:
+            print('Use either a rule or --all, not both.')
+            return 2
         if args.mode == 'forget':  # only tightens (drops remembered approvals), so Claude may run it too
             from engine import asks
             project = args.project or Path(env.get('CLAUDE_PROJECT_DIR') or os.getcwd())
+            if args.rule is not None:
+                lines = asks.forget_one(home, asks.project_key(project), args.rule)
+                if not lines:
+                    print(f'No saved rule matches {args.rule}. See them with: legion security rules')
+                    return 1
+                print('\n'.join(lines))
+                return 0
             count = asks.forget(home, asks.project_key(project), all_=args.all)
             print(f'Forgot {count} remembered approvals for all projects.' if args.all
                   else f'Forgot {count} remembered approvals for this project.')
