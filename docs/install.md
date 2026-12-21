@@ -134,6 +134,7 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 | `legion projects` | Lists the folders where Legion has been used and what it left there. Read-only. |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
+| `legion uninstall` | Removes what Legion installed, asking about each part. `--all` skips the questions; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
 | `legion --version` | Shows which Legion version you have |
 
 Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
@@ -162,9 +163,21 @@ it asks are in the [README](../README.md#setting-up-a-project).
 - It never weakens your security: it only adds safety rules, never removes yours, and keeps one backup of your settings
   (`settings.json.legion-backup`) before the first change.
 
+## Uninstalling
+Run `legion uninstall` in your own terminal, not inside Claude Code, and close every Claude Code window first.
+
+It lists the parts Legion installed and asks about each one. `legion uninstall --all` removes every part without asking.
+`legion uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
+installed (Git, mise, Node, Python, Claude Code) or only show the commands to remove them. To go ahead, type `yes`;
+anything else changes nothing.
+
+What stays: the `.legion` folder in each of your projects (your run files), and anything you had before Legion, or
+anything Legion cannot tell it installed.
+
 ## Undo
-Removing Legion does not remove Git, mise, Node, Python or Claude Code; remove those with the tool you installed them
-with. To undo Legion's own changes, do each step below. Each one is independent.
+The command above does these steps for you. If you want to do them by hand, or Legion's record is missing, this is
+what Legion changes. These steps do not remove Git, mise, Node, Python or Claude Code; `legion uninstall` offers to, or remove them with
+the tool you installed them with. Each step below is independent.
 
 - **Turn Legion off:** `claude plugin disable legion`. To remove a plugin completely, run `claude plugin uninstall`
   with its id from [What each step does](#what-each-step-does), for example `claude plugin uninstall legion@legion`.

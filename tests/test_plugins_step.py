@@ -19,17 +19,23 @@ atexit.register(SCRATCH.cleanup)
 KEEP = 'Keep Legion up to date automatically?'
 
 
-def go(fake, answers=(), interactive=False, home=None, **opts):
+def fresh_legion() -> str:
+    """A new LEGION_HOME per call, so the install record never carries over between tests."""
+    return tempfile.mkdtemp(dir=SCRATCH.name)
+
+
+def go(fake, answers=(), interactive=False, home=None, legion=None, **opts):
     said, answers = [], list(answers)
     ui = Ui(False, interactive, out=said.append, read=lambda q: answers.pop(0))
-    env = {'CLAUDE_CONFIG_DIR': str(home or SCRATCH.name)}
+    env = {'CLAUDE_CONFIG_DIR': str(home or SCRATCH.name), 'LEGION_HOME': legion or fresh_legion()}
     return plugins.step_plugins(Context(ui, fake, env, Options(**opts))), said
 
 
-def go_asking(fake, home, answer='n', **opts):
+def go_asking(fake, home, answer='n', legion=None, **opts):
     prompts = []
     ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answer)[1])
-    return plugins.step_plugins(Context(ui, fake, {'CLAUDE_CONFIG_DIR': str(home)}, Options(**opts))), prompts
+    env = {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': legion or fresh_legion()}
+    return plugins.step_plugins(Context(ui, fake, env, Options(**opts))), prompts
 
 
 class PluginsTest(unittest.TestCase):
@@ -162,7 +168,7 @@ class PluginsTest(unittest.TestCase):
         f = FakeClaude(plugins=['pstack@pstack-claude'], marketplaces=['pstack-claude'])
         prompts, answers = [], ['n', 'n']
         ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
-        plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name}, Options()))
+        plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name, 'LEGION_HOME': fresh_legion()}, Options()))
         self.assertEqual(len([q for q in prompts if 'Also install' in q]), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
 
@@ -208,6 +214,49 @@ class StepAutoUpdateTest(unittest.TestCase):
         o, prompts = go_asking(FakeClaude(), self.home, marketplace_source=r'C:\dev\legion')
         self.assertFalse([q for q in prompts if KEEP in q])
         self.assertNotIn('Automatic updates', o.message)
+
+
+class RecordTest(unittest.TestCase):
+    """The install record lists only what this run added, and never a dry run."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='legion-record-test-')
+        self.addCleanup(tmp.cleanup)
+        self.home, self.legion = Path(tmp.name) / 'claude', Path(tmp.name) / 'legion'
+        self.record = self.legion / 'installed.json'
+
+    def rec(self):
+        return json.loads(self.record.read_text(encoding='utf-8')) if self.record.exists() else {}
+
+    def test_plugins_and_marketplaces_recorded_only_when_added_now(self):
+        go(FakeClaude(plugins=['ponytail@legion'], marketplaces=['legion']), home=self.home, legion=str(self.legion))
+        self.assertEqual(set(self.rec()['plugins']), MANDATORY - {'ponytail@legion'})
+        self.assertEqual(self.rec()['marketplaces'], ['claude-plugins-official'])
+
+    def test_failed_plugin_install_not_recorded(self):
+        f = FakeClaude(fail=[('claude', 'plugin', 'install', 'ponytail@legion')])
+        go(f, home=self.home, legion=str(self.legion))
+        self.assertEqual(set(self.rec()['plugins']), MANDATORY - {'ponytail@legion'})
+
+    def test_failed_marketplace_add_not_recorded(self):
+        go(FakeClaude(fail=[('claude', 'plugin', 'marketplace', 'add')]), home=self.home, legion=str(self.legion))
+        self.assertNotIn('marketplaces', self.rec())
+        self.assertFalse([p for p in self.rec().get('plugins', []) if p.endswith('@legion')])
+
+    def test_dry_run_records_nothing(self):
+        go(FakeClaude(), home=self.home, legion=str(self.legion), dry_run=True)
+        self.assertFalse(self.record.exists())
+
+    def test_auto_update_recorded_when_legion_marketplace_is_new(self):
+        go_asking(FakeClaude(), self.home, legion=str(self.legion), auto_update=True)
+        self.assertIs(self.rec()['auto_update'], True)
+        self.assertNotIn('backup', self.rec())
+
+    def test_auto_update_on_existing_legion_entry_records_backup_not_flag(self):
+        self.home.mkdir()
+        (self.home / 'settings.json').write_text(json.dumps({'extraKnownMarketplaces': {'legion': {'source': {'source': 'github'}}}}), encoding='utf-8')
+        go_asking(FakeClaude(), self.home, legion=str(self.legion), auto_update=True)
+        self.assertNotIn('auto_update', self.rec())
+        self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.legion-backup')])
 
 
 

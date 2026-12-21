@@ -7,7 +7,8 @@ from .runner import DryRunner, Runner
 from .steps import Context, Options, Outcome, Status, Step
 from .ui import Ui
 
-from . import busy, command, floor, mcp, plugins, prereqs, security
+from . import busy, command, floor, mcp, plugins, prereqs, receipt, security
+from .paths import legion_home
 
 STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP, command.STEP]
 CLOSING = 'Open Claude Code anywhere and say hi.'
@@ -30,7 +31,22 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
     p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security')
     p.add_argument('--auto-update', action='store_true', help="turn on Claude Code's automatic updates for Legion")
+    # Sent by install.ps1 and install.sh: what they installed, so uninstall can remove exactly that.
+    p.add_argument('--installed', action='append', default=[], help=argparse.SUPPRESS)
+    p.add_argument('--path-added', action='append', default=[], help=argparse.SUPPRESS)
+    p.add_argument('--profile-added', default=None, help=argparse.SUPPRESS)
     return p.parse_args(argv)
+
+
+def tools_record(opts: Options) -> dict:
+    """The tools part of installed.json, built from the setup scripts' flags."""
+    tools: dict = {}
+    for item in opts.installed:
+        name, _, how = item.partition('=')
+        tools[name] = True if name == 'mise_tools' else how
+    if opts.path_added: tools['user_path'] = list(opts.path_added)
+    if opts.profile_added: tools['profile'] = opts.profile_added
+    return tools
 
 
 def line(o: Outcome, check_only: bool = False) -> str:
@@ -46,12 +62,15 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
     if args.cloud:  # the cloud computer has everything but Legion: never ask, and take the safest security mode
         args.yes, args.security = True, args.security or 'manual'
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
-                   args.marketplace_source or default_source(), args.security, args.cloud, args.auto_update)
+                   args.marketplace_source or default_source(), args.security, args.cloud, args.auto_update,
+                   tuple(args.installed), tuple(args.path_added), args.profile_added)
     ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
     runner = runner or Runner(busy=busy.busy_factory(sys.stdout, sys.stdout.isatty() and sys.stdin.isatty() and not args.cloud))
     if opts.dry_run:
         runner = DryRunner()
         ui.say('Nothing will be changed. This shows what would happen.')
+    else:
+        receipt.note(legion_home(env), tools=tools_record(opts))
     ctx = Context(ui, runner, env, opts)
     failed = False
     for n, step in enumerate(STEPS, 1):

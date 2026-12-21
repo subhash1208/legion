@@ -21,9 +21,13 @@ class McpStepTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name) / 'First Last' / '.legion'
 
-    def go(self, fake):
-        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'LEGION_HOME': str(self.home)}, Options())
+    def go(self, fake, **opts):
+        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'LEGION_HOME': str(self.home)}, Options(**opts))
         return mcp.step_mcp(ctx)
+
+    def rec(self):
+        p = self.home / 'installed.json'
+        return json.loads(p.read_text(encoding='utf-8')) if p.exists() else {}
 
     def adds(self, fake):
         return [a for a in fake.mutations if a[1:3] == ['mcp', 'add']]
@@ -106,6 +110,18 @@ class McpStepTest(unittest.TestCase):
         fake.mutations.clear()
         self.assertEqual(self.go(fake).status, Status.DONE)
         self.assertEqual([a[0] for a in fake.mutations], ['claude'])
+
+    def test_record_lists_only_servers_added_now(self):
+        self.go(FakeClaude(mcps=['memory']))
+        self.assertEqual(set(self.rec()['mcp']), set(mcp.load_servers()) - {'memory'})
+
+    def test_failed_registration_not_recorded(self):
+        self.go(FakeClaude(fail=[('claude', 'mcp', 'add')]))
+        self.assertNotIn('mcp', self.rec())
+
+    def test_dry_run_records_nothing(self):
+        self.assertEqual(self.go(FakeClaude(), dry_run=True).status, Status.DONE)
+        self.assertFalse((self.home / 'installed.json').exists())
 
 
 if __name__ == '__main__':

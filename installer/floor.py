@@ -3,9 +3,12 @@ from __future__ import annotations
 import copy, json, os, re, shutil, tempfile
 from pathlib import Path, PurePath
 
-from . import prereqs
+from . import prereqs, receipt
 from .paths import claude_home, legion_home
 from .steps import Context, Outcome, Status, Step
+
+
+LEGION_BACKUP = '.legion-backup'  # suffix of the settings copy kept before Legion first edits it
 
 
 class FloorError(Exception):
@@ -81,6 +84,31 @@ def merge_fork(settings: dict) -> tuple[dict, bool]:
     return out, True
 
 
+def unmerge_floor(settings: dict, rules: list[str]) -> tuple[dict, list[str]]:
+    """Settings without the given deny rules; an emptied deny list or permissions object is dropped. (settings, rules removed)"""
+    out = copy.deepcopy(settings)
+    perms = out.get('permissions')
+    if not isinstance(perms, dict) or not isinstance(perms.get('deny'), list): return out, []
+    deny = perms['deny']
+    removed = [r for r in dict.fromkeys(rules) if r in deny]
+    if not removed: return out, []
+    perms['deny'] = [r for r in deny if r not in rules]
+    if not perms['deny']: del perms['deny']
+    if not perms: del out['permissions']
+    return out, removed
+
+
+def unmerge_fork(settings: dict, force: bool) -> tuple[dict, bool]:
+    """Settings without the helper setting, when forced or still "0"; an emptied env object is dropped. (settings, whether removed)"""
+    out = copy.deepcopy(settings)
+    env = out.get('env')
+    if not isinstance(env, dict) or FORK_KEY not in env: return out, False
+    if not force and env[FORK_KEY] != '0': return out, False
+    del env[FORK_KEY]
+    if not env: del out['env']
+    return out, True
+
+
 def read_settings(path: Path) -> dict:
     """Missing or empty file is an empty object. Invalid JSON or a non-object raises FloorError."""
     if not path.exists(): return {}
@@ -130,9 +158,12 @@ def step_floor(ctx: Context) -> Outcome:
     done = []
     if added or fork:
         if not dry:
-            backup = path.with_name(path.name + '.legion-backup')
-            if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+            backup = path.with_name(path.name + LEGION_BACKUP)
+            if path.exists() and not backup.exists():
+                shutil.copy2(path, backup)
+                receipt.note(legion_home(ctx.env), backup=[str(backup)])
             write_json_atomic(path, merged)
+            receipt.note(legion_home(ctx.env), floor_rules=added, fork_env=fork or None)
     if added:
         done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
     if fork:

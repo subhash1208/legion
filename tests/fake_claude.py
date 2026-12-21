@@ -13,10 +13,13 @@ SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}
 
 
 class FakeClaude(Runner):
-    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None, mise_node=None):
+    def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None, mise_node=None,
+                 commands=None):
         self.plugins, self.marketplaces, self.mcps = list(plugins), list(marketplaces), list(mcps)
         # marketplace name -> source it points to; names not given default to their real public source
         self.sources = dict(sources or {})
+        # server name -> the command line `claude mcp get` shows for it; a server added by mcp add shows its command
+        self.commands = dict(commands or {})
         self.fail = {tuple(f) for f in fail}  # argv prefixes that exit 1
         self.node = node  # None means node is not installed
         self.mise_node = mise_node  # (absolute path, version) of the Node mise installed, or None
@@ -46,19 +49,32 @@ class FakeClaude(Runner):
             # a source like owner/repo names the marketplace by its repo name; tests may pre-seed or ignore this
             self.marketplaces.append(SOURCE_NAMES.get(rest[3]) or rest[3].replace('\\', '/').rstrip('/').split('/')[-1])
             return Result(0, '', '')
+        if rest[:3] == ['plugin', 'marketplace', 'remove']:
+            return self._drop(self.marketplaces, rest[3], 'marketplace')
+        if rest[:2] == ['plugin', 'uninstall']: return self._drop(self.plugins, rest[2], 'plugin')
         if rest[:2] == ['plugin', 'install']:
             self.plugins.append(rest[2])
             return Result(0, '', '')
         if rest[:2] == ['mcp', 'get']:
-            return Result(0, rest[2], '') if rest[2] in self.mcps else Result(1, '', f'No MCP server named "{rest[2]}"')
+            if rest[2] not in self.mcps: return Result(1, '', f'No MCP server named "{rest[2]}"')
+            return Result(0, f'{rest[2]}\n  Command: {self.commands.get(rest[2], rest[2])}\n', '')
+        if rest[:2] == ['mcp', 'remove']:
+            self.commands.pop(rest[2], None)
+            return self._drop(self.mcps, rest[2], 'MCP server')
         if rest[:2] == ['mcp', 'add']:
             # Like the real CLI: -e takes several values, so a name placed after -e is swallowed (an error).
             words = [w for w in rest[2:rest.index('--')] if w not in ('--scope', 'user')]
             if not words or words[0] == '-e':
                 return Result(1, '', 'Invalid environment variable format')
             self.mcps.append(words[0])
+            self.commands[words[0]] = ' '.join(rest[rest.index('--') + 1:])
             return Result(0, '', '')
         return Result(2, '', f'unexpected: {argv}')
+
+    def _drop(self, items, name, what):
+        if name not in items: return Result(1, '', f'No {what} named "{name}"')
+        items.remove(name)
+        return Result(0, '', '')
 
     def _json(self, data):
         return Result(0, 'not json' if self.garbage else json.dumps(data), '')

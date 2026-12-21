@@ -6,6 +6,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from engine import asks  # noqa: E402
 from installer import floor, security  # noqa: E402
 from installer.runner import DryRunner  # noqa: E402
 from installer.steps import Context, Options, Status  # noqa: E402
@@ -176,6 +177,56 @@ class SecurityStepTest(unittest.TestCase):
         o, _ = self.go(answers=['2'])
         self.assertEqual(o.status, Status.FAILED)
         self.assertEqual(self.settings.read_text(), '{oops')
+
+    def record(self):
+        return json.loads((self.legion / 'installed.json').read_text(encoding='utf-8'))
+
+    def test_step_records_absent_mode_key_on_empty_settings(self):
+        self.go(answers=['2'])
+        self.assertEqual(self.record()['security']['permissions.defaultMode'], {'absent': True})
+
+    def test_step_dry_run_records_nothing(self):
+        self.go(answers=['2'], dry_run=True)
+        self.assertFalse((self.legion / 'installed.json').exists())
+
+    def test_change_records_previous_value_and_backup(self):
+        self.put({'permissions': {'defaultMode': 'acceptEdits'}})
+        self.assertEqual(security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos')[0], 0)
+        self.assertEqual(self.record()['security'], {'permissions.defaultMode': {'before': 'acceptEdits'}})
+        self.assertEqual(self.record()['backup'], [str(self.claude / 'settings.json.legion-backup')])
+
+    def test_change_for_a_project_records_under_its_key_only(self):
+        proj = Path(self.tmp.name) / 'proj'
+        proj.mkdir()
+        code, _ = security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos', project=proj)
+        self.assertEqual(code, 0)
+        rec = self.record()
+        self.assertEqual(rec['project_security'], {asks.project_key(proj): {'permissions.defaultMode': {'absent': True}}})
+        self.assertNotIn('security', rec)
+
+    def test_change_user_level_records_security_not_project(self):
+        security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos')
+        self.assertNotIn('project_security', self.record())
+
+    def test_befores_absent_and_before_values(self):
+        old = {'permissions': {'defaultMode': 'auto'}}
+        new = {'permissions': {'defaultMode': 'default'}, 'sandbox': {'enabled': True}}
+        self.assertEqual(security.befores(old, new),
+                         {'permissions.defaultMode': {'before': 'auto'}, 'sandbox.enabled': {'absent': True}})
+
+    def test_befores_removed_key_records_its_old_value(self):
+        self.assertEqual(security.befores({'permissions': {'allow': ['x']}}, {}), {'permissions.allow': {'before': ['x']}})
+
+    def test_befores_null_old_value_is_still_recorded(self):
+        self.assertEqual(security.befores({'permissions': {'x': None}}, {}), {'permissions.x': {'before': None}})
+
+    def test_befores_unchanged_and_other_sections_ignored(self):
+        old = {'model': 'a', 'permissions': {'deny': ['x']}}
+        self.assertEqual(security.befores(old, {'model': 'b', 'permissions': {'deny': ['x']}}), {})
+
+    def test_befores_non_dict_section_counts_as_empty(self):
+        self.assertEqual(security.befores({'permissions': []}, {'permissions': {'defaultMode': 'default'}}),
+                         {'permissions.defaultMode': {'absent': True}})
 
 
 if __name__ == '__main__':

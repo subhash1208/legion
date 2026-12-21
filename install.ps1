@@ -14,6 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ShimsDir = '%LOCALAPPDATA%\mise\shims'
+$ClaudeBin = '%USERPROFILE%\.local\bin'
 $ClaudeDocs = 'https://code.claude.com/docs/en/setup'
 
 function Test-Cmd([string]$Name) {
@@ -124,9 +125,8 @@ function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {
 
 # Claude Code's installer puts claude.exe in %USERPROFILE%\.local\bin: make sure new terminals and this one find it.
 function Add-ClaudePath {
-    $dir = '%USERPROFILE%\.local\bin'
-    if (-not (Test-Path (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'claude.exe'))) { return $false }
-    $added = Add-UserPath $dir
+    if (-not (Test-Path (Join-Path ([Environment]::ExpandEnvironmentVariables($ClaudeBin)) 'claude.exe'))) { return $false }
+    $added = Add-UserPath $ClaudeBin
     Update-SessionPath
     return $added
 }
@@ -146,8 +146,9 @@ function Install-ClaudeCode {
     }
     try {
         Save-Download 'https://claude.ai/install.ps1' $tmp
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $tmp
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $tmp | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'the Claude Code installer failed' }
+        $script:ClaudeHow = 'script'
         return $true
     } catch {
         Write-Host "The official Claude Code installer did not work ($($_.Exception.Message))."
@@ -156,8 +157,8 @@ function Install-ClaudeCode {
     }
     if (Test-Cmd 'npm') {
         Write-Host 'Trying npm instead: npm install -g @anthropic-ai/claude-code'
-        & npm install -g '@anthropic-ai/claude-code'
-        if ($LASTEXITCODE -eq 0) { return $true }
+        & npm install -g '@anthropic-ai/claude-code' | Out-Host
+        if ($LASTEXITCODE -eq 0) { $script:ClaudeHow = 'npm'; return $true }
     }
     Write-Host "Problem: Claude Code could not be installed. Follow $ClaudeDocs and run this again."
     return $false
@@ -199,6 +200,8 @@ try {
     $needClaude = -not (Test-Cmd 'claude')
     $changed = $needGit -or $needMise -or $needClaude
     $tools = $false
+    $installed = @()   # NAME=HOW pairs for the Python installer's record
+    $pathAdded = @()
 
     if (($needGit -or $needMise) -and -not (Test-Cmd 'winget')) {
         Write-Host 'I need winget (Windows Package Manager) to install Git and mise, and it was not found.'
@@ -221,8 +224,8 @@ try {
 
     Write-Host 'Getting ready'
     Write-Host '  Legion needs Node 26 and Python 3.14 (mise provides them) and the mise folder on your Path, because its hooks run without your profile.'
-    if ($needGit) { Install-WithWinget 'Legion and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git') }
-    if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' @('install', 'jdx.mise') }
+    if ($needGit) { Install-WithWinget 'Legion and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git'); $installed += 'git=winget' }
+    if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' @('install', 'jdx.mise'); $installed += 'mise=winget' }
     if (-not $DryRun) { Update-SessionPath }
 
     if (-not (Test-MiseTools)) {
@@ -233,10 +236,12 @@ try {
             & mise use -g node@26 python@3.14
             if ($LASTEXITCODE -ne 0) { throw 'mise could not install Node and Python. Fix the message above and run this again.' }
             $tools = $true
+            $installed += 'mise_tools=yes'
         }
     }
 
     $shimAdded = Add-UserPath $ShimsDir
+    if ($shimAdded) { $pathAdded += $ShimsDir }
     if (-not $DryRun) { Update-SessionPath }
 
     if (-not $DryRun) {
@@ -247,9 +252,13 @@ try {
 
     if ($needClaude) {
         if (-not (Install-ClaudeCode)) { exit 1 }
+        if ($script:ClaudeHow) { $installed += ('claude=' + $script:ClaudeHow) }
     }
     $claudeAdded = $false
-    if (-not $DryRun) { $claudeAdded = Add-ClaudePath }
+    if (-not $DryRun) {
+        $claudeAdded = Add-ClaudePath
+        if ($claudeAdded) { $pathAdded += $ClaudeBin }
+    }
 
     if (-not $DryRun) {
         if (-not ($changed -or $tools -or $shimAdded -or $claudeAdded)) {
@@ -273,8 +282,11 @@ try {
     if ($changed -or $tools -or $shimAdded -or $claudeAdded) {
         Write-Host 'Note: after this finishes, open a NEW terminal window so Claude Code and the new Path are picked up.'
     }
+    $record = @()
+    foreach ($x in $installed) { $record += '--installed'; $record += $x }
+    foreach ($x in $pathAdded) { $record += '--path-added'; $record += $x }
     Set-Location $PSScriptRoot
-    & $py -m installer @passthrough
+    & $py -m installer @passthrough @record
     exit $LASTEXITCODE
 } catch {
     Write-Host "Problem: $($_.Exception.Message)"

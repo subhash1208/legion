@@ -56,3 +56,17 @@ class ClaudeCli:
         # The name comes before -e: -e takes several values and would swallow a name placed after it.
         e = [x for k, v in env.items() for x in ('-e', f'{k}={v}')]
         return self.run.run(['claude', 'mcp', 'add', '--scope', 'user', name, *e, '--', command, *args], changes=True)
+
+    def mcp_details(self, name: str) -> str:
+        """The text `claude mcp get` prints for a server (it names the command it runs); '' when it fails."""
+        r = self.run.run(['claude', 'mcp', 'get', name])
+        return r.out if r.code == 0 else ''
+
+    def mcp_remove(self, name: str) -> Result:
+        return self.run.run(['claude', 'mcp', 'remove', name, '--scope', 'user'], changes=True)
+
+    def plugin_uninstall(self, plugin_id: str) -> Result:
+        return self.run.run(['claude', 'plugin', 'uninstall', plugin_id, '--scope', 'user'], changes=True)
+
+    def marketplace_remove(self, name: str) -> Result:
+        return self.run.run(['claude', 'plugin', 'marketplace', 'remove', name], changes=True)

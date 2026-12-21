@@ -97,6 +97,19 @@ class RoutingApply(unittest.TestCase):
         self.assertEqual((s['theme'], s['permissions']), ('dark', {'deny': ['X']}))
         self.assertTrue((self.claude / 'settings.json.legion-backup').exists())
 
+    def test_settings_backup_recorded_for_uninstall(self):
+        self.claude.mkdir()
+        (self.claude / 'settings.json').write_text('{"theme": "dark"}', encoding='utf-8')
+        self.apply('max')
+        self.apply('pro')
+        rec = json.loads((self.legion / 'installed.json').read_text(encoding='utf-8'))
+        self.assertEqual(rec['backup'], [str(self.claude / 'settings.json.legion-backup')])
+
+    def test_no_settings_file_records_no_backup(self):
+        self.apply('max')
+        rec = json.loads((self.legion / 'installed.json').read_text(encoding='utf-8')) if (self.legion / 'installed.json').exists() else {}
+        self.assertNotIn('backup', rec)
+
     def test_invalid_settings_left_alone(self):
         self.claude.mkdir()
         (self.claude / 'settings.json').write_text('{bad', encoding='utf-8')

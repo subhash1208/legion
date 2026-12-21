@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools.routing import table
 
+from . import receipt
 from .floor import FloorError, read_settings, write_atomic, write_json_atomic
 
 MARKER = '<!-- legion-routed'
@@ -71,7 +72,7 @@ def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
     return lines
 
 
-def _main_model(claude_home, record, main) -> tuple[list[str], dict]:
+def _main_model(claude_home, legion_home, record, main) -> tuple[list[str], dict]:
     path = claude_home / 'settings.json'
     try: settings = read_settings(path)
     except FloorError as exc: return [f'I could not set the main model: {exc}'], record
@@ -91,9 +92,36 @@ def _main_model(claude_home, record, main) -> tuple[list[str], dict]:
         record = {**record, 'main_model': model, 'main_effort': effort}
     if out != settings:
         backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists(): shutil.copy2(path, backup)
+        if path.exists() and not backup.exists():
+            shutil.copy2(path, backup)
+            receipt.note(legion_home, backup=[str(backup)])
         write_json_atomic(path, out)
     return lines, record
+
+
+def legion_agents(agents_dir: Path) -> list[Path]:
+    """Legion's agent files in agents_dir: legion-*.md carrying the marker. A user's own file without it is not listed."""
+    out = []
+    for p in sorted(agents_dir.glob(PREFIX + '*.md')):
+        try: text = p.read_text(encoding='utf-8', errors='replace')
+        except OSError: continue
+        if MARKER in text: out.append(p)
+    return out
+
+
+def unset_main_model(settings: dict, record: dict) -> tuple[dict, bool]:
+    """Settings without the main model and effort Legion set, if the user has not changed them. (settings, whether removed)"""
+    out = copy.deepcopy(settings)
+    model = record.get('main_model')
+    if not isinstance(model, str) or out.get('model') != model: return out, False
+    del out['model']
+    per = out.get('modelSettings')
+    entry = per.get(model) if isinstance(per, dict) else None
+    if isinstance(entry, dict) and 'effortLevel' in entry and entry['effortLevel'] == record.get('main_effort'):
+        del entry['effortLevel']
+        if not entry: del per[model]
+        if not per: del out['modelSettings']
+    return out, True
 
 
 def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) -> list[str]:
@@ -112,7 +140,7 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
         return [OLDER]
     before = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')} if (claude_home / 'agents').exists() else {}
     lines = _agents(plugin_root, claude_home / 'agents', plan, routes)
-    main_lines, new_record = _main_model(claude_home, record, routes['main'])
+    main_lines, new_record = _main_model(claude_home, legion_home, record, routes['main'])
     new_record = {**new_record, 'plan': plan, 'version': _version(plugin_root)}
     after = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')}
     changed = before != after or new_record.get('main_model') != record.get('main_model')

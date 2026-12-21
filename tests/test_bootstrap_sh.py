@@ -73,6 +73,8 @@ class BootstrapTest(unittest.TestCase):
         e = {
             "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": shell,
             "LEGION_OS": os_name, "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
+            "LEGION_HOME": posix(self.tmp / "legion"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
+            "LEGION_BIN": posix(self.tmp / "bin"),
         }
         if os.environ.get("SYSTEMROOT"):
             e["SYSTEMROOT"] = os.environ["SYSTEMROOT"]

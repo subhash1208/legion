@@ -22,7 +22,8 @@ def ask_from(answers):
 
 def offer(home, answers=None, *, interactive=True, assume_yes=False, repo='subhash1208/legion', **opts):
     ui = Ui(assume_yes, interactive, out=lambda _: None, read=ask_from(answers or []))
-    return plugins.offer_auto_update(Context(ui, None, {'CLAUDE_CONFIG_DIR': str(home)}, Options(**opts)), repo)
+    env = {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': str(Path(home) / 'legion')}
+    return plugins.offer_auto_update(Context(ui, None, env, Options(**opts)), repo)
 
 
 class MergeAutoUpdateTest(unittest.TestCase):
