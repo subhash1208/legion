@@ -11,7 +11,7 @@ from installer import uninstall_local as local  # noqa: E402
 from installer.command import SCRIPT_MARK  # noqa: E402
 
 BLOCK = f'# legion: mise shims\nexport PATH="$HOME/.local/share/mise/shims:$PATH"\n# legion: end mise shims\n'
-MY_FOLDER = r'C:\Users\me\.local\bin'
+MY_FOLDER = r'D:\Home\me\.local\bin'
 
 
 class FakeWinreg:
@@ -92,7 +92,7 @@ class LocalParts(Sandbox):
         self.assertIsNone(local.path_part({'tools': {'user_path': [MY_FOLDER]}}))
 
     def test_user_path_drops_only_legion_folders(self):
-        fake = FakeWinreg(r'C:\Tools;C:\Users\me\.local\bin;D:\x')
+        fake = FakeWinreg(r'C:\Tools;D:\Home\me\.local\bin;D:\x')
         with mock.patch.dict(sys.modules, {'winreg': fake}):
             lines = local._user_path([MY_FOLDER])
         self.assertEqual(lines, ['Removed: 1 folder(s) from your Windows Path.'])
