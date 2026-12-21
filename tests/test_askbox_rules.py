@@ -138,7 +138,7 @@ class CliForgetTest(RulesTest):
         self.assertEqual((code, out), (2, 'A rule goes only with forget: legion security forget <rule>\n'))
 
     def test_security_forget_rule_with_all_returns_2(self):
-        self.assertEqual(self.cli('security', 'forget', '--all', '2'), (2, 'Use either a rule or --all, not both.\n'))
+        self.assertEqual(self.cli('security', 'forget', '2', '--all'), (2, 'Use either a rule or --all, not both.\n'))
         self.assertEqual(len(self.values()), 2)
 
     def test_security_forget_all_without_rule_still_clears_everything(self):
