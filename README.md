@@ -90,3 +90,7 @@ to work, and after 3 tries with no progress the run is marked stuck and you are 
 
 Check on it any time with `legion run status`. Other commands: `legion run work-types`, `next`, `done`, `skip`,
 `wait`, `continue`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Subhash Medaka.
