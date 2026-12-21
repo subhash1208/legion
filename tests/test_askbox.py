@@ -370,10 +370,11 @@ class Asks(unittest.TestCase):
         asks.save(self.home, 'project', self.key, '', exact=['git log -5'], patterns=['git *', 'part:grep foo'])
         lines = self.rules().splitlines()
         self.assertEqual(lines[0], f'This project ({self.project}):')
-        self.assertEqual(lines[1:4], ['  exact: git log -5', '  rule: git *', '  exact part: grep foo'])
+        self.assertEqual(lines[1:4], ['  1. exact: git log -5', '  2. rule: git *', '  3. exact part: grep foo'])
         self.assertIn('All projects:', lines)
         self.assertIn('Sessions: 0 with saved rules', lines)
-        self.assertEqual(lines[-1], 'To clear them: legion security forget (this project) or legion security forget --all.')
+        self.assertEqual(lines[-1], "To clear one: legion security forget <number or rule>. All of this project's: "
+                                    "legion security forget. Everything: legion security forget --all.")
 
     def test_security_rules_empty_says_none_saved(self):
         self.assertEqual(self.rules(), 'None saved.')

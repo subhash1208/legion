@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+
+- The safety check no longer asks about `sed` when it only prints lines (such as `sed -n 1,60p file`), and treats `sed -i` or a script file as a write.
+- The safety check asks, instead of blocking, when a command only names LEGION_HOME as a search pattern. A variable that points into Legion's folder is still blocked.
+- New: `legion security forget <number or rule>` clears one saved rule. The numbers come from `legion security rules`.
+
 ## 0.3.2
 
 - The safety check no longer blocks quoted search patterns such as ".*", or searches whose pattern holds a | inside quotes.

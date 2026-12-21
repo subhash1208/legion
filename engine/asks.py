@@ -107,29 +107,68 @@ def forget(home, project, all_=False):
     return count
 
 
-def _rule_lines(entry, indent):
-    """The saved rules of one entry as plain lines; a "part:" pattern is an exact sub-command of a chained command."""
+def _entry_rules(entry):
+    """(kind, value) for each saved rule of one entry: exact commands first, then patterns."""
     entry = entry if isinstance(entry, dict) else {}
-    lines = [f"{indent}exact: {text}" for text in entry.get("exact") or [] if isinstance(text, str)]
-    for pattern in entry.get("patterns") or []:
-        if isinstance(pattern, str):
-            lines.append(f"{indent}exact part: {pattern[5:]}" if pattern.startswith("part:") else f"{indent}rule: {pattern}")
+    return [(kind, value) for kind in ("exact", "patterns") if isinstance(entry.get(kind), list)
+            for value in entry[kind] if isinstance(value, str)]
+
+
+def _rules(store, project):
+    """(scope, key, kind, value) for every saved rule, in the order describe_rules numbers them."""
+    return ([("project", project, kind, value) for kind, value in _entry_rules(store["projects"].get(project))]
+            + [("all", None, kind, value) for kind, value in _entry_rules(store["all"])])
+
+
+def _shown(kind, value):
+    """A rule's text as people see it: a "part:" pattern is an exact sub-command of a chained command."""
+    return value[5:] if kind == "patterns" and value.startswith("part:") else value
+
+
+def _label(kind, value):
+    if kind == "exact":
+        return f"exact: {value}"
+    return f"exact part: {_shown(kind, value)}" if value.startswith("part:") else f"rule: {value}"
+
+
+def rule_list(home, project):
+    """Every saved rule as (scope, key, kind, value): this project's, then all projects'; key is the project key or None."""
+    return _rules(read_store(home), project)
+
+
+def forget_one(home, project, which):
+    """Clear the rules matching `which` (a number from rule_list, or a rule's text); returns one line per removal."""
+    store = read_store(home)
+    rules = _rules(store, project)
+    if which.isdigit() and 1 <= int(which) <= len(rules):
+        hits = [rules[int(which) - 1]]  # a number clears only the rule listed under it
+    else:
+        hits = [r for r in rules if which in (r[3], _shown(r[2], r[3]))]
+    lines = []
+    for scope, key, kind, value in hits:
+        entry = store["projects"][key] if scope == "project" else store["all"]
+        entry[kind].remove(value)
+        lines.append(f"Removed from {'this project' if scope == 'project' else 'all projects'}: {_shown(kind, value)}")
+    if hits:
+        write_store(home, store)
     return lines
 
 
 def describe_rules(home, project_path, project):
-    """The saved rules as plain lines: this project, all projects, then the sessions with rules. "None saved." when there are none."""
+    """The saved rules as numbered lines: this project, all projects, then the sessions with rules. "None saved." when there are none."""
     store = read_store(home)
-    here = _rule_lines(store["projects"].get(project), "  ")
-    everywhere = _rule_lines(store["all"], "  ")
+    rules = _rules(store, project)
+    numbered = [f"  {n}. {_label(kind, value)}" for n, (_, _, kind, value) in enumerate(rules, 1)]
+    here = sum(1 for rule in rules if rule[0] == "project")
     sessions = sum(1 for e in store["sessions"].values()
-                   if fresh(e.get("created") if isinstance(e, dict) else None, days=SESSION_DAYS) and _rule_lines(e, ""))
-    if not (here or everywhere or sessions):
+                   if fresh(e.get("created") if isinstance(e, dict) else None, days=SESSION_DAYS) and _entry_rules(e))
+    if not (rules or sessions):
         return "None saved."
-    return "\n".join([f"This project ({project_path}):", *(here or ["  none"]),
-                      "All projects:", *(everywhere or ["  none"]),
+    return "\n".join([f"This project ({project_path}):", *(numbered[:here] or ["  none"]),
+                      "All projects:", *(numbered[here:] or ["  none"]),
                       f"Sessions: {sessions} with saved rules",
-                      "To clear them: legion security forget (this project) or legion security forget --all."])
+                      "To clear one: legion security forget <number or rule>. All of this project's: legion security forget. "
+                      "Everything: legion security forget --all."])
 
 
 def pending_path(home, pid):
