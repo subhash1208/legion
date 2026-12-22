@@ -25,10 +25,9 @@ the bare path to running code is skipped: capture the intent, reverse-
 engineer any existing code, pull the requirements, then generate and test.
 No design ceremony, no operations, no delivery planning.
 
-Plan approval is off: once the code plan is written you see one line naming it,
-code generation starts, and the line says you can ask to go over the plan at
-any time. You can also ask to see a plan before it is built, or to be asked about
-every plan.
+Plan approval follows the approvals profile (see code-generation Step 3), not
+this file: under the default profile no plan stop is needed, and you can ask to
+see or go over the plan at any time.
 
 ## Why these stages, why skip those
 

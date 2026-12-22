@@ -1,6 +1,6 @@
 ---
 name: remember
-description: "Consolidates the current session's durable facts into the persistent memory knowledge graph via the Legion memory-updater agent. Use when the user invokes /remember, says 'remember this', or asks to persist decisions, findings, root causes or conventions so they survive a context reset. memory-updater is the sole writer of the graph and owns the ontology, dedup and search-before-write rules. Not for writing documentation files (use scribe) and not for reading memory back."
+description: "Consolidates the current session's durable facts into the persistent memory knowledge graph via the Legion memory-updater agent. Runs only when the user types /remember, to persist decisions, findings, root causes or conventions so they survive a context reset. memory-updater is the sole writer of the graph and owns the ontology, dedup and search-before-write rules. Not for writing documentation files (use scribe) and not for reading memory back."
 argument-hint: "[specific facts to persist]"
 disable-model-invocation: true
 ---

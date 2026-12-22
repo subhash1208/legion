@@ -24,7 +24,7 @@ def default_source() -> str | None:
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog='legion-installer', description='Set up Legion for Claude Code.')
-    p.add_argument('--yes', action='store_true', help='answer yes to every yes/no question')
+    p.add_argument('--yes', action='store_true', help='answer yes to the setup questions; extras and automatic updates stay off unless asked for')
     p.add_argument('--dry-run', action='store_true', help='show what would happen, change nothing')
     p.add_argument('--with', dest='with_optional', default='', help='extra plugins, e.g. superpowers,pstack')
     p.add_argument('--marketplace-source', default=None, help="override Legion's marketplace source")

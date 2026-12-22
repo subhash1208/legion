@@ -37,9 +37,7 @@ what exists (reverse-engineering), state what "fixed" means
 build-and-test). It does not need market-research, user-stories,
 domain-design, environment provisioning, or broader operational readiness,
 but it retains the two go-live stages (Go-Live Offer and Go-Live) so the
-verified fix can ship to a live app. This work type is one of the three incremental scopes that skip the
-walking-skeleton ceremony (alongside `refactor` and `security-patch`), since
-there is nothing to bootstrap.
+verified fix can ship to a live app.
 
 ## Membership
 

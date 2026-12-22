@@ -50,7 +50,7 @@ scopes:
   - classic
   - workshop
 inputs: functional design artifacts, requirements.md, RE artifacts
-outputs: performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json under .legion/construction/nfr-requirements/ (a category file only when the work has requirements in it)
+outputs: performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json under .legion/construction/nfr-requirements/ (a category file that has no requirements holds one line, "Not needed: <reason>")
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -99,7 +99,7 @@ Write these under `.legion/construction/nfr-requirements/`:
 - **observability-requirements.md**: monitoring, logging standards, tracing needs, alert thresholds, dashboards, SLI and SLO definitions
 - **tech-stack-decisions.md**: each technology choice (languages, frameworks, databases, infrastructure tools) with its reason
 
-Write a category file only when the work has requirements in it. Every detailed requirement inherits its inception NFR ID with a sub-number, such as `NFR4.1` and `NFR4.2`. Carry the ID on every requirement row.
+Write every category file. When the work has no requirements for a category, its file holds one line, "Not needed: <reason>", because the design and validation stages read each file. Every detailed requirement inherits its inception NFR ID with a sub-number, such as `NFR4.1` and `NFR4.2`. Carry the ID on every requirement row.
 
 Write `traceability.json` in the same folder. It lists in `upstream_ids` every inception `NFR{n}` that Requirements Analysis recorded (or, when User Stories did not run and the story map gives a unit NFR rows, the NFRs on those rows). Target the derived `NFRx.y` IDs. An NFR that does not apply is `N/A` in `coverage`, with the reason as its `target`. Resolve every `GAP` before finishing.
 

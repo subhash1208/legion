@@ -110,7 +110,7 @@ Write these under `.legion/construction/nfr-design/`:
 - **observability-design.md**: metrics collection, structured logging, tracing, alert rules and escalation, dashboards, SLI/SLO definitions, correlation IDs
 - **logical-components.md**: the logical component inventory: service boundaries, failure domains, blast radius, isolation, shared resources. It bridges NFR design and Infrastructure Design by showing where each NFR pattern applies.
 
-Write a category file only when the work has requirements in it.
+Write every category file. When a category has no design in this work, its file holds one line, "Not needed: <reason>", because the later stages read each file.
 
 Write `traceability.json` in the same folder. It lists in `upstream_ids` every `NFRx.y` from the NFR requirements (if NFR Requirements did not run, every `NFRn` Requirements Analysis recorded). Map each to the concrete design solution as its `target`. Resolve every `GAP` before finishing.
 

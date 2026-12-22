@@ -2,7 +2,7 @@
 <!-- import-hash: 2fbb7a4c78ff8119dc2e9fd2b7674d26732d7deb -->
 # Component Specification Template
 
-Use this template for component-level specifications in `interaction-spec.md` (Stage 1.5 Refined Mockups) and any stage requiring detailed UI component definitions.
+Use this template for component-level specifications in `interaction-spec.md` (the Refined Mockups stage, in Inception) and any stage requiring detailed UI component definitions.
 
 ---
 

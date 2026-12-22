@@ -2,7 +2,7 @@
 <!-- import-hash: 1c87d5078f4e28da7b57639ddd5b5d5c315e3712 -->
 # NFR Reliability and Observability Guide
 
-> This guide supplements the full NFR Requirements Guide held by the Security Engineer (lead agent for the NFR Requirements stage). It provides the QA Engineer with the reliability and observability sections needed for quality-focused contributions during NFR Requirements and Build and Test stages.
+> This guide supplements the full NFR Requirements Guide held by the architect (lead agent for the NFR Requirements stage). It provides the QA Engineer with the reliability and observability sections needed for quality-focused contributions during NFR Requirements and Build and Test stages.
 
 ## Reliability Target-Setting
 

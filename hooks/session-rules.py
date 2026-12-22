@@ -80,10 +80,10 @@ def profile_context() -> list[str]:
             out.append(f"Your name is {data['agent_name']}.{user} Call the user {data['address']}.")
         if data.get('lite'):
             out.append((ROOT / 'rules' / 'lite.md').read_text(encoding='utf-8').strip())
-    plan = (data or {}).get('plan') or 'pro'
-    if plan not in ('pro', 'max'):  # hand-edited: keep the name lines, say it plainly, use the lighter table
+    plan = (data or {}).get('plan') or None  # None: no plan chosen yet, so the main model stays as it is
+    if plan and plan not in ('pro', 'max'):  # hand-edited: keep the name lines and say it plainly
         out.append(BAD)
-        plan = 'pro'
+        plan = None
     try:
         lines = routing_apply.apply(ROOT, claude_home(os.environ), home, plan)
     except Exception as exc:  # the identity lines above must survive a routing failure

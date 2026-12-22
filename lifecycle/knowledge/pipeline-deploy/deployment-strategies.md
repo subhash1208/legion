@@ -45,7 +45,7 @@ Patterns for releasing software safely with minimal risk to users and the abilit
 
 **Distinction from canary**: A/B testing serves different experiences intentionally for experimentation; canary is a deployment safety mechanism.
 
-**AWS Implementation**: CloudWatch Evidently for feature experiments with statistical analysis. CloudFront + Lambda@Edge for routing based on cookies or headers.
+**AWS Implementation**: CloudWatch Evidently was discontinued in October 2025, so use an external experimentation tool for statistical analysis. CloudFront + Lambda@Edge for routing based on cookies or headers.
 
 ## Feature Flags
 
@@ -53,7 +53,7 @@ Patterns for releasing software safely with minimal risk to users and the abilit
 
 **AWS Implementation**:
 - **AppConfig**: Feature flags with validation, gradual rollout, and automatic rollback.
-- **CloudWatch Evidently**: Feature flags with built-in A/B testing and metric tracking.
+- **CloudWatch Evidently**: discontinued in October 2025; AWS points feature-flag launches to AppConfig.
 
 **Best Practices**:
 - Use feature flags for incomplete features merged to main (trunk-based development enabler).

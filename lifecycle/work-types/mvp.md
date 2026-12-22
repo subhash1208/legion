@@ -4,7 +4,7 @@ depth: Standard
 keywords:
   - mvp
   - minimum viable
-description: Skip operations, ship the core
+description: Skip heavy operations, ship the core
 skeleton: on
 runner: true
 guard_policy: off

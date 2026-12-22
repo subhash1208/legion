@@ -62,7 +62,11 @@ def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: fl
     out = []
     if mine is not None and latest_v is not None and latest_v > mine and state.get('said') != latest:
         state['said'] = latest
-        out = [f'Legion {latest} is out (you have {mine_s}). To update, run legion update in your own terminal.']
+        # a plugin-only install has no legion command (the installer writes app or python), so name the plugin commands
+        full = (legion_home / 'app').exists() or (legion_home / 'python').exists()
+        how = 'To update, run legion update in your own terminal.' if full else \
+            'To update, run claude plugin marketplace update legion, then claude plugin update legion@legion.'
+        out = [f'Legion {latest} is out (you have {mine_s}). {how}']
     if state != old:
         try: write_json_atomic(path, state)
         except OSError: pass  # the check is a bonus

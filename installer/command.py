@@ -97,7 +97,7 @@ def step_command(ctx: Context) -> Outcome:
     for name in stale:
         write_atomic(bins / name, scripts[name])
         if name == 'legion': (bins / name).chmod(0o755)
-    plan = (profile.read(home) or {}).get('plan') or 'pro'
+    plan = (profile.read(home) or {}).get('plan') or None  # None: no plan chosen yet, so the main model stays as it is
     agents = routing_apply.apply(ROOT, claude_home(ctx.env), home, plan)
     if not todo and not agents:
         return Outcome(Status.ALREADY)

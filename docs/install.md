@@ -14,16 +14,16 @@ This guide is for anyone, technical or not. Setup takes a few minutes and mostly
 | Node.js | optional (only two extra helpers need it: memory and step-by-step thinking) | 26 |
 | Git | any version | |
 
-The installer always sets mise's global defaults to Node 26 and Python 3.14, even if you already have Python 3.9 or
-newer. It does not remove your own Python or Node, but the defaults change which versions your terminal uses (see
+The installer sets mise's global defaults to Node 26 and Python 3.14, unless mise already gives those versions, even if
+you already have Python 3.9 or newer. It does not remove your own Python or Node, but the defaults change which versions your terminal uses (see
 [Why mise](#why-mise)). If you have Python 3.9 or 3.10, the installer adds a note that those versions no longer get
 security fixes. The two extra helpers (memory and step-by-step thinking) need Node 24 or newer; without it the
 installer skips them with a plain note and carries on.
 
-You do not need administrator rights for the tools mise installs (more on mise below). The one exception is mise
-itself: on Debian or Ubuntu the installer enables the mise package repository through `extrepo`, and on Fedora it
-enables the jdxcode/mise COPR repository. Both steps need sudo (administrator rights). They run only when mise is not
-already installed.
+You do not need administrator rights for the tools mise installs (more on mise below). On Linux there are two
+exceptions, both run with sudo (administrator rights): when Git is missing, the installer installs it with your package
+manager; and when mise is not installed, the installer enables the mise package repository, through `extrepo` on Debian
+or Ubuntu and the jdxcode/mise COPR repository on Fedora.
 
 ## Install in one command
 Download or clone Legion, open a terminal in its folder, and run the line for your system.
@@ -91,6 +91,7 @@ yourself (a plugin or a server with the same name) is left as it is. The excepti
 To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
 updated copy. The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
 it in `~/.legion/app`. If Legion is already up to date it says so and stops; `legion update --force` runs the installer anyway.
+Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
 The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
 Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
 that check off.
@@ -102,7 +103,7 @@ Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With
 ## The three security modes
 You pick one in the terminal. Nothing is chosen for you; with no terminal the choice is left open and the installer
 tells you to run it again.
-- **Automatic:** Claude does most things on its own and only asks for the risky ones. Fastest, least control.
+- **Automatic:** Claude does most things on its own and only asks for the risky ones. Fastest, less control.
 - **Manual:** Claude asks before most things. Slowest, most control.
 - **Sandboxed:** Claude's commands run in a locked box that cannot reach the rest of your files or the internet freely;
   safe ones run on their own, the rest ask. Not offered on plain Windows, because the locked box does not run there.
@@ -122,11 +123,12 @@ at a time:
 3. A quick machine check. On a computer with 8 GB of memory or less, or a spinning disk, it suggests lite mode: fewer
    agents at once, and heavy work offered to a cloud session.
 4. Your security mode (loosening it is done by you, in your terminal).
-5. Whether it stops only where it truly needs you, or also at the end of each stage. It always stops before spending
-   money, deploying, or anything that can't be undone.
-6. A first project folder.
+5. A first project folder.
 
-Every answer is also saved to Legion's memory. Change any answer later with `/legion:settings`, or from your terminal:
+Legion also sets the approval rule without asking: it saves `approvals=needed`, so it stops only where it truly needs
+you, and always before spending money, deploying, or anything that can't be undone.
+
+When the memory helper is installed (it needs Node 24 or newer), every answer is also saved to Legion's memory. Change any answer later with `/legion:settings`, or from your terminal:
 
 | Command | What it does |
 |---|---|
@@ -137,7 +139,10 @@ Every answer is also saved to Legion's memory. Change any answer later with `/le
 | `legion projects` | Lists the folders where Legion has been used and what it left there. Read-only. |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
-| `legion uninstall` | Removes what Legion installed, asking about each part. `--all` skips the questions; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
+| `legion update` | Updates Legion: the plugin, then the installer. Run it in your own terminal. See [Updating](#updating). |
+| `legion cloud` | Prints the setup script for Claude Code cloud environments |
+| `legion run` | Drives a lifecycle run from your terminal (`start`, `status`, `pause`, ...). `legion run --help` lists them |
+| `legion uninstall` | Removes what Legion installed, asking about each part. `--all` removes every part without asking about each one, but still asks about the tools and waits for a typed yes; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
 | `legion --version` | Shows which Legion version you have |
 
 Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
@@ -169,13 +174,29 @@ it asks are in the [README](../README.md#setting-up-a-project).
 ## Uninstalling
 Run `legion uninstall` in your own terminal, not inside Claude Code, and close every Claude Code window first.
 
-It lists the parts Legion installed and asks about each one. `legion uninstall --all` removes every part without asking.
-`legion uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
+It lists the parts Legion installed and asks about each one. `legion uninstall --all` removes every part without asking
+about each one. `legion uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
 installed (Git, mise, Node, Python, Claude Code) or only show the commands to remove them. To go ahead, type `yes`;
-anything else changes nothing.
+anything else changes nothing. `--all` asks this too.
+
+Project skills: the `legion-*` skill folders Legion wrote in each project's `.claude/skills` are removed as their own
+part, even if you edited or committed them. Answer no when asked about them to keep them, or copy them somewhere else
+first; `--all` removes them without asking.
 
 What stays: the `.legion` folder in each of your projects (your run files), and anything you had before Legion, or
 anything Legion cannot tell it installed.
+
+If Legion's folder holds a memory file, uninstall copies it to `legion-memory-backup.jsonl` in the folder above Legion's
+folder before it deletes anything, and says where it went.
+
+Plugin only (you added just the plugin, so there is no `legion` command): clone Legion and run the uninstaller from the
+clone. Use `python3` on macOS and Linux.
+
+```
+git clone --depth 1 --branch main https://github.com/subhash1208/legion
+cd legion
+python -m installer.legion_cli uninstall
+```
 
 ## Undo
 The command above does these steps for you. If you want to do them by hand, or Legion's record is missing, this is
@@ -188,16 +209,18 @@ the tool you installed them with. Each step below is independent.
   you do not have it; remove that one only if you do not use the other plugins from it.
 - **Memory and thinking helpers:** `claude mcp remove memory --scope user` and
   `claude mcp remove sequential-thinking --scope user`.
-- **Safety rules, main model and security mode:** all are written to `settings.json` in your Claude folder
+- **Safety rules, main model, security mode and automatic updates:** all are written to `settings.json` in your Claude folder
   (`~/.claude`, or the folder named by `CLAUDE_CONFIG_DIR`). Before the first change the installer copies the file to
   `settings.json.legion-backup` in the same folder. Copying the backup back over `settings.json` restores the file as
   it was before Legion, but it also drops any change you made to that file after the install. To undo only the helper
   setting, delete `CLAUDE_CODE_FORK_SUBAGENT` from the `env` object in that file (Claude then runs helpers in the background again).
 - **Legion's folder:** delete `~/.legion` (or the folder named by `LEGION_HOME`). It holds Legion's code copy
   (`app`), the helper programs (`mcp`), your saved answers (`profile.json`), the security mode record
-  (`security.json`), the record of agent and model settings (`applied.json`), the pinned Python (`python`) and the
-  memory file (`memory.jsonl`). Deleting it also deletes that
-  memory, so copy it first if you want to keep it.
+  (`security.json`), the record of agent and model settings (`applied.json`), the record of what the installer added
+  (`installed.json`), the folders where Legion has been used (`projects.json`), the daily update check
+  (`update-check.json`), the saved "always allow" rules (`approvals-asks.json`), the questions waiting for your answer
+  (`asks`), the last prompts you typed (`user-words`), the pinned Python (`python`) and the memory file
+  (`memory.jsonl`). Deleting it also deletes that memory, so copy it first if you want to keep it.
 - **The `legion` command:** delete `legion` in `~/.local/bin` (and `legion.cmd` there on Windows), or in the folder
   named by `LEGION_BIN`.
 - **Agents:** delete the `legion-*.md` files in `~/.claude/agents/` that Legion wrote. Each one has a line starting

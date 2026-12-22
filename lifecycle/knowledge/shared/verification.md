@@ -1,15 +1,13 @@
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 4a6de79e83eae1141618a534ea8919ca8bac88aa -->
-# Automatic Verification — Element-Level Traceability
+# Element-Level Traceability
 
 `<record>` below is the run's output folder, `.legion/`.
 
 ## Per-Stage Coverage
 
 Stages that transform requirements, stories, designs, or code produce a
-declared `traceability.json` artifact. The `traceability` sensor validates each
-file when it is written and the stage artifact contract makes omission visible
-to the normal directive, review, and completion evidence paths.
+declared `traceability.json` artifact, named in the stage's `outputs`.
 
 Every file uses stable IDs:
 
@@ -44,34 +42,4 @@ Valid statuses are `OK`, `GAP`, `ORPHAN`, `Deferred`, and `N/A`. `OK`,
 upstream ID goes in `upstream_ids` and `coverage`, `N/A` there with the reason
 it does not apply as its target; `reverse` lists only what the stage produced
 that traces to nothing upstream. A requirement with sub-requirements is traced
-through its `FR{n}.{m}` IDs and needs no row of its own. The sensor
-cross-checks upstream IDs from source artifacts, verifies deterministic targets
-where possible, and derives functional-design business-rule orphans.
-
-## When Verification Runs
-
-| Trigger | What's Checked |
-|---------|---------------|
-| **Ideation → Inception** | Intent → Scope → Intent Backlog consistency; all scope items have feasibility backing |
-| **Inception → Construction** | Requirements → Stories → Architecture alignment; all stories trace to requirements; architecture covers all stories |
-| **Construction → Operation** | Architecture → Code → Tests alignment; all code traces to design; test coverage against acceptance criteria |
-| **On demand** | Human can request verification at any point |
-| **Stage output write** | Validate the stage's element-level coverage and targets |
-
-## Phase Check Output
-
-Each phase boundary check produces `<record>/verification/phase-check-<phase>.md`:
-- Coverage percentages (requirements with stories, stories with components, etc.)
-- Warnings (incomplete mappings)
-- Consistency checks (no contradictions between phases)
-- Human approval checkbox
-
-## Verification Process
-
-1. Read every declared traceability artifact from the completed phase
-2. Rebuild the traceability chain from stable IDs
-3. Identify gaps, invalid targets, derived orphans, and contradictions
-4. Generate the verification report
-5. Present the result for review
-6. Let the engine record `PHASE_VERIFIED` in the active record's
-   `audit/<host>-<clone-id>.md` shard; do not append it manually
+through its `FR{n}.{m}` IDs and needs no row of its own.

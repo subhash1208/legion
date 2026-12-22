@@ -124,7 +124,7 @@ Error paths:
 - **Responsive**: Combination of fluid grids, flexible images, and media queries (recommended)
 
 ### Touch Target Sizing
-- Minimum 44x44 CSS pixels for all interactive elements (WCAG 2.1 AA)
+- Target 44x44 CSS pixels for all interactive elements (WCAG 2.5.5, AAA). The AA minimum is 24x24 (WCAG 2.2, 2.5.8)
 - 8px minimum spacing between adjacent touch targets
 - Increase to 48x48 px for primary actions on mobile
 

@@ -29,6 +29,7 @@ class UpdateCheck(unittest.TestCase):
         (self.plugin / '.claude-plugin').mkdir(parents=True)
         (self.plugin / 'installer' / 'data').mkdir(parents=True)
         self.home.mkdir()
+        (self.home / 'app').mkdir()  # a full install: the installer's app folder makes `legion update` the command
         self.state_path = self.home / 'update-check.json'
         self.set_version('0.1.0')
         self.set_repo('subhash1208/legion')
@@ -58,6 +59,18 @@ class UpdateCheck(unittest.TestCase):
         self.assertEqual(len(fake.urls), 1)
         self.assertEqual(self.check(fake, now=NOW + DAY), [])  # next day, same release: already said
         self.assertEqual(len(fake.urls), 2)
+
+    def test_check_plugin_only_install_names_plugin_commands(self):
+        (self.home / 'app').rmdir()
+        lines = self.check(Fake())
+        self.assertEqual(len(lines), 1)
+        self.assertIn('To update, run claude plugin marketplace update legion, then claude plugin update legion@legion.', lines[0])
+        self.assertNotIn('run legion update', lines[0])
+
+    def test_check_python_pin_counts_as_full_install(self):
+        (self.home / 'app').rmdir()
+        (self.home / 'python').write_text('pin', encoding='utf-8')
+        self.assertIn('To update, run legion update in your own terminal.', self.check(Fake())[0])
 
     def test_check_fetch_waits_a_full_day(self):
         fake = Fake()

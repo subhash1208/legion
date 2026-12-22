@@ -70,6 +70,12 @@ class CommandStep(unittest.TestCase):
         (self.legion / 'python').unlink()
         self.assertEqual(self.go().status, Status.FAILED)
 
+    def test_no_plan_leaves_main_model_alone(self):
+        self.claude.mkdir()
+        (self.claude / 'settings.json').write_text('{"model": "claude-fable-5-2"}', encoding='utf-8')
+        self.go()
+        self.assertEqual(json.loads((self.claude / 'settings.json').read_text(encoding='utf-8')), {'model': 'claude-fable-5-2'})
+
     def test_agent_refresh_line_on_its_own_line(self):
         lines = self.go().message.split('\n')
         self.assertTrue(lines[0].endswith('to see or change your Legion settings.'), lines)
