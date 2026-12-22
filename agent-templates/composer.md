@@ -1,7 +1,7 @@
 ---
 name: composer
 description: "Use at the start of a run, and again when the picture changes, to choose the stages a piece of work needs. Reads the request and the project, estimates the risk and the uncertainty, and returns the smallest sensible set of stages with a reason for each. Read-only; never writes files."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob
 ---

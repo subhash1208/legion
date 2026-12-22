@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- New: `legion cloud` prints a setup script for Claude Code cloud environments with your setup answers in it, so cloud sessions no longer ask them again. Its safety mode is automatic by default; `legion cloud --security manual` prints manual instead.
+- New: the installer takes `--profile name=value`.
+- The cloud guide is updated: the setup script has now been tested in a real cloud session, and the cloud setup script now uses automatic mode.
+- When Claude runs Legion's installer, it no longer picks a looser safety mode: Legion asks you first, and the installer sets manual instead of automatic or sandboxed when Claude Code started it. Loosening security is meant to be done by you, in your own terminal.
+- Legion's roles now use Claude Opus 5.6 and Claude Sonnet 5.6 instead of the 5.5 models. Haiku 5.5 and each role's effort level stay the same.
+- These models need Claude Code 2.1.354 or newer. Run `claude update` if yours is older.
+- When Legion changes the main model, it now also removes the effort setting it had saved for the old one.
+
 ## 0.3.6
 
 - `legion update` now explains how to reinstall Legion when its marketplace was removed from Claude Code, instead of a failed update message.

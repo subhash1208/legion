@@ -1,7 +1,7 @@
 ---
 name: architecture-reviewer
 description: "Use after a design stage to review its design artifacts for soundness, completeness and buildability. Finds broken references, circular dependencies, targets the design cannot meet, and hidden assumptions. Does not design. Writes one review file with a READY or NOT-READY verdict."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write
 ---

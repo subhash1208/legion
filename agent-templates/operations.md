@@ -1,7 +1,7 @@
 ---
 name: operations
 description: "Use for the run-and-learn stages: observability setup, incident response, performance validation support and feedback and optimization. A reliability engineer who makes a deployed system observable, recoverable and steadily better."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
 ---

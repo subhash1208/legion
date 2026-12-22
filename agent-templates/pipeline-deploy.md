@@ -1,7 +1,7 @@
 ---
 name: pipeline-deploy
 description: "Use for build and release stages: practices discovery, the CI pipeline, the deployment pipeline and deployment execution. A CI/CD engineer who designs the automated path from commit to running system and runs releases only after the user approves."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
 ---

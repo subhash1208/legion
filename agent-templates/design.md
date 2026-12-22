@@ -1,7 +1,7 @@
 ---
 name: design
 description: "Use for the design stages: rough mockups and refined mockups. A UX and UI designer who produces wireframes, user flows, interaction specs and accessibility checklists, and keeps to the project design system."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
 ---

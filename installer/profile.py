@@ -10,8 +10,9 @@ SCHEMA = 1
 
 
 def _text(value: str) -> str:
-    if not re.fullmatch(r"[^\x00-\x1f<>]{1,40}", value) or not value.strip():
-        raise ValueError('must be 1 to 40 characters, without < or >')
+    if not isinstance(value, str) or not re.fullmatch(r"[^\x00-\x1f<>]{1,40}", value) or not value.strip() \
+            or not value.isprintable():
+        raise ValueError('must be 1 to 40 characters, without <, > or hidden characters')
     return value.strip()
 
 
@@ -39,6 +40,20 @@ def _folder(value: str) -> str:
 # What the user may set by name; `machine` and `onboarded` are written by the command itself.
 FIELDS = {'agent_name': _text, 'user_name': _text, 'address': _text, 'plan': _choice('pro', 'max'),
           'approvals': _choice('needed', 'strict'), 'lite': _bool, 'project': _folder}
+
+
+def parse_pairs(pairs) -> dict:
+    """The validated name=value pairs; raises ValueError with the message to show the person."""
+    changes = {}
+    for pair in pairs:
+        name, sep, value = pair.partition('=')
+        if not sep or name not in FIELDS:
+            raise ValueError(f'I do not know "{pair}". You can set: {", ".join(FIELDS)} (as name=value).')
+        try:
+            changes[name] = FIELDS[name](value)
+        except ValueError as exc:
+            raise ValueError(f'{name} {exc}.') from None
+    return changes
 
 
 def path(home: Path) -> Path:

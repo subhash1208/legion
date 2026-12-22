@@ -1,7 +1,7 @@
 ---
 name: product-lead
 description: "Use after a product stage to review requirements, user stories and design artifacts for completeness, business fit and testability. Speaks for the customer. Does not build. Writes one review file with a READY or NOT-READY verdict."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write
 ---
