@@ -118,7 +118,7 @@ class CloudDocsTest(unittest.TestCase):
     def test_checklist_has_cloud_step(self):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [l for l in lines if l[:1].isdigit() and '. ' in l[:4]]
-        pub = next(i for i, l in enumerate(items) if 'Make the repo public' in l)
+        pub = next(i for i, l in enumerate(items) if 'Check that the repo is public' in l)
         for w in ('cloud session', 'second', 'whoami', 'HOME', '~/.legion/python'):
             self.assertIn(w, items[pub + 1])
 

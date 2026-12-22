@@ -238,21 +238,22 @@ class ChecklistTest(unittest.TestCase):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
         keys = ['Trials report passed', 'tools/check_public.py', 'tools/bump_version.py',
-                'pull request from `develop` into `main`', 'owner merges', '`develop` is the default branch',
-                'Protect `main` and `develop`', 'No CLA', 'Make the repo public', 'cloud session',
-                'Raise the version in .claude-plugin/plugin.json', 'Tag `v<version>`']
+                'pull request from `develop` into `main`', 'owner merges', 'Tag `v<version>`',
+                '`develop` is the default branch', 'Protect `main` and `develop`', 'No CLA',
+                'Check that the repo is public', 'cloud session',
+                'Raise the version in .claude-plugin/plugin.json']
         self.assertEqual(len(items), 12)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
         self.assertIn('python -m trials.score', items[0])
         self.assertIn('CODEOWNERS', items[4])
-        self.assertIn('.github/workflows/pr-checks.yml', items[6])
-        self.assertIn('.github/CODEOWNERS', items[6])
-        self.assertIn('`main`', items[5])  # the default branch is main; work reaches it by pull request from develop
-        self.assertIn('pull request', items[5])
-        self.assertIn('claude plugin update', items[10])
-        self.assertIn('`main`', items[11])
+        self.assertIn('`main`', items[5])  # the tag is cut on main
+        self.assertIn('`main`', items[6])  # the default branch is develop; work reaches main by pull request from develop
+        self.assertIn('pull request', items[6])
+        self.assertIn('.github/workflows/pr-checks.yml', items[7])
+        self.assertIn('.github/CODEOWNERS', items[7])
+        self.assertIn('claude plugin update', items[11])
 
 
 if __name__ == '__main__':

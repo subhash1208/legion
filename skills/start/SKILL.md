@@ -28,7 +28,7 @@ settings files or anything in Legion's folder yourself.
    - If they named a project: save it with `legion profile set project=<folder or repo>`, then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."
    - If they said skip: do not save a project, and do not make that offer. Say instead: "You can run /legion:setup-project in any project folder later."
 
-Then run `legion apply` and tell the user the one line it prints, if any. Finally, ask the `legion-memory-updater`
+Then run `legion apply` and tell the user the one line it prints, if any. Finally, if memory tools exist, ask the `legion-memory-updater`
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the
 security mode, approvals, and the first project. The profile file stays the source of truth; memory is so later
 sessions and agents can recall them. Tell them that `/legion:settings` changes any of these answers later.

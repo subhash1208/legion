@@ -5,12 +5,6 @@ keywords:
   - infrastructure
   - infra
 description: Infrastructure changes
-skeleton: on
-guard_policy: off
-learnings: on
-summary_confirmation: on
-plan_approval: on
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->

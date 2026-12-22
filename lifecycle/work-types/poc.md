@@ -7,13 +7,6 @@ keywords:
   - poc
   - spike
 description: Prove feasibility fast
-skeleton: on
-review_cap: advisory
-guard_policy: off
-learnings: on
-summary_confirmation: on
-plan_approval: off
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->

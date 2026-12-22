@@ -3,13 +3,6 @@ name: feature
 depth: Standard
 keywords: []
 description: Full lifecycle for new features, practical depth
-skeleton: on
-runner: true
-guard_policy: off
-learnings: on
-summary_confirmation: on
-plan_approval: on
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->

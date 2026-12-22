@@ -64,8 +64,9 @@ python tools/import_aidlc.py <path-to-aidlc-workflows> --check
 python tools/import_aidlc.py <path-to-aidlc-workflows>
 ```
 
-`--check` writes nothing and lists the files that would change. Four engine-only files are left out on purpose (the
-`DROPPED` list in the script: `audit-format`, `state-template`, `worktree-info-schema`, `adding-a-repo`).
+`--check` writes nothing and lists the files that would change. Six engine-only files are left out on purpose (the
+`DROPPED` list in the script: `audit-format`, `state-template`, `worktree-info-schema`, `adding-a-repo`, `memory-template`,
+`rules-reading`).
 
 Each imported file carries an `import-hash` line. If the text no longer matches that hash, someone edited it by hand:
 the importer leaves it alone and keeps the edit. To overwrite one anyway, name it: `--force <path-under-lifecycle>`
