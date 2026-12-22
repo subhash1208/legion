@@ -1,6 +1,6 @@
 """legion uninstall parts that live on this machine: the Windows user Path or the shell profile, the command, and Legion's folder."""
 from __future__ import annotations
-import os, shutil, subprocess
+import itertools, os, re, shutil, subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -59,7 +59,7 @@ def _profile(prof: Path) -> list[str]:
     try:
         new = _strip_block(prof.read_text(encoding='utf-8'))
         if new is None: return [f"Left: {prof} (Legion's block is not in it any more)."]
-        floor.write_atomic(prof, new)
+        floor.write_atomic(prof, new, user_file=True)
     except (OSError, UnicodeDecodeError):
         return [f'Could not: remove the Legion block from {prof} (delete the lines from "{MARK}" to "{END}" by hand).']
     return [f'Removed: the Legion block from {prof}.']
@@ -89,28 +89,66 @@ def _delete_script(p: Path) -> str:
 
 
 LEGION_FILES = ('app/VERSION', 'profile.json', 'security.json', 'installed.json')  # 'python' and 'applied.json' are too common
+PLUGIN_ONLY_FILES = ('applied.json', 'projects.json')  # a plugin-only install holds these two, and neither alone is enough
+# Every top-level name Legion writes in its folder; a plugin-only folder with any other entry is someone's own.
+LEGION_NAMES = re.compile(r'(?:app|app\.new|mcp|asks|user-words|python|profile\.json|security\.json|installed\.json'
+                          r'|applied\.json|projects\.json|update-check\.json|approvals-asks\.json'
+                          r'|memory\.jsonl(?:\.lock|\.corrupt-bak-.*)?)(?:\.\w+\.tmp)?|\.DS_Store')  # \.\w+\.tmp: write_atomic leftovers
+
+
+def _plugin_only(home: Path) -> bool:
+    """True when both plugin-only files are there and no entry is one Legion does not write."""
+    try: names = [p.name for p in home.iterdir()]
+    except OSError: return False
+    return all((home / n).exists() for n in PLUGIN_ONLY_FILES) and all(LEGION_NAMES.fullmatch(n) for n in names)
 
 
 def _is_legion_home(home: Path) -> bool:
-    """True when the folder holds a Legion file, has no .git entry, and is not the home folder, a folder above it, or a drive root."""
+    """True when the folder holds a Legion file or is a plugin-only Legion folder, has no .git entry, and is not the home folder, a folder above it, or a drive root."""
     real, user = home.resolve(), Path.home().resolve()
     if real == user or real.parent == real or real in user.parents: return False
     if (home / '.git').exists(): return False
-    return any((home / name).exists() for name in LEGION_FILES)
+    return any((home / name).exists() for name in LEGION_FILES) or _plugin_only(home)
+
+
+def _backup_memory(home: Path) -> tuple[str, bool]:
+    """Copy memory.jsonl to the folder above home, never over an existing file: (result line, whether it was saved)."""
+    for n in itertools.count(1):
+        dst = home.parent / ('legion-memory-backup.jsonl' if n == 1 else f'legion-memory-backup-{n}.jsonl')
+        created = False
+        try:
+            with (home / 'memory.jsonl').open('rb') as src, dst.open('xb') as out:
+                created = True  # only a file this call made may be removed on failure
+                shutil.copyfileobj(src, out)
+        except FileExistsError: continue
+        except OSError as e:
+            left = ''
+            if created:
+                try: dst.unlink()
+                except OSError: left = f' The partial copy {dst} could not be removed: delete it by hand.'
+            return f"Could not: copy what Claude remembers to {dst} ({e}). Legion's folder is kept.{left}", False
+        return f'Saved: what Claude remembers, copied to {dst}.', True
 
 
 def home_part(env, state: dict) -> Part | None:
     """The legion command files, then Legion's folder. state['settings_failed'] keeps both (a second run finishes)."""
     home, scripts = legion_home(env), legion_scripts(env)
     if not (scripts or (home.is_dir() and _is_legion_home(home))): return None
+    memory = (home / 'memory.jsonl').is_file() and _is_legion_home(home)
+    label = f"The legion command and Legion's folder at {home}" + (', including what Claude remembers' if memory else '')
 
     def remove() -> list[str]:
         if state['settings_failed']: return [f'Left: {home} (your Claude settings could not be changed, so it is kept).']
-        out = [_delete_script(p) for p in scripts]
+        out = []
+        if memory:  # copied before anything is deleted: if the copy fails, neither the command nor the folder goes
+            line, saved = _backup_memory(home)
+            out.append(line)
+            if not saved: return out
+        out += [_delete_script(p) for p in scripts]
         if home.is_dir() and not _is_legion_home(home):
-            out.append(f"Left: {home} (it does not look like Legion's folder, so it was not deleted).")
+            out.append(f"Left: {home} (Legion cannot tell that everything in it is Legion's, so it was not deleted).")
         elif home.is_dir():
             try: shutil.rmtree(home); out.append(f"Removed: Legion's folder ({home}).")
             except OSError: out.append(f'Could not remove {home}: close Claude Code and delete it by hand.')
         return out
-    return Part('home', "The legion command and Legion's folder in your home", remove)
+    return Part('home', label, remove)

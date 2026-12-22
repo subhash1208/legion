@@ -57,6 +57,31 @@ class WalkParts(Sandbox):
         self.assertIn(MEMORY_REMOVE, fake.mutations)
         self.assertEqual(r.code, 0)
 
+    def test_plugin_only_without_pin_record_or_app_keeps_rules(self):
+        self.legion.mkdir()
+        (self.legion / 'applied.json').write_text('{}', encoding='utf-8')
+        (self.legion / 'projects.json').write_text('{}', encoding='utf-8')
+        deny = [*floor.floor_rules(), 'Bash(npm test)']
+        self.write_settings({'permissions': {'deny': deny}})
+        fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
+        parts, _ = self.build(fake)
+        self.assertNotIn('settings', [p.key for p in parts])
+        self.uninstall_run(fake, all_=True)
+        self.assertEqual(self.settings(), {'permissions': {'deny': deny}})  # no pin, no record, no app: not Legion's rules to remove
+
+    def test_full_install_record_still_removes_safety_rules(self):
+        self.make_legion()
+        self.record(floor_rules=floor.floor_rules())
+        self.write_settings({'permissions': {'deny': [*floor.floor_rules(), 'Bash(npm test)']}})
+        self.uninstall_run(FakeClaude(), all_=True)
+        self.assertEqual(self.settings(), {'permissions': {'deny': ['Bash(npm test)']}})
+
+    def test_full_install_with_python_pin_still_removes_safety_rules(self):
+        self.make_legion('app/VERSION', 'python')
+        self.write_settings({'permissions': {'deny': [*floor.floor_rules(), 'Bash(npm test)']}})
+        self.uninstall_run(FakeClaude(), all_=True)
+        self.assertEqual(self.settings(), {'permissions': {'deny': ['Bash(npm test)']}})
+
     def test_marketplace_used_by_another_plugin_stays(self):
         self.record(plugins=['legion@legion'], marketplaces=['legion', 'claude-plugins-official'])
         fake = FakeClaude(plugins=['legion@legion', 'superpowers@claude-plugins-official'],
@@ -112,12 +137,12 @@ class WalkParts(Sandbox):
         self.legion.mkdir()
         (self.legion / 'notes.txt').write_text('mine\n', encoding='utf-8')
         _, left = self.build(FakeClaude())
-        self.assertIn(f"Left alone: {self.legion} (it does not look like Legion's folder).", left)
+        self.assertIn(f"Left alone: {self.legion} (Legion cannot tell that everything in it is Legion's).", left)
 
     def test_legion_home_is_not_reported_as_left_alone(self):
         self.make_legion()
         _, left = self.build(FakeClaude())
-        self.assertFalse([line for line in left if "does not look like Legion's folder" in line])
+        self.assertFalse([line for line in left if "Legion cannot tell that everything" in line])
 
     def test_project_security_is_put_back(self):
         proj = self.tmp / 'proj'

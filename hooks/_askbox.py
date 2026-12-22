@@ -222,7 +222,7 @@ def _part_question(number, sub, header=None):
     if len(options) == 1:
         options.append({"label": DONT_SAVE, "description": "Ask again for this part"})
     return {"header": header or f"Part {number}", "multiSelect": False,
-            "question": f"Which rule for: {sub['text'][:80]}?", "options": options}
+            "question": f"Which rule for part {number}: {sub['text'][:80]}?", "options": options}
 
 
 def _box_range(stage, count):

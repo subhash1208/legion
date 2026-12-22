@@ -7,7 +7,7 @@ Open pull requests against the develop branch. main only receives releases from 
 ## How changes get in
 1. Make a branch from `develop`. Any name works; `feature/<what>` or `fix/<what>` helps reviewers.
 2. Open the pull request. PRs into `main` are refused.
-3. The automatic checks run. If one fails, its comment says what broke, why it matters and how to fix it.
+3. The automatic checks run. If one fails, open the failed check to see its log.
 4. A maintainer reviews and merges.
 
 ## Before you open a PR

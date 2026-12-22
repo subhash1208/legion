@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+- The secrets guard now lets you read and write example files such as `.env.example`, and catches secret files named through brace patterns.
+- Installing only the plugin no longer sets the main model before your plan is known.
+- `legion uninstall` backs up your memory file first, and keeps your own deny rules.
+- An upload the guard catches now asks you instead of blocking. A saved "Always allow" rule for `curl` also approves these uploads. Live keys and a piped `.env` still block.
+- Fewer false alarms from the safety guard.
+- The installer keeps file permissions and does not follow project links.
+- The memory reminder stays quiet when there is no memory server.
+- "Always allow" is no longer lost when the same step repeats.
+- The docs now match the code. The issue form and the code of conduct are updated too.
+
 ## 0.5.0
 
 - claude.ai now accepts the Legion plugin. If you added only the plugin, Claude can still run Legion's `legion` command, so `/legion:start` keeps working.
@@ -115,7 +127,7 @@
 - Practices discovery needs the three support reviews before it can finish.
 - The release checklist says the default branch is `main`, and that every release raises the plugin version.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-05)
 
 - Install Legion as a Claude Code plugin with one command.
 - Onboarding walks you through what Legion does and what it needs before any work starts.

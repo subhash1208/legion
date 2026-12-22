@@ -2,7 +2,7 @@
 <!-- import-hash: 0d552ed433e4064829181f6202c05786043af69a -->
 # Construction Protocol
 
-Construction turns the inception design into working, tested code. It runs once for the whole project, in plan order: functional design, NFR requirements, NFR design, infrastructure design, code generation, CI pipeline, build and test (stages absent from the work type are skipped).
+Construction turns the inception design into working, tested code. It runs once for the whole project, in plan order: functional design, NFR requirements, NFR design, infrastructure design, code generation, build and test, CI pipeline (stages absent from the work type are skipped).
 
 ## Units
 

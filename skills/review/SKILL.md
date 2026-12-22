@@ -1,6 +1,6 @@
 ---
 name: review
-description: "Runs a thorough bug-hunt code review of the current uncommitted changes via the Legion reviewer agent, which returns VERDICT GREEN or RED with findings ranked by severity. Use when the user invokes /review, asks for a code review, asks to check changes for bugs, or wants an audit before committing or opening a PR. Read-only - reports findings without modifying code. Not for running tests or lint (use run-repo-tests) and not for planning new work (use plan)."
+description: "Runs a thorough bug-hunt code review of the current uncommitted changes via the Legion reviewer agent, which returns VERDICT GREEN or RED with findings ranked by severity. Runs only when the user types /legion:review, for a code review, a bug check or an audit before committing or opening a PR. Read-only - reports findings without modifying code. Not for running tests or lint (use run-repo-tests) and not for planning new work (use plan)."
 argument-hint: "[files, branch, or area to review]"
 disable-model-invocation: true
 ---
@@ -46,4 +46,4 @@ this brief plus the collected diff:
 ## 3. Report
 
 Relay the reviewer's findings verbatim. If the verdict is RED, ask whether to spawn
-`legion-implementer` to fix them.
+`legion-implementer` to fix them. This skill is read-only, so it asks; the "fix at once" rule in `rules/core.md` applies to the main flow, not here.

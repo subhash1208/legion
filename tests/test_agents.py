@@ -67,9 +67,8 @@ class AgentsTest(unittest.TestCase):
 
     def test_new_agent_tools(self):
         self.assertFalse({'Write', 'Edit', 'Bash'} & tools('composer'))
-        for role in PLAN_REVIEWERS:
-            self.assertFalse({'Edit', 'Bash'} & tools(role), role)
-            self.assertIn('Write', tools(role), role)
+        for role in PLAN_REVIEWERS:  # they return the review as their reply, so no file or shell tools
+            self.assertFalse({'Write', 'Edit', 'Bash'} & tools(role), role)
 
     def test_researcher_has_no_shell(self):
         self.assertFalse({'Bash', 'PowerShell'} & tools('researcher'))

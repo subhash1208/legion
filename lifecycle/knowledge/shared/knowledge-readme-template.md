@@ -2,11 +2,10 @@
 <!-- import-hash: 1345216b6714c28a466425f353867dcddeec1637 -->
 # Team Knowledge
 
-Add markdown files here to extend Legion agent behavior for your project.
+Notes for this project. Legion does not load this folder yet, so no agent reads these files.
 
-## How It Works
+## Suggested Contents
 
-Files placed in these directories are loaded by agents during every stage (after the built-in methodology). Use them for:
 - Company coding standards and conventions
 - Architectural decisions and tech stack preferences
 - Domain-specific terminology and business rules
@@ -33,4 +32,4 @@ Files placed in these directories are loaded by agents during every stage (after
 
 ## Format
 
-Any `.md` file placed in a directory is loaded. No special naming required. Keep files focused — one topic per file works best.
+Any `.md` file can go in a directory. No special naming required. Keep files focused — one topic per file works best.

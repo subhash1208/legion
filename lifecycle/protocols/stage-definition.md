@@ -18,7 +18,7 @@ Each stage is one markdown file at `lifecycle/stages/<phase>/<slug>.md`: a front
 | `name` | Informational: the engine does not read it. Human-readable stage title |
 | `review_class` | Informational: the engine does not read it. Which kind of review the stage expects |
 | `produces_kinds` | Informational: the engine does not read it. The kind (document, code, and so on) of each produced artifact |
-| `summary_confirmation` | `required` if approvals=strict should stop here for the user |
+| `summary_confirmation` | Informational: the engine does not read it. Under approvals=strict the run stops after every stage |
 | `reviewer` | Role that reviews the output; omit for no review |
 | `reviewer_max_iterations` | Most reviews to run before moving on |
 | `produces` | Artifacts the stage must write; `legion run done` requires them |
@@ -34,7 +34,7 @@ Write for the lead: a short purpose, the steps, what each artifact contains, how
 
 ## Rules
 
-- Every `produces` name needs a template under `lifecycle/templates/<name>.md` with `##` headings; the gate checks those headings exist.
+- A `produces` name with a template under `lifecycle/templates/<name>.md` must have its `##` headings; the gate checks those headings. Most names have no template; for those the gate checks the file is non-empty, has no placeholder words and no unclosed code block.
 - Roles must exist in `agent-templates/` (or be `conductor`).
 - A subagent-mode lead never dispatches other agents; the conductor does.
 - Never name a command that `legion run` does not have.

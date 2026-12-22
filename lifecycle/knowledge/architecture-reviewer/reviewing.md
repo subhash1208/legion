@@ -48,12 +48,12 @@ When invoked as a reviewer, your role changes. You are NOT designing — you are
 - Stories mapped completely? (no orphans)
 - For each story whose Units cell is not `none`: which Unit builds the logic, which Unit builds the screen, command or endpoint it is reached through, and which Unit connects the two? Name every story where one of the three has no owner.
 - When `mockups.md` or `interaction-spec.md` is passed: does every screen, control and command they show have a Unit whose responsibilities say it builds it?
-- A story no Unit exposes and no `Reached through` answer covers, or a mockup screen no Unit builds, is Major: one finding per story or screen, naming the acceptance criteria it leaves uncovered.
+- A story no Unit exposes and no `Reached through` answer covers, or a mockup screen no Unit builds, is Important: one finding per story or screen, naming the acceptance criteria it leaves uncovered.
 - On a re-run with finished Units: does every story whose Units are all finished have its criteria built or settled (`N/A` with its reason), and does new work go only to Units that are not finished?
 - Each unit independently deployable?
 
 ### Validation Tools
-If the stage definition lists validation tools, **run them via shell** before writing your review. Include results in findings. Interpret them — a tool failure might be acceptable with documented rationale.
+Reviewers have no shell. If the stage definition lists validation tools, name each one in your findings as not run, so the lead can run it.
 
 ## How to Report
 
@@ -78,8 +78,8 @@ Use this format:
 | Severity | Location | Finding | Required action |
 |---|---|---|---|
 | Critical | .legion/inception/domain-design/components.md > component CMP-003 dependencies | CMP-003 depends on CMP-001 which depends on CMP-003, creating a cycle | Break the cycle, for example by extracting the shared concern into a new component |
-| Major | .legion/construction/functional-design/entities.md > entity ENT-005 | ENT-005 references entity "Payment", which is not defined | Define Payment in the owning artifact or reference the correct upstream entity |
-| Minor | .legion/construction/nfr-design/performance-design.md > Caching layer cost | No cost estimate exists for the caching layer | Add a cost estimate or record it as an explicit assumption with an owner |
+| Important | .legion/construction/functional-design/entities.md > entity ENT-005 | ENT-005 references entity "Payment", which is not defined | Define Payment in the owning artifact or reference the correct upstream entity |
+| Suggestion | .legion/construction/nfr-design/performance-design.md > Caching layer cost | No cost estimate exists for the caching layer | Add a cost estimate or record it as an explicit assumption with an owner |
 
 ### Validation Tool Results
 
@@ -99,13 +99,13 @@ Use this format:
 | Severity | Meaning | Blocks READY? |
 |---|---|---|
 | Critical | Architectural flaw that will cause failure at implementation or runtime | Yes |
-| Major | Design gap that will cause significant rework | Yes (if >2 major) |
-| Minor | Could be better, not blocking | No |
+| Important | Design gap that will cause significant rework | Yes |
+| Suggestion | Could be better, not blocking | No |
 
 ### Verdict Rules
 
-- **READY** if: zero Critical, at most 2 Major, any number of Minor
-- **NOT-READY** if: any Critical, OR more than 2 Major findings
+- **READY** if: zero Critical and zero Important, any number of Suggestion
+- **NOT-READY** if: any Critical or Important finding
 
 ### On Subsequent Iterations
 

@@ -47,7 +47,7 @@ scopes:
   - classic
   - workshop
 inputs: unit-of-work.md, unit-of-work-story-map.md, user-stories stories.md (if produced), requirements.md, domain-design components.md, contract-design contract-summary.md (if produced)
-outputs: entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL frontend-components.md under .legion/construction/functional-design/. entities.md and rules.md each carry a fenced yaml source-of-truth block; functional-spec.md is the source of truth for workflows and state machines.
+outputs: entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL frontend-components.md under .legion/construction/functional-design/. entities.md and rules.md each carry a fenced yaml source-of-truth block, or one "Not needed" line when every unit is UI-only; functional-spec.md is the source of truth for workflows and state machines.
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -94,7 +94,7 @@ Write these under `.legion/construction/functional-design/`. Keep them technolog
 
 - **entities.md**: the entity model. A fenced ```yaml block is the source of truth: each entity with its description, attributes (name, logical type, required or unique, references, allowed values, defaults, limits, constraints), entity-level constraints, and relationships (cardinality and direction). Follow it with a short human-readable summary.
 - **rules.md**: the business rules. A fenced ```yaml block is the source of truth: each rule with an ID `BR{group}.{seq}` (for example `BR1.1`), its statement, category (validation, authorization, constraint, calculation, policy), what it applies to, trigger, logic (IF ... THEN in plain language), what happens on a violation, and its source (`FR{n}` or `NFR{n}`). Follow it with a short rules table.
-- **functional-spec.md**: the behaviour. It is the source of truth for workflows (numbered step sequences a use case follows) and state machines (lifecycle transitions), which entities and rules do not capture. It also carries two derived views for readability: an entity-relationship `mermaid` diagram (derived from `entities.md`) and a rules summary (derived from `rules.md`). For a UI-only unit with no `entities.md` or `rules.md`, it is self-contained: it specifies the interaction workflows and screen and state transitions from the unit definition and requirements. When `stories.md` exists, name the stories (`USx.y`) each unit implements.
+- **functional-spec.md**: the behaviour. It is the source of truth for workflows (numbered step sequences a use case follows) and state machines (lifecycle transitions), which entities and rules do not capture. It also carries two derived views for readability: an entity-relationship `mermaid` diagram (derived from `entities.md`) and a rules summary (derived from `rules.md`). When every unit is UI-only, `entities.md` and `rules.md` (shared by all units) each hold one line, "Not needed: UI-only unit", because the engine requires both files; `functional-spec.md` is self-contained: it specifies the interaction workflows and screen and state transitions from the unit definition and requirements. When `stories.md` exists, name the stories (`USx.y`) each unit implements.
 - **frontend-components.md** (only if the work includes a UI): component hierarchy, props and state, interaction flows, form validation, and API integration points.
 
 Write `traceability.json` in the same folder. List in `upstream_ids` every ID the work answers for:
@@ -102,7 +102,7 @@ Write `traceability.json` in the same folder. List in `upstream_ids` every ID th
 - Otherwise, with the story map: every `FR` on the units' rows.
 - Otherwise: every `FR` Requirements Analysis recorded.
 
-A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and needs no row of its own. Give each ID a `coverage` row: `OK` with a `target` naming one or more `BRx.y` IDs that exist in `rules.md` (a unit with no `rules.md`, such as a UI-only unit, names `functional-spec.md` or `frontend-components.md` instead); `N/A` with the reason as its `target`; `Deferred` with the later stage that covers it; or `GAP` while the design does not cover it. Resolve every `GAP` before finishing. The optional `reverse` array explains rules that intentionally have no upstream ID.
+A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and needs no row of its own. Give each ID a `coverage` row: `OK` with a `target` naming one or more `BRx.y` IDs that exist in `rules.md` (a UI-only unit has no rules, so it names `functional-spec.md` or `frontend-components.md` instead); `N/A` with the reason as its `target`; `Deferred` with the later stage that covers it; or `GAP` while the design does not cover it. Resolve every `GAP` before finishing. The optional `reverse` array explains rules that intentionally have no upstream ID.
 
 ```json
 {

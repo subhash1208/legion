@@ -165,6 +165,40 @@ class LocalParts(Sandbox):
         (self.legion / 'notes.txt').write_text('mine\n', encoding='utf-8')
         self.assertFalse(local._is_legion_home(self.legion))
 
+    def test_plugin_only_folder_needs_both_applied_and_projects(self):
+        for n, files in enumerate((('applied.json', 'projects.json'), ('applied.json',), ('projects.json',))):
+            with self.subTest(files=files):
+                folder = self.tmp / f'plugin{n}'
+                folder.mkdir()
+                for name in files: (folder / name).write_text('{}', encoding='utf-8')
+                self.assertIs(local._is_legion_home(folder), len(files) == 2)
+        (self.home / 'applied.json').write_text('{}', encoding='utf-8')
+        (self.home / 'projects.json').write_text('{}', encoding='utf-8')
+        self.assertFalse(local._is_legion_home(self.home))
+
+    def test_plugin_only_folder_with_a_git_entry_is_never_legion(self):
+        self.legion.mkdir()
+        for name in ('applied.json', 'projects.json', '.git/HEAD'):
+            (self.legion / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.legion / name).write_text('{}', encoding='utf-8')
+        self.assertFalse(local._is_legion_home(self.legion))
+
+    def test_legion_names_accepts_leftovers_and_rejects_foreign_entries(self):
+        for name in ('applied.json.k3j2h1.tmp', '.DS_Store', 'projects.json', 'memory.jsonl.lock'):
+            with self.subTest(name=name):
+                self.assertTrue(local.LEGION_NAMES.fullmatch(name))
+        for name in ('applied.json.bak', 'notes.txt', 'applied.json.tmp.bak'):
+            with self.subTest(name=name):
+                self.assertIsNone(local.LEGION_NAMES.fullmatch(name))
+
+    def test_plugin_only_folder_with_a_leftover_or_ds_store_is_legion(self):
+        self.legion.mkdir()
+        for name in ('applied.json', 'projects.json', 'applied.json.k3j2h1.tmp', '.DS_Store'):
+            (self.legion / name).write_text('{}', encoding='utf-8')
+        self.assertTrue(local._is_legion_home(self.legion))
+        (self.legion / 'applied.json.bak').write_text('{}', encoding='utf-8')
+        self.assertFalse(local._is_legion_home(self.legion))
+
     def add_shim(self):
         self.bin.mkdir(parents=True, exist_ok=True)
         (self.bin / 'legion').write_text(f'# {SCRIPT_MARK}\n', encoding='utf-8')
@@ -199,7 +233,7 @@ class LocalParts(Sandbox):
                 lines = self.home_part_lines(folder)
                 self.assertTrue(folder.is_dir())
                 self.assertTrue(all((folder / n).exists() for n in files))
-                self.assertIn(f"Left: {folder} (it does not look like Legion's folder, so it was not deleted).", lines)
+                self.assertIn(f"Left: {folder} (Legion cannot tell that everything in it is Legion's, so it was not deleted).", lines)
 
     def test_settings_failure_keeps_folder_and_shims(self):
         self.make_legion()

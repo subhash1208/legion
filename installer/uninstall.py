@@ -1,7 +1,7 @@
 """legion uninstall: lists what Legion installed, asks about each part, then removes it in a fixed order.
 
 Only what Legion can show it installed is removed. The record (installed.json) says what the installer added; without
-one, Legion's own markers say what is Legion's (see docs/superpowers/specs/2026-12-21-legion-uninstall-design.md)."""
+one, Legion's own markers say what is Legion's."""
 from __future__ import annotations
 import json, shutil
 from pathlib import Path
@@ -89,11 +89,14 @@ def _mcp(cli: ClaudeCli, rec: dict, home: Path) -> tuple[Part | None, list[str]]
 def _edit_settings(path: Path, env, rec: dict | None) -> tuple[dict, list[str]]:
     """Claude's settings without Legion's parts, and the names of what came out. Raises on an unreadable file."""
     r = rec or {}
-    # Legion's own rules always: a re-run of an old install adds none, so the record can hold none of them
-    rules = list(dict.fromkeys([*floor.floor_rules(), *floor.custom_rules(env), *(r.get('floor_rules') or [])]))
+    # The safety floor and helper setting come from the full installer only (it pins the hooks' Python); a
+    # plugin-only person's own matching rules stay.
+    full = ((legion_home(env) / 'python').exists() or (legion_home(env) / 'app').exists()
+            or bool(r.get('floor_rules') or r.get('fork_env')))  # only the full installer writes these
+    rules = list(dict.fromkeys([*floor.floor_rules(), *floor.custom_rules(env), *(r.get('floor_rules') or [])])) if full else []
     before = r.get('security') if isinstance(r.get('security'), dict) else {}
     out, rules_gone = floor.unmerge_floor(floor.read_settings(path), rules)
-    out, fork = floor.unmerge_fork(out, bool(r.get('fork_env')))
+    out, fork = floor.unmerge_fork(out, bool(r.get('fork_env'))) if full else (out, False)
     out, auto = plugins.unmerge_auto_update(out)
     out, sec = security.restore(out, before)
     out, model = routing_apply.unset_main_model(out, _applied(legion_home(env)))
@@ -128,7 +131,7 @@ def _settings(env, rec: dict | None, state: dict) -> Part | None:
     def remove() -> list[str]:
         try:
             new, changed = _edit_settings(path, env, rec)
-            if changed: floor.write_json_atomic(path, new)
+            if changed: floor.write_json_atomic(path, new, user_file=True)
         except (floor.FloorError, OSError, UnicodeDecodeError) as e:
             state['settings_failed'] = True
             return [f'Could not: change your Claude settings ({e}). The Legion folder is kept so a second run can finish.']
@@ -190,7 +193,7 @@ def build(env, run: Runner) -> tuple[list[Part], list[str]]:
     plugin_part, left = _plugins(cli, r)
     mcp_part, mcp_left = _mcp(cli, r, home)
     if home.is_dir() and not _is_legion_home(home):
-        mcp_left.append(f"Left alone: {home} (it does not look like Legion's folder).")
+        mcp_left.append(f"Left alone: {home} (Legion cannot tell that everything in it is Legion's).")
     found = [plugin_part, mcp_part, _settings(env, rec, state), _agents(claude_home(env)),
              _projects(home, rec), path_part(rec), home_part(env, state)]
     return [p for p in found if p], [*left, *mcp_left]

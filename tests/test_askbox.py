@@ -99,7 +99,7 @@ class Box(unittest.TestCase):
         box = _askbox.ask_box(self.record('Bash', 'git log | grep x'))
         self.assertEqual([q['header'] for q in box['questions']], ['Legion ab12', 'Part 1', 'Part 2', 'Where'])
         self.assertEqual(self.labels(box, 1), ['Exact', 'Subcommand', 'Base command'])
-        self.assertEqual(box['questions'][1]['question'], 'Which rule for: git log?')
+        self.assertEqual(box['questions'][1]['question'], 'Which rule for part 1: git log?')
         self.assertEqual(self.labels(box, 2), ['Exact', 'Subcommand', 'Base command'])
 
     def test_part_with_only_exact_gets_dont_save(self):
@@ -289,7 +289,7 @@ class Asks(unittest.TestCase):
         self.assertIn(b'Legion check: more parts to choose. Call AskUserQuestion with exactly this input, unchanged:', result.stdout)
         progress = self.pending()  # kept for the second box, nothing saved yet
         box2 = _askbox.ask_box(progress)['questions']
-        self.assertEqual([x['question'] for x in box2], ['Which rule for: ls -l?'])
+        self.assertEqual([x['question'] for x in box2], ['Which rule for part 3: ls -l?'])
         self.assertEqual(box2[0]['header'], f"Legion {progress['id']}")
         self.answer(progress, {box2[0]['question']: 'Base command'})
         self.assertTrue(self.allowed(trio))
@@ -307,6 +307,22 @@ class Asks(unittest.TestCase):
         self.answer(progress, {x['question']: 'Base command' for x in box2})
         self.assertTrue(self.allowed(penta))
         self.assertTrue(self.allowed('git status; cat b.txt; echo yo; ls -a; grep q'))
+
+    def test_repeated_parts_get_unique_questions_in_every_box_and_save_all(self):
+        chain = 'ls a; ls b; ls c; echo ---; ls d; echo ---'
+        record = self.short_ask(chain)
+        first = self.questions(record)
+        self.assertEqual(len(set(first)), len(first))
+        self.answer(record, {first[0]: 'Always allow', first[-1]: 'This project',
+                             **{q: 'Base command' for q in first[1:-1]}})
+        progress = self.pending()
+        second = [x['question'] for x in _askbox.ask_box(progress)['questions']]
+        self.assertEqual(len(second), 4)
+        self.assertEqual(len(set(second)), len(second))
+        self.answer(progress, {q: 'Base command' for q in second})
+        self.assertTrue(self.allowed(chain))
+        self.assertTrue(self.allowed('ls z; echo ---; ls y'))
+        self.assertFalse(self.allowed('ls z; npm test'))
 
     def test_second_box_timing_out_saves_nothing(self):
         trio = 'git log -5; grep foo; ls -l'

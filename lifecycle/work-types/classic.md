@@ -2,7 +2,7 @@
 name: classic
 depth: Standard
 keywords: []
-description: "V1-style ceremony through Inception and Construction - the implicit default"
+description: "V1-style ceremony through Inception and Construction"
 skeleton: off
 review_cap: advisory
 guard_policy: off
@@ -16,15 +16,9 @@ collaborators: off
 <!-- import-hash: 40c3b151199218ef139b4d2c3076cdd4fcb3340c -->
 # classic work type
 
-`classic` is the implicit default work type - used when the user does not name one - and restores v1-style ceremony through
-Inception and Construction: one human approval per Inception stage. In
-Construction, built Unit by Unit, the human approves each Unit's code plan and,
-under "Review each checkpoint", its checkpoint, so a Unit's design stages run
-without a stop of their own; team-owned Units keep their own per-stage or
-end-of-Unit gates. Ideation is skipped, and Operation runs only its five go-live stages. Stage-declared execution modes
-are unchanged.
+`classic` is the V1-style work type through Inception and Construction. Name it with `--work-type classic`; `--work-type` is required, and there is no default.
 
-Reviews are advisory: one pass per stage, with findings shown at the end. Walking-skeleton ceremony and summary confirmation are off. Under approvals=strict the run stops at each stage; otherwise it continues after a one-line summary.
+Approval stops come from the profile, not from this file. Under approvals=strict the run stops after every stage; otherwise it continues after a one-line summary. Reviews run through each stage's `reviewer` line. The keys `plan_approval`, `summary_confirmation`, `review_cap` and `skeleton` are not read by the engine, so they set no behaviour. Ideation is skipped, and Operation runs only its five go-live stages. Stage-declared execution modes are unchanged.
 
 ## Why these stages, why skip those
 
@@ -39,13 +33,11 @@ and Build and Test. The remaining Inception and Construction work is
 CONDITIONAL and self-selects from project context, preserving v1's adaptive behavior.
 
 Its test strategy inherits Standard from its depth, so production testing
-expectations remain in force. The separate `workshop` scope retains the
-teaching-oriented Minimal test override for existing workshop workflows.
+expectations remain in force.
 
 ## Membership
 
 Initialization, every Inception stage, the Construction stages through
 Build and Test, and the five go-live stages are in the grid: 23 of 41 stages.
 All seven Ideation stages, CI Pipeline, and the seven heavy Operation stages
-are SKIP. The scope intentionally has no keywords; name it explicitly
-or use the implicit default.
+are SKIP. The scope has no keywords; name it explicitly with `--work-type classic`.

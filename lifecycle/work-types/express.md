@@ -4,7 +4,7 @@ depth: Minimal
 keywords:
   - express
   - lightweight
-description: "Lightest run: requirements to deploy, no design pass, no reviewers"
+description: "Lightest run: requirements to deploy, no design pass"
 skeleton: off
 runner: true
 review_cap: none
@@ -21,18 +21,17 @@ collaborators: off
 
 `express` answers the community request for a lightweight run. It follows a
 straight line from requirements to code, test, and deploy without a design
-pass or reviewer dispatch.
+pass.
 
-Plan approval is off as well: once the code plan is written you see one line
-naming it, code generation starts, and the line says you can ask to go over the
-plan at any time. You can also ask to see a plan before it is built, or to be
-asked about every plan.
+Plan approval follows the approvals profile (see code-generation Step 3), not
+this file: under the default profile no plan stop is needed, and you can ask to
+see or go over the plan at any time.
 
 ## Why these stages, why skip those
 
 Requirements Analysis establishes the contract, Code Generation implements
 it, Build and Test verifies it, and the go-live tail can deploy and watch the
-result. Reviewers are disabled by `review_cap: none`. Minimal testing still
+result. The `review_cap: none` key is not read by the engine, so the reviewer lines of the stages it runs still apply. Minimal testing still
 requires requirement-driven unit tests with a happy-path floor per component.
 
 `express` skips Units Generation, so no unit breakdown exists. Reverse Engineering remains CONDITIONAL

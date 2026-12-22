@@ -5,7 +5,7 @@
     "settings": {"permissions": {"defaultMode": "auto"}}
   },
   "manual": {
-    "explain": "Claude asks before almost everything except safe reading and checking your project's git status. Slowest, most control.",
+    "explain": "Claude asks before most things, as Claude Code's default mode does. Slowest, most control.",
     "platforms": ["windows", "macos", "linux", "wsl2"],
     "settings": {"permissions": {"defaultMode": "default"}}
   },

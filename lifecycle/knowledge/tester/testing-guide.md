@@ -64,7 +64,7 @@ Structure tests in this ratio (approximate):
 
 ## Depth-Aware Test Volume
 
-Test volume scales with the active test strategy (defaults to depth level, overridable via `--test-strategy`). The pyramid ratios above set proportions within the volume cap for each level:
+Test volume scales with the depth chosen in Requirements Analysis. The pyramid ratios above set proportions within the volume cap for each level:
 
 | Strategy | Tests per Component | Test Types | Total (typical) |
 |----------|-------------------|------------|-----------------|
@@ -76,7 +76,7 @@ Test volume scales with the active test strategy (defaults to depth level, overr
 - **Standard** and **Comprehensive** use a per-component model. The pyramid proportions (75/20/5) apply within the generated set.
 - All levels are soft guidelines. The LLM can exceed when context demands (e.g., security-critical code at Minimal depth).
 
-See stage-protocol.md §8 "Test Strategy" for the authoritative guidance.
+See the test rules in `lifecycle/stages/construction/code-generation.md` for the authoritative guidance.
 
 ## Test Case Design Template
 

@@ -15,30 +15,38 @@ from _hooklib import Ask, run_guard
 
 BACKUP_SUFFIX_RE = re.compile(
     r"(?:\.bak|\.backup|\.orig|\.old|\.save|\.copy|\.tmp|\.swp|\.swo|\.rej)(-[^./]*)?$|~$", re.I)
-TEMPLATE_MARKERS = {"example", "sample", "template"}
+TEMPLATE_RE = re.compile(r"\.env(\.[\w-]+)*\.(example|sample|template)")
+GLOB_SPLIT_RE = re.compile(r"[\s,{}]+")  # one glob can name several files: check each name on its own
+BRACE_RE = re.compile(r"\{[^{}]*\}")  # an innermost group, so nested groups expand inside out
+GLOB_BRACE_CAP = 256  # names one glob may expand to before the guard asks instead of checking them all
+BRACKET_RE = re.compile(r"\[[^\]]*[{},]")  # a brace or comma in a character class: how the glob splits is unclear
 KEY_EXT_RE = re.compile(r"\.(pem|key|p12|pfx|jks|crt|cer|der|keystore)$")
-CREDENTIAL_FILES = {".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc"}
+CREDENTIAL_FILES = {".netrc", "_netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc"}
+# Source files are not secrets because of their name: src/auth/credentials.ts is allowed, credentials.json is not.
+CODE_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".java", ".kt", ".cs", ".rb", ".php",
+            ".swift")
 # Concrete names a glob pattern must not be able to match.
 GLOB_SAMPLES = (".env", ".env.local", "server.pem", "server.key", "credentials.json")
 FRAGMENT_SPLIT_RE = re.compile(r"[\s;|&()<>\"'`=,]+")
 
 PATH_RULES = [(re.compile(p, re.I), why) for p, why in (
-    (r"(^|[\\/])\.env(\.|$)", "Environment files hold secrets."),
+    (r"(^|[\\/])\.env(?![\w.-]*\.(example|sample|template)$)(\.|$)", "Environment files hold secrets."),
     (r"\.(pem|p12|pfx|p8|keystore|jks)$", "Key material must never be read or written by an agent."),
     (r"\.tfstate(\.|$)", "Terraform state holds secrets in clear text."),
     (r"(^|[\\/])\.gnupg[\\/]", "GPG keys are out of bounds."),
     (r"(^|[\\/])\.htpasswd$", "Password files are out of bounds."),
     (r"(^|[\\/])service[-_]account[^\\/]*\.json$", "Cloud service-account keys are out of bounds."),
     (r"(^|[\\/])\.git[\\/]config$", "Git config can hold tokens in remote URLs."),
-    (r"(^|[\\/])[^\\/]*\.key$", "Key material must never be read or written by an agent."),
     (r"(^|[\\/])(id_rsa|id_ed25519|id_ecdsa|id_dsa)", "SSH private keys must never be read or written by an agent."),
     (r"(^|[\\/])\.ssh[\\/]", "SSH configuration is out of bounds."),
     (r"(^|[\\/])\.aws[\\/]", "Cloud credentials are out of bounds."),
     (r"(^|[\\/])[^\\/]*credentials?[^\\/]*\.(json|ya?ml|txt|ini|cfg|env)$",
      "Credential files must be handled by a human."),
-    (r"(^|[\\/])[^\\/]*(secrets?|api[-_.]?keys?|[-_.]tokens?)[^\\/]*\.(json|ya?ml|txt|ini|cfg|env|pem)$",
+    # design-tokens.json is a design file, not a token store
+    (r"(^|[\\/])[^\\/]*(secrets?|(?<!design)[-_.]tokens?)[^\\/]*\.(json|ya?ml|txt|ini|cfg|env|pem)$",
      "File looks like it holds a secret."),
-    (r"(^|[\\/])(\.npmrc|\.pypirc|[._]netrc|\.git-credentials)$", "Package-registry credentials are out of bounds."),
+    (r"(^|[\\/])[^\\/]*api[-_.]?keys?[^\\/]*\.(json|ya?ml|ini|cfg|env|pem)$", "File looks like it holds a secret."),
+    (r"(^|[\\/])(\.netrc|_netrc|\.git-credentials)$", "Login credentials are out of bounds."),
     (r"(^|[\\/])((gh|GitHub CLI)[\\/]hosts\.ya?ml|\.kube[\\/]config|\.docker[\\/]config\.json|\.azure[\\/]"
      r"|gcloud[\\/](credentials|access_tokens)\.db)", "CLI login tokens are out of bounds."),
     (r"(^|[\\/])\.claude\.json$", "Holds live session state and machine-wide project trust."),
@@ -60,9 +68,9 @@ CONTENT_RULES = [(re.compile(p, f), label) for p, f, label in (
 # shortcut: a content search over the tree (`grep -r "=" .`, Grep with path ".") can surface secrets
 # and text matching cannot tell it from a normal search; left allowed, upgrade to output redaction if needed.
 SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
-    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*\.env", re.I,
+    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*\.env(?!(?:\.[\w-]+)*\.(?:example|sample|template)(?!['\"\\`]*[\w.-]))", re.I,
      "Reads a .env file into the transcript."),
-    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*(id_rsa|id_ed25519|\.pem|\.key)\b",
+    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*(id_rsa|id_ed25519|\.pem)\b",
      re.I, "Reads key material into the transcript."),
     # A glob that can expand to .env: only e/n/v and glob characters after the dot.
     (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*?(?<![\w.])\.[env?*\[\]]*[*?\[]",
@@ -104,32 +112,51 @@ CONTENT_KEYS = frozenset({"content", "new_string", "newstring", "newtext", "text
                           "file_text", "new_str", "url", "query", "body", "prompt"})
 
 
-def classify(lowered):
+def classify(lowered, path_arg=False):
+    """The reason a lowercased path names a secret file, or None. path_arg: the text is a tool's file path, not a word in a command."""
     name = lowered.rsplit("/", 1)[-1]
     for _ in range(6):  # a backup suffix cannot hide a secret name
         name = BACKUP_SUFFIX_RE.sub("", name)
     segments = [s for s in lowered.split("/") if s]
-    if name.endswith(".env") or (name.startswith(".env.")
-                                 and not any(p in TEMPLATE_MARKERS for p in name.split("."))):
+    if name.endswith(".env") or (name.startswith(".env.") and not TEMPLATE_RE.fullmatch(name)):
         return "sensitive .env file"
-    if "secrets" in segments:
+    # A glob or brace in the name or path (config/credentials{.ts,.json}) is not a plain source file: no exemption.
+    code = (name.endswith(CODE_EXT) or name == "readme.md") and not re.search(r"[{}*?\[\]]", lowered)
+    if "secrets" in segments and not code:
         return "secrets/ directory"
     if KEY_EXT_RE.search(name):
         return "private key / certificate / keystore file"
-    if "credentials" in name:
+    if "credentials" in name and not code:
         return "credentials file"
     if name.startswith(("id_rsa", "id_ed25519")):
         return "SSH private key"
-    if ".ssh" in segments or ".aws" in segments or "certs" in segments:
+    if ".ssh" in segments or ".aws" in segments or ("certs" in segments and not code):
         return "ssh/aws/certs directory"
     if name in CREDENTIAL_FILES or name in {"secrets.yaml", "secrets.yml", "secrets.json"}:
         return "file with embedded secrets"
+    # A bare word ("grep api_key src", "grep config.apiKey") is not a file name: it needs an extension, or be a path.
+    if re.search(r"api[-_.]?keys?", name) and not code and (path_arg or re.search(r"api[-_.]?keys?[^/]*\.\w+$", name)):
+        return "API key file"
     if any(pattern.search(lowered) for pattern, _ in PATH_RULES):
         return "credential file"
     if (re.search(r"[*?\[]", name) and len(re.findall(r"[a-z0-9_]", name)) >= 2
             and any(fnmatch.fnmatchcase(sample, name) for sample in GLOB_SAMPLES)):
         return "glob pattern can match a secret file"
     return None
+
+
+def expand_braces(glob):
+    """Every name a brace glob can expand to; None when there are over GLOB_BRACE_CAP or the glob is too large to expand."""
+    if len(glob) > 512 or glob.count("{") > 32: return None
+    names = [glob]
+    while any(BRACE_RE.search(n) for n in names):
+        nxt = []
+        for n in names:
+            m = BRACE_RE.search(n)
+            nxt += [n] if m is None else [n[:m.start()] + alt + n[m.end():] for alt in m[0][1:-1].split(",")]
+        if len(nxt) > GLOB_BRACE_CAP: return None
+        names = nxt
+    return names
 
 
 def windows_name(path):
@@ -143,14 +170,14 @@ def windows_name(path):
     return drive + "".join(parts)
 
 
-def token_reason(token):
+def token_reason(token, path_arg=False):
     """Both backslash readings: path separator, or shell no-op; and the name Windows really opens."""
     if not token:
         return None
     for candidate in dict.fromkeys((token, windows_name(token))):
-        reason = classify(candidate.replace("\\", "/").lower())
+        reason = classify(candidate.replace("\\", "/").lower(), path_arg)
         if reason is None and "\\" in candidate:
-            reason = classify(candidate.replace("\\", "").lower())
+            reason = classify(candidate.replace("\\", "").lower(), path_arg)
         if reason:
             return reason
     return None
@@ -164,12 +191,12 @@ def path_reason(raw, cwd):
             if pattern.search(candidate):
                 return f"tool target {raw!r} is protected. {why}"
     resolved = os.path.normpath(os.path.join(cwd, os.path.expanduser(raw)))
-    reason = token_reason(raw) or token_reason(resolved)
+    reason = token_reason(raw, True) or token_reason(resolved, True)
     if reason:
         return Ask(f"tool target {raw!r} is protected. {reason}")
     real = os.path.realpath(resolved)
-    if real != resolved and token_reason(real):
-        return Ask(f"tool target {raw!r} is protected. symlink resolving to {real} ({token_reason(real)})")
+    if real != resolved and token_reason(real, True):
+        return Ask(f"tool target {raw!r} is protected. symlink resolving to {real} ({token_reason(real, True)})")
     return None
 
 
@@ -308,8 +335,6 @@ def command_reason(command):
     for pattern, why in SHELL_RULES:
         if pattern.search(unheadered):
             return f"command matches an exfiltration pattern. {why}"
-    if UPLOAD_RE.search(command) and not local_only(command):
-        return "command matches an exfiltration pattern. Uploads data to a remote host."
     reason = content_reason(command)
     if reason:
         return reason
@@ -317,9 +342,13 @@ def command_reason(command):
         if pattern.search(command):
             return Ask(f"command sends a secret-bearing variable in a request header; confirm the host. {why}")
     for fragment in FRAGMENT_SPLIT_RE.split(command):
-        reason = token_reason(fragment)
+        path_arg = "://" not in fragment and ("/" in fragment or "\\" in fragment)  # a word with a slash is a path
+        reason = token_reason(fragment, path_arg)
         if reason:
             return Ask(f"command references sensitive path {fragment!r} ({reason})")
+    # Last, so a block from any rule above is not pre-empted by an ask for the upload.
+    if UPLOAD_RE.search(command) and not local_only(command):
+        return Ask("command sends data or a file to a remote host; confirm the host.")
     return None
 
 
@@ -334,7 +363,19 @@ def scan(key, value, tool, cwd):
     elif isinstance(value, str) and value.strip():
         # "pattern" is a path glob for Glob but a content regex for Grep.
         if key in PATH_KEYS or (key == "pattern" and tool == "Glob"):
-            yield path_reason(value, cwd)
+            globby = key in ("glob", "include") or (key == "pattern" and tool == "Glob")
+            names = expand_braces(value) if globby else [value]
+            if globby and BRACKET_RE.search(value):
+                yield Ask("glob puts a brace or comma inside square brackets; confirm it is not a secret file.")
+            elif names is None:
+                yield Ask("glob expands to too many names to check; confirm it is not a secret file.")
+            else:  # the expanded names carry no braces, so splitting them cannot cut a name apart
+                pieces = []
+                for name in names:
+                    if key == "pattern": pieces.append(name)  # a Glob pattern may hold a space inside a file name
+                    pieces += (GLOB_SPLIT_RE.split(name) if globby else [name])
+                for piece in dict.fromkeys(p for p in pieces if p):
+                    yield path_reason(piece, cwd)
         elif key in COMMAND_KEYS:
             yield command_reason(value)
         elif key in CONTENT_KEYS:

@@ -2,7 +2,7 @@
 <!-- import-hash: 4bcbc9be1752742c865df187e240def33c815511 -->
 # NFR Performance and Scalability Guide
 
-> This guide supplements the full NFR Requirements Guide held by the Security Engineer (lead agent for the NFR Requirements stage). It provides the DevOps Engineer with the performance and scalability sections needed for infrastructure-focused contributions during NFR Requirements and NFR Design stages.
+> This guide supplements the full NFR Requirements Guide held by the architect (lead agent for the NFR Requirements stage). It provides the DevOps Engineer with the performance and scalability sections needed for infrastructure-focused contributions during NFR Requirements and NFR Design stages.
 
 ## Performance Requirement Benchmarking
 

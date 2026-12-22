@@ -237,21 +237,22 @@ class ChecklistTest(unittest.TestCase):
     def test_checklist_order(self):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
-        keys = ['Trials report passed', 'tools/export_public.py', 'CODEOWNERS',
-                'GitHub repo', 'Push the export as `develop`', 'default branch', 'Protect `main`',
-                'CLA Assistant', 'Make the repo public', 'cloud session', 'Raise the version in .claude-plugin/plugin.json',
-                'Tag `v<version>`']
+        keys = ['Trials report passed', 'tools/check_public.py', 'tools/bump_version.py',
+                'pull request from `develop` into `main`', 'owner merges', '`develop` is the default branch',
+                'Protect `main` and `develop`', 'No CLA', 'Make the repo public', 'cloud session',
+                'Raise the version in .claude-plugin/plugin.json', 'Tag `v<version>`']
         self.assertEqual(len(items), 12)
         for item, key in zip(items, keys):
             self.assertIn(key, item)
         self.assertIn('python -m trials.run', items[0])
         self.assertIn('python -m trials.score', items[0])
-        self.assertIn('@OWNER', items[2])
+        self.assertIn('CODEOWNERS', items[4])
         self.assertIn('.github/workflows/pr-checks.yml', items[6])
         self.assertIn('.github/CODEOWNERS', items[6])
         self.assertIn('`main`', items[5])  # the default branch is main; work reaches it by pull request from develop
         self.assertIn('pull request', items[5])
         self.assertIn('claude plugin update', items[10])
+        self.assertIn('`main`', items[11])
 
 
 if __name__ == '__main__':

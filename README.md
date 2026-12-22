@@ -34,6 +34,8 @@ What you need:
 | Node.js | optional (only two extra helpers need it: memory and step-by-step thinking) | 26 |
 | Git | any version | |
 
+Claude Code 2.1.354 or newer, for Legion's model choices (`claude update` gets it if yours is older).
+
 Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-time setup. See
 [docs/install.md](docs/install.md#first-session).
 
@@ -41,7 +43,7 @@ Using Claude Code on the web? See [docs/cloud.md](docs/cloud.md).
 
 It is safe to run twice. See `docs/install.md` for what each step does.
 
-To update later, run `legion update` in your own terminal. Once installed, you can delete the folder you downloaded: Legion runs from its own copy and updates come from GitHub.
+To update later, run `legion update` in your own terminal. Once installed, you can delete the folder you downloaded: Legion runs from its own copy and updates come from GitHub. Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
 
 ## Setting up a project
 Run `/legion:setup-project` in a project folder. Legion studies the project and writes its skills: the house
@@ -91,8 +93,51 @@ words you really typed. A yes covers the stage it was given in, for up to 60 min
 the run pauses; say continue later and it picks up where it was. If Claude stops while stages remain, it is sent back
 to work, and after 3 tries with no progress the run is marked stuck and you are told.
 
-Check on it any time with `legion run status`. Other commands: `legion run work-types`, `next`, `done`, `skip`,
-`wait`, `continue`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
+Check on it any time with `legion run status`. Other commands: `legion run start`, `work-types`, `next`, `done`, `skip`,
+`wait`, `continue`, `pause`, `reopen`, `approve`. The run file `.legion/state.yaml` is never edited by hand; a guard blocks it.
+
+## What Legion changes on your computer
+- **Claude settings** (`settings.json` in your Claude folder): safety rules, the helper setting (`CLAUDE_CODE_FORK_SUBAGENT`, so helpers finish before Claude carries on), your security mode, and the main model and effort once you pick a plan. Legion keeps a backup copy first.
+- **Agent files** in `~/.claude/agents`: the `legion-*.md` files. Your own agent files are never touched.
+- **Plugins and marketplaces**: Legion's marketplace (`subhash1208/legion`) and Claude's official one (`anthropics/claude-plugins-official`), with the plugins Legion, Context7, security-guidance, ponytail, property-based-testing and mutation-testing. `--with` adds superpowers and pstack.
+- **Automatic updates**, only if you accept them: Legion's marketplace entry in your Claude settings is set to update itself.
+- **Programs, only when missing**: Git, mise and Claude Code (on Windows, Git and mise come through winget). Through mise: Node 26 and Python 3.14.
+- **The `legion` command**: a copy of Legion's code in `~/.legion/app` and the command in `~/.local/bin`. That folder is put on your PATH: in your shell profile on macOS, Linux and WSL2; in your Windows user Path when Claude Code is in it.
+- **Two helper servers** (memory and step-by-step thinking), only with Node 24 or newer.
+- **mise**: Node 26 and Python 3.14 as mise's global defaults, set only when mise does not already give them. Mise's shims folder goes on your shell profile (macOS, Linux, WSL2) or your Windows user Path.
+- **In each project you use**: `.legion/` appears after a run or setup, and `legion-*` skills in `.claude/skills/` after `/legion:setup-project`. `legion security <mode> --project` writes that project's `.claude/settings.local.json`.
+
+**Plugin-only installs** (the plugin added from Claude Code, without the installer) get Legion and its three helper plugins (ponytail, property-based-testing and mutation-testing, the plugin's dependencies), plus the guards and skills. Legion's agent files are written at the first session, with the Pro table; the main model waits until you choose a plan. They do not get the safety rules, helper setting, security mode, the `legion` command in your own terminal, the two helper servers, or the mise and PATH changes.
+
+## Skills
+Type these in Claude Code:
+
+- `/legion:start`: first-time setup, one question at a time.
+- `/legion:settings`: show or change Legion's settings.
+- `/legion:setup-project`: study a project and write its skills.
+- `/legion:run`: drive a whole build run from one request.
+- `/legion:plan`: plan a task without implementing it.
+- `/legion:review`: read-only bug hunt on your uncommitted changes.
+- `/legion:run-repo-tests`: run the exact test or lint command for a repo.
+- `/legion:explain`: explain the last question or term in plain words.
+- `/legion:remember`: save the session's durable facts to memory.
+- `/legion:deploy`: put the project on the internet, each step with your yes.
+
+## Privacy
+- **Stored on your computer** in `~/.legion` (or the folder named by `LEGION_HOME`): your saved answers, the memory file (`memory.jsonl`), the folders where Legion has been used with their first and last dates (`projects.json`, listed by `legion projects`), and the last 10 prompts you typed in each project, as plain text in `user-words`.
+- **Command text on disk**: a question waiting for your answer is kept in `asks` as plain text with the command it is about. An expired one is removed only when a later question is asked. The rules you save for those questions (`approvals-asks.json`) hold command text too: `legion security forget` clears this project's, and `legion security forget --all` clears every project's.
+- **Contacted over the internet**: a version check once a day to `raw.githubusercontent.com` (turn it off with `LEGION_NO_UPDATE_CHECK=1`); downloads during install of any tool the installer is missing (Git, mise, Node, Python, Claude Code) and the helper packages; plugin marketplaces on GitHub when plugins are added or updated; and the Context7 plugin, which receives the lookup queries Claude writes.
+
+## Uninstall
+Full setup: run `legion uninstall` in your own terminal, not inside Claude, and close every Claude Code window first. It lists what Legion installed and asks about each part. `legion uninstall --dry-run` shows the list and changes nothing. If Legion's folder holds a memory file, uninstall first copies it to `legion-memory-backup.jsonl` in the folder above Legion's folder.
+
+Plugin only: clone the repo, then run the uninstaller from the clone (use `python3` on macOS and Linux):
+
+```
+git clone --depth 1 --branch main https://github.com/subhash1208/legion
+cd legion
+python -m installer.legion_cli uninstall
+```
 
 ## License
 

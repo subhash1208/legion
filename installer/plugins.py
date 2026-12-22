@@ -67,7 +67,7 @@ def _save_settings(ctx: Context, path: Path, merged: dict) -> None:
     if path.exists() and not backup.exists():
         shutil.copy2(path, backup)
         receipt.note(legion_home(ctx.env), backup=[str(backup)])
-    floor.write_json_atomic(path, merged)
+    floor.write_json_atomic(path, merged, user_file=True)
 
 
 def repin_saved_source(ctx: Context, source: str) -> str | None:

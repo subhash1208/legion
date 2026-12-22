@@ -6,7 +6,7 @@ Use this when a run stops unexpectedly: the session crashed, the machine restart
 
 ## Usage limits
 
-A StopFailure hook pauses the run when a usage limit hits. Claude Code continues by itself when the limit resets. If you are resumed, run `legion run next`: it resumes the paused stage rather than starting a new one.
+A StopFailure hook pauses the run when a usage limit hits. The run does not resume by itself: when the user says continue, run `legion run next`, which resumes the paused stage rather than starting a new one.
 
 ## After a crash or restart
 

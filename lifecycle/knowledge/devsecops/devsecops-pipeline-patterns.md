@@ -16,7 +16,7 @@ Integrating security into every stage of the CI/CD pipeline, shifting detection 
 **Purpose**: Analyse source code for vulnerabilities without executing it.
 
 **Tools**:
-- **Amazon CodeGuru Reviewer**: ML-powered code review for Java and Python. Integrates with CodeCommit and GitHub.
+- **Amazon CodeGuru Reviewer**: As of November 7, 2025, you can't create new repository associations.
 - **SonarQube / SonarCloud**: Multi-language static analysis. Covers security, reliability, maintainability.
 - **Semgrep**: Lightweight, pattern-based scanning. Fast, supports custom rules, good for enforcing team standards.
 - **Bandit** (Python), **ESLint security plugins** (JavaScript/TypeScript).

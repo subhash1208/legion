@@ -31,7 +31,7 @@ scopes:
   - enterprise
   - workshop
 inputs: NFR requirements from nfr-requirements stage, NFR design from nfr-design stage, deployed application, observability data from observability-setup stage
-outputs: load-test-plan.md, test-results.md, nfr-validation-matrix.md, performance-validation-questions.md under .legion/operation/performance-validation/
+outputs: load-test-plan.md, load-test-results.md, nfr-validation-matrix.md, performance-validation-questions.md under .legion/operation/performance-validation/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -66,7 +66,7 @@ Design the load test plan and write it to `load-test-plan.md`. Run the tests aga
 
 Under `.legion/operation/performance-validation/` write:
 - `load-test-plan.md`: the scenarios, the load and the pass criteria.
-- `test-results.md`: latency, throughput and error rates, the bottleneck analysis, the auto-scaling check and capacity recommendations.
+- `load-test-results.md`: latency, throughput and error rates, the bottleneck analysis, the auto-scaling check and capacity recommendations.
 - `nfr-validation-matrix.md`: each target against the measured value, pass or fail.
 
 A missed target that needs a design change is a defect: run `legion run reopen <slug> --reason "<plain reason>"` for the stage that owns the fix (never `legion run wait` for a defect).

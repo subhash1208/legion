@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Plans a task in the main chat under the Legion core rules, without implementing it. Use when the user invokes /plan, or asks for a plan, a breakdown, an approach, or an investigation of how to build something. The main chat plans and orchestrates itself and routes research, code, tests, review, docs and memory only to the Legion roles (researcher, implementer, tester, reviewer, scribe, memory-updater), in the foreground. A planning-only request ends with the plan and does not auto-implement. Not for trivial one-file edits, and not for running tests or lint (use run-repo-tests)."
+description: "Plans a task in the main chat under the Legion core rules, without implementing it. Use when the user invokes /legion:plan, or asks for a plan, a breakdown, an approach, or an investigation of how to build something. The main chat plans and orchestrates itself and routes research, code, tests, review, docs and memory only to the Legion roles (researcher, implementer, tester, reviewer, scribe, memory-updater), in the foreground. A planning-only request ends with the plan and does not auto-implement. Not for trivial one-file edits, and not for running tests or lint (use run-repo-tests)."
 ---
 
 # Plan a task (main chat)

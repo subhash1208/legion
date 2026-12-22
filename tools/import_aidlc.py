@@ -29,13 +29,15 @@ PROTOCOLS = {'stage-definition': 'stage-definition', 'stage-protocol': 'stage-pr
              'stage-protocol-summary': 'summary', 'stage-protocol-construction': 'construction'}
 # engine machinery with no Legion equivalent: never imported
 DROPPED = {'knowledge/shared/audit-format.md', 'knowledge/shared/state-template.md',
-           'knowledge/shared/worktree-info-schema.md', 'knowledge/shared/adding-a-repo.md'}
+           'knowledge/shared/worktree-info-schema.md', 'knowledge/shared/adding-a-repo.md',
+           'knowledge/shared/memory-template.md', 'knowledge/shared/rules-reading.md'}
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
 
 CREDITS = f"""# Credits
 
-The stages, work types, protocols and knowledge packs under `lifecycle/` are adapted from
-AWS AI-DLC (https://github.com/awslabs/aidlc-workflows), commit `{PINNED}`, released under the MIT-0 license.
+Most files under `lifecycle/` are adapted from AWS AI-DLC (https://github.com/awslabs/aidlc-workflows), commit
+`{PINNED}`, released under the MIT-0 license. The files that do not carry that
+adaptation comment are Legion's own, for example the go-live stages, the setup and deploy work types and `hosts.md`.
 
 `tools/import_aidlc.py` makes the mechanical changes (names, paths, modes, dropped engine keys). Each generated file
 starts with a comment saying so. Legion's own edits are made by hand in the same files and are kept on re-import.
