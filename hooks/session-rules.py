@@ -10,8 +10,59 @@ from _hooklib import add_context
 
 ROOT = Path(__file__).resolve().parents[1]
 NUDGE = 'Legion is not set up yet. When the user is ready, run the `/legion:start` skill (a short first-time setup).'
+LEGION_BASH = 'Run `legion` commands with the Bash tool.'
 BAD = ('The Legion profile could not be read. Offer to run `/legion:start` again, or `legion profile set ...` to '
        'rewrite it.')
+PLUGIN_ONLY = ('Only the Legion plugin is installed. The full setup adds safety rules to Claude\'s settings, a security mode '
+               'and the legion command in the user\'s own terminal. To add it, they run this in their own terminal: ')
+CLOUD = ("Legion's answers are not saved in this cloud session, so work with the defaults and do not offer `/legion:start` "
+         '(its answers would be lost when the session ends). If the user asks how to set it up, point them to docs/cloud.md '
+         'in the Legion repository: a setup script for their cloud environment.')
+
+
+def installer_cmd() -> str:
+    """The command that runs this copy's installer, for the user's own terminal."""
+    script = 'install.ps1' if os.name == 'nt' else 'install.sh'
+    return f'powershell -ExecutionPolicy Bypass -File "{ROOT / script}"' if os.name == 'nt' else f'sh "{ROOT / script}"'
+
+
+def no_profile_context() -> list[str]:
+    """The first-run lines when there is no profile: cloud sessions get no nudge, plugin-only installs get the full-setup hint."""
+    if os.environ.get('CLAUDE_CODE_REMOTE') == 'true':
+        return [CLOUD]
+    from installer import command
+    if command.legion_scripts(os.environ):
+        return [NUDGE]
+    return [NUDGE, CHECK + PLUGIN_ONLY + installer_cmd() + '.']
+
+
+def launcher_env(env) -> bool:
+    """Keep the `legion` function current in CLAUDE_ENV_FILE. The file is only appended to: other plugins write there too.
+    True when Claude needs the function and the file is set, so the Bash hint is given only with a function."""
+    sys.path.insert(0, str(ROOT))
+    import shutil
+    from installer import command
+    own, unset = "legion() { sh '", "unset -f legion"  # Legion's lines; a later one wins, so an old function is unset
+    shims = command.legion_scripts(env)
+    if shims and shutil.which('legion', path=env.get('PATH')):
+        want = None  # the installer's command is on PATH: Claude finds it without a function
+    elif shims:
+        want = next((p for p in shims if p.name == 'legion'), None)  # the installer's sh shim
+    else:
+        want = ROOT / 'launcher' / 'legion'  # plugin only
+    line = f'legion() {{ sh {command.sh_quote(want.as_posix())} "$@"; }}' if want else None
+    target = env.get('CLAUDE_ENV_FILE')
+    if not target:
+        return False
+    path = Path(target)
+    text = path.read_bytes().decode('utf-8') if path.exists() else ''  # SessionStart also runs on resume, clear and compact
+    ours = [ln.rstrip('\r') for ln in text.split('\n') if ln.startswith(own) or ln.rstrip('\r') == unset]
+    last = ours[-1] if ours else None
+    wanted = line or (unset if last not in (None, unset) else None)  # no function needed: unset an old one, once
+    if wanted and last != wanted:
+        with path.open('ab') as f:  # one LF line at the end, after a newline if the file lacks one
+            f.write((b'\n' if text and not text.endswith('\n') else b'') + wanted.encode('utf-8') + b'\n')
+    return line is not None
 
 
 def profile_context() -> list[str]:
@@ -22,7 +73,7 @@ def profile_context() -> list[str]:
     data = profile.read(home)
     out = []
     if data is None:
-        out.append(BAD if profile.path(home).exists() else NUDGE)
+        out += [BAD] if profile.path(home).exists() else no_profile_context()
     else:
         if data.get('agent_name') and data.get('address'):
             user = f" The user's name is {data['user_name']}." if data.get('user_name') else ''
@@ -59,10 +110,8 @@ def updated_line(copy: str | None) -> str:
     if current and current >= (0, 1, 3):
         return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
                 'to finish the update, run legion update in their own terminal.')
-    script = 'install.ps1' if os.name == 'nt' else 'install.sh'
-    cmd = f'powershell -ExecutionPolicy Bypass -File "{ROOT / script}"' if os.name == 'nt' else f'sh "{ROOT / script}"'
     return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
-            'to finish the update, run this in their own terminal: ' + cmd)
+            'to finish the update, run this in their own terminal: ' + installer_cmd())
 
 
 def update_context() -> list[str]:
@@ -122,6 +171,13 @@ try:
         text += ''.join('\n' + part + '\n' for part in run_context(source))
 except Exception as exc:  # the run line is a bonus; the rules above must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
+legion_needed = False
+try:
+    legion_needed = launcher_env(os.environ)
+except Exception as exc:  # the legion command is a bonus; the rules must survive
+    sys.stderr.write(f"[session-rules] {exc}\n")
+if text and legion_needed:
+    text += '\n' + LEGION_BASH + '\n'
 try:
     sys.path.insert(0, str(ROOT))
     import datetime

@@ -6,7 +6,9 @@ fixes that. Legion's repository is public, so the cloud computer can download it
 
 Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup steps finished, and Legion's skills were there.
 
-**Why not the Plugins page on claude.ai?** The Plugins page on claude.ai skips any plugin that ships a top-level `bin/` folder, because those programs would run without showing on the admin approval screen. Legion needs `bin/legion` (every skill runs through it), so Legion cannot be added there. Use the setup script below instead.
+**Project threads (tested 2026-12-22):** an ordinary cloud session needs only the setup script below. A project thread needs the setup script and Legion added on claude.ai too: open Customize, then Plugins, add the marketplace `subhash1208/legion`, then add the `legion` plugin. With only the script, the plugin and its guards are off in threads.
+
+In a thread, Legion asks in the chat when it needs your OK. Reply `yes` plus the check's code (for example `yes 5c5d`) to run that one call. If Legion asks again, reply again with the new code.
 
 ## Get the script with `legion cloud`
 
@@ -42,7 +44,7 @@ What each line does:
    and sets up Legion's safety rules. The two optional helpers (memory and step-by-step thinking) are skipped, because
    they need a newer Node.js than the cloud has. Legion works without them.
 
-To fill in your answers by hand, use this third line instead. Replace the words in capitals, use `plan=max` on a Max plan, and leave the `--profile` parts out to be asked in each session:
+To fill in your answers by hand, use this third line instead. Replace the words in capitals, and use `plan=max` on a Max plan. Leave the `--profile` parts out and Legion works with its defaults in cloud sessions:
 
 ```
 sh /tmp/legion/install.sh --cloud --security automatic --profile agent_name="AGENT NAME" --profile user_name="YOUR NAME" --profile address="YOUR NAME" --profile plan=pro
@@ -54,7 +56,7 @@ Without `--security`, `install.sh --cloud` stays in manual mode, so an older scr
 
 The script runs only in sessions started in that environment. On the new-session screen, choose Environments, then yours. "Auto" does not run it. Legion's commands appear after the session has started.
 
-**Projects:** a project's threads use the environment set in that project's own settings, so choose the environment there. We have not tested this yet.
+**Projects:** a project's threads use the environment set in that project's own settings, so choose the environment there. For Legion in those threads, see "Project threads" at the top of this page.
 
 ## When the script runs
 

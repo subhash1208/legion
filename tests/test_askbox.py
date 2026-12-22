@@ -207,7 +207,7 @@ class Asks(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {'hookSpecificOutput': {
             'hookEventName': 'PreToolUse', 'permissionDecision': 'allow',
-            'permissionDecisionReason': "[run-guard] approved by the user's saved Legion rule"}})
+            'permissionDecisionReason': "[run-guard] approved by the user"}})
 
     def test_always_this_exact_then_remembered(self):
         record = self.short_ask('git log -5')

@@ -32,7 +32,7 @@ Run every `legion` command from the project folder, on its own, never after a `c
 - If a helper comes back as started in the background, run `legion run wait --helper` and end your turn. Never sleep to
   wait for a helper: when it reports, run `legion run continue`.
 - If a helper ends with an API error, or a safety filter stops it, dispatch it once more with the same prompt; for `legion-reviewer`, pass `model: "sonnet"` on that retry. Only if the retry fails too, stop and ask the user, in plain words, without the error text or any request ID.
-- When a tool call is blocked with a `Legion check:` message, call AskUserQuestion with Legion's exact input, then follow the user's choice.
+- When a tool call is blocked with a `Legion check:` message, call AskUserQuestion with Legion's exact input, then follow the user's choice. Without that tool, send Legion's message word for word, even though it shows a command, and wait for the user's reply.
 - Write every `produces` file at its path.
 - Only `legion-tester` writes or edits tests. In `code-generation`, dispatch `legion-tester` before
   `legion-implementer` for test-first methods and after it for test-after, and dispatch `legion-reviewer` once the
@@ -55,7 +55,7 @@ security). Ask through `legion run wait "<plain question, the options, and your 
 notification tool when it is in your tool list. Then end the turn. When the user answers, run
 `legion run continue`.
 
-When you stop to ask the user something (`legion run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.legion/` if the user wants them.
+When you stop to ask the user something (`legion run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.legion/` if the user wants them. A `Legion check:` message is the exception: send it word for word, with its command.
 
 ## 4. Approvals
 The kinds are `deploy`, `spend` and `irreversible`. Before any such step, ask in plain words and state the cost. When the user says yes, run

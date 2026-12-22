@@ -1,8 +1,10 @@
 """Installer step: the `legion` command for the user's own terminal, and Legion's agents for the first session.
 
-Claude runs the plugin's bin/legion. The user's terminal gets ~/.local/bin/legion (and legion.cmd on Windows), which
-runs a copy of this code in <LEGION_HOME>/app with the pinned Python. Claude cannot change that folder
-(settings-guard), so the command that loosens security cannot be edited by a session."""
+With the full setup, Claude runs the installer's shim (the `legion` script in ~/.local/bin): from PATH, or, when that
+folder is not on PATH, through a shell function that hooks/session-rules.py sets up at session start. With only the plugin,
+that function runs the plugin's launcher/legion (claude.ai refuses a plugin with a top-level bin/ folder). The user's
+terminal gets ~/.local/bin/legion (and legion.cmd on Windows), which runs a copy of this code in <LEGION_HOME>/app with the
+pinned Python. Claude cannot change that folder (settings-guard), so the command that loosens security cannot be edited by a session."""
 import json, os, shutil
 from pathlib import Path
 
@@ -53,10 +55,14 @@ def _copy_with_version(root: Path) -> dict[str, bytes]:
 RUN = "import sys; sys.path[0] == '' and sys.path.pop(0); import runpy; runpy.run_module('installer.legion_cli', run_name='__main__', alter_sys=True)"
 
 
+def sh_quote(text: str) -> str:
+    """The text in single quotes for sh; an apostrophe becomes '\\'' (close, escaped quote, reopen)."""
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 def shims(app: Path, python: str) -> dict[str, str]:
-    q = "'" + python.replace("'", "'\''") + "'"
     sh = ('#!/bin/sh\n# legion: Legion settings command, written by the Legion installer.\n'
-          f"PYTHONPATH='{app.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' exec {q} -B -c '{RUN.replace(chr(39), chr(34))}' \"$@\"\n")
+          f"PYTHONPATH={sh_quote(app.as_posix())} exec {sh_quote(python)} -B -c '{RUN.replace(chr(39), chr(34))}' \"$@\"\n")
     cmd = ('@echo off\r\nrem legion: Legion settings command, written by the Legion installer.\r\n'
            f'setlocal\r\nset "PYTHONPATH={app}"\r\n"{python}" -B -c "{RUN}" %*\r\n')
     return {'legion': sh, 'legion.cmd': cmd} if os.name == 'nt' else {'legion': sh}
@@ -96,7 +102,9 @@ def step_command(ctx: Context) -> Outcome:
     if not todo and not agents:
         return Outcome(Status.ALREADY)
     on_path = any(Path(p) == bins for p in ctx.env.get('PATH', '').split(os.pathsep) if p)
-    where = 'Type `legion` in a new terminal' if on_path else f'Run {bins / "legion"} in a terminal (that folder is not on your PATH)'
+    fix = 'add it to your user Path in Windows Settings' if os.name == 'nt' else f'add `export PATH="{bins}:$PATH"` to your shell profile'
+    where = ('Type `legion` in a new terminal' if on_path else
+             f'Run {bins / "legion"} in a terminal. That folder is not on your PATH: to type `legion` in your own terminal, {fix}')
     return Outcome(Status.DONE, f'{where} to see or change your Legion settings.' + ''.join('\n' + line for line in agents))
 
 

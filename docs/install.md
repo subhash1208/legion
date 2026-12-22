@@ -36,10 +36,11 @@ previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mi
 the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion#main`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing). It does not
-set Legion's safety floor or security mode, add the `legion` command to your own terminal, or add the memory and thinking
-tools; the one command above sets up everything. Without Python 3.9 or newer, Legion blocks actions until you run the installer or turn it off with
-`claude plugin disable legion`.
+subhash1208/legion#main`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+What works: Legion's skills, rules, guards, helper agents, and the `legion` command inside Claude. What needs the
+installer: Legion's safety rules in Claude's settings, a security mode, the `legion` command in your own terminal, and
+the memory and thinking tools. The one command above sets up everything. Without Python 3.9 or newer, Legion blocks
+actions until you run the installer or turn it off with `claude plugin disable legion`.
 
 ## What each step does
 1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing. It lists the versions Legion uses, and any other Python or Node versions it finds.
@@ -54,7 +55,8 @@ tools; the one command above sets up everything. Without Python 3.9 or newer, Le
 5. **Security mode.** You choose how much Claude does without asking (see below).
 6. **The `legion` command.** Copies Legion's code to `~/.legion/app`, adds the `legion` command to `~/.local/bin`
    (`legion.cmd` too on Windows), and sets up Legion's agents with the right model for each job. If that folder is
-   not on your PATH, the installer tells you the full path to use.
+   not on your PATH, the installer tells you how to add it, so you can type `legion` in your own terminal. Claude does not
+   need that folder on its PATH: Legion sets up the command for Claude at the start of each session.
 
 When it finishes it says: *Open Claude Code anywhere and say hi.*
 

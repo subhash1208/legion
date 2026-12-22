@@ -209,14 +209,14 @@ class TrialRun(base.FakeClaudeCase):
     def fake_repo(self):
         repo = self.dir / 'srcrepo'
         (repo / '.claude-plugin').mkdir(parents=True)
-        (repo / 'bin').mkdir()
+        (repo / 'launcher').mkdir()
         (repo / 'trials').mkdir()
         (repo / 'tests').mkdir()
-        for rel in ('.claude-plugin/plugin.json', 'bin/legion', 'trials/checks.md', 'tests/t.py', 'tracked.txt', '.gitignore'):
+        for rel in ('.claude-plugin/plugin.json', 'launcher/legion', 'trials/checks.md', 'tests/t.py', 'tracked.txt', '.gitignore'):
             (repo / rel).write_text('ignored.txt\n' if rel == '.gitignore' else 'x\n', encoding='utf-8')
-        os.chmod(repo / 'bin' / 'legion', 0o755)
+        os.chmod(repo / 'launcher' / 'legion', 0o755)
         run._git(repo, 'init', '-q')
-        run._git(repo, 'update-index', '--chmod=+x', '--add', 'bin/legion')
+        run._git(repo, 'update-index', '--chmod=+x', '--add', 'launcher/legion')
         run._git(repo, 'add', '-A')
         run._git(repo, 'commit', '-q', '-m', 'x')
         return repo
@@ -231,12 +231,13 @@ class TrialRun(base.FakeClaudeCase):
         self.assertTrue((copy / 'untracked.txt').exists())
         for gone in ('ignored.txt', 'trials', 'tests'):
             self.assertFalse((copy / gone).exists(), gone)
-        self.assertTrue((copy / 'bin' / 'legion').exists())
+        self.assertTrue((copy / 'launcher' / 'legion').exists())
+        self.assertFalse((copy / 'bin').exists())  # the plugin has no bin/ folder
 
     @unittest.skipIf(os.name == 'nt', 'no executable bit on Windows')
     def test_plugin_copy_keeps_executable_bit(self):
         copy = run._plugin_copy(self.dir / 'root', self.fake_repo())
-        self.assertTrue(os.access(copy / 'bin' / 'legion', os.X_OK))
+        self.assertTrue(os.access(copy / 'launcher' / 'legion', os.X_OK))
 
     def test_plugin_dirty_flag(self):
         repo = self.fake_repo()

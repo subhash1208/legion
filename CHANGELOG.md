@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- claude.ai now accepts the Legion plugin. If you added only the plugin, Claude can still run Legion's `legion` command, so `/legion:start` keeps working.
+- If you added only the plugin, Legion tells you at the start of each chat until setup is done: the full setup adds safety rules, a security mode and the `legion` command in your own terminal, and how to run it. In a cloud session Legion no longer suggests `/legion:start`, because its answers would not be kept; the cloud guide explains the setup.
+- The installer says when the `legion` folder is not on your PATH, and how to add it so you can type `legion` in your own terminal. Claude does not need that folder on its PATH.
+- In a chat without the question box (for example a Claude project thread), Legion asks in the chat, and you answer `yes` plus the check's code (for example `yes 5c5d`) to run that one call. The yes lasts two minutes for that same command, like Run once. A chat yes never saves a rule.
+- Fixed: a Python path with an apostrophe in it broke the `legion` command.
+- Reports from background agents and messages relayed from other sessions are no longer recorded as the user's words for an approval.
+- Claude's file tools are blocked from writing Claude Code's chat records (`.jsonl` files under `projects`). A shell command asks first only when it names a `.jsonl` record in Claude's projects folder, or names one while running from Claude's folder, and does more than read.
+- The cloud guide now says what was tested on 2026-12-22: a cloud session needs only the setup script, and a project thread also needs Legion added on claude.ai.
+
 ## 0.4.0
 
 - New: `legion cloud` prints a setup script for Claude Code cloud environments with your setup answers in it, so cloud sessions no longer ask them again. Its safety mode is automatic by default; `legion cloud --security manual` prints manual instead.

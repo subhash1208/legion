@@ -23,6 +23,9 @@ claude plugin marketplace add subhash1208/legion#main
 claude plugin install legion@legion
 ```
 
+The plugin gives you Legion's skills, rules, guards, helper agents and the `legion` command inside Claude. Safety rules in
+Claude's settings, a security mode and the `legion` command in your own terminal need the installer above.
+
 What you need:
 
 | Tool | Needed | Recommended |
