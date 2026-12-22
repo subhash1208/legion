@@ -107,7 +107,7 @@ RULES = [
 
 # Rules whose first case asks for confirmation instead of blocking, as the golden originals did.
 ASK_IDS = {'S13', 'S14', 'S15', 'S16', 'S17', 'S19', 'S26',
-           'P2', 'P10', 'P12', 'P13'}
+           'P2', 'P7', 'P10', 'P12', 'P13', 'P17'}
 
 # Further (hook, call, expected) cases: 'ask', 'block' or 'allow'.
 DECISIONS = [

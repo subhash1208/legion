@@ -18,6 +18,10 @@ GIT = (r"git(?:\s+(?:-[cC]\s+[^\s;&|]+"
 SQL_DROP = (r"\bDROP\s+(?:TABLE|DATABASE|SCHEMA|INDEX|VIEW|MATERIALIZED\s+VIEW|SEQUENCE|FUNCTION|TYPE"
             r"|TRIGGER|ROLE|USER|EXTENSION)\b")
 SQL_CTX = r"\b(?:psql|mysql|mariadb|sqlite3|sqlcmd|snowsql|duckdb|databricks)\b|\.sql\b"
+# A git commit or tag command up to the next separator; quotes are read whole, so a ";" inside a message stays in it.
+GIT_SEGMENT_RE = re.compile(GIT + r"\s+(?:commit|tag)\b(?:\"[^\"]*\"|'[^']*'|[^;&|\n\"'])*", re.I)
+# A -m / --message value the shell does not expand: no backslash in double quotes, no $ or backtick in either kind.
+GIT_MESSAGE_RE = re.compile(r"(\s(?:-[a-z]*m|--message(?:=|\s+))\s*)(?:\"[^\"\\$`]*\"|'[^'$`]*')", re.I)
 CLAUDE = r"\.claude[\\/]"
 # Start of a command: line start, after a separator or an opening quote, past wrappers that run the rest.
 CMD = r"(?:^|[;&|(`])\s*['\"]?\s*(?:(?:sudo|exec|eval|env|command|time|nohup|xargs)\s+)*['\"]?"
@@ -45,6 +49,22 @@ HOME = r"^(?:~|\$\{?(?:HOME|USERPROFILE)\b\}?|\$env:(?:USERPROFILE|HOME)\b|%USER
 
 def has(pattern, text, flags=re.I):
     return any(re.search(pattern, line, flags) for line in text.split("\n"))
+
+
+def sql_view(command):
+    """The command with the -m message blanked inside each git commit or tag segment, so prose is not SQL.
+    Only that segment changes: a message the shell would expand, and everything outside git commit or tag, stays."""
+    out, last = [], 0
+    for m in GIT_SEGMENT_RE.finditer(command):
+        prefix = command[:m.start()]
+        out.append(command[last:m.start()])
+        seg = m.group(0)
+        if prefix.count('"') % 2 == 0 and prefix.count("'") % 2 == 0:  # an open quote before git: the text is a string, not a command
+            seg = GIT_MESSAGE_RE.sub(r"\1''", seg)
+        out.append(seg)
+        last = m.end()
+    out.append(command[last:])
+    return "".join(out)
 
 
 def within(path, folder):
@@ -156,15 +176,16 @@ def check(command, cwd):
     if has(GIT + r"\s+clean\b[^;&|]*\s(?:-[a-z]*f[a-z]*|--force)\b", command):
         return "git clean -f / -fd"
     # A trailing ';' or a DB-client context is required so prose does not match.
-    ctx = has(SQL_CTX, command)
-    if has(SQL_DROP + r"[^;]*;", command) or (ctx and has(SQL_DROP, command)):
+    sql = sql_view(command)
+    ctx = has(SQL_CTX, sql)
+    if has(SQL_DROP + r"[^;]*;", sql) or (ctx and has(SQL_DROP, sql)):
         return "SQL DROP"
-    if (has(r"\bTRUNCATE\s+(?:TABLE\s+)?[A-Za-z_][^;]*;", command)
-            or (ctx and has(r"\bTRUNCATE\s+(?:TABLE\s+)?[A-Za-z_]", command))):
+    if (has(r"\bTRUNCATE\s+(?:TABLE\s+)?[A-Za-z_][^;]*;", sql)
+            or (ctx and has(r"\bTRUNCATE\s+(?:TABLE\s+)?[A-Za-z_]", sql))):
         return "SQL TRUNCATE (TABLE keyword is optional)"
-    if has(r"\bDELETE\s+FROM\b", command) and not has(r"\bWHERE\b", command):
+    if has(r"\bDELETE\s+FROM\b", sql) and not has(r"\bWHERE\b", sql):
         return "DELETE FROM without WHERE clause (raw floor)"
-    stripped = re.sub(r"/\*.*?\*/", "", command, flags=re.S)
+    stripped = re.sub(r"/\*.*?\*/", "", sql, flags=re.S)
     stripped = re.sub(r"--(?=\s|$)[^\n]*", "", stripped).replace("\n", " ")
     for statement in stripped.split(";"):
         if has(r"\bDELETE\s+FROM\b", statement) and not has(r"\bWHERE\b", statement):

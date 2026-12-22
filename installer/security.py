@@ -181,7 +181,7 @@ def step_security(ctx: Context) -> Outcome:
         if path.exists() and not backup.exists():
             shutil.copy2(path, backup)
             receipt.note(home, backup=[str(backup)])
-        write_json_atomic(path, merged)
+        write_json_atomic(path, merged, user_file=True)
         receipt.note(home, security=befores(settings, merged))
     write_record(home, mode, kept=clash)  # last, so a failed settings write leaves no record
     if mode != asked:
@@ -249,7 +249,7 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
         if path.exists() and not backup.exists():
             shutil.copy2(path, backup)
             receipt.note(home, backup=[str(backup)])
-        write_json_atomic(path, merged)
+        write_json_atomic(path, merged, user_file=not project)  # a project file is not followed through a link
         if project:
             from engine import asks  # lazy, as in legion_cli: user-level changes never need the engine
             receipt.note(home, project_security={asks.project_key(project): befores(settings, merged)})

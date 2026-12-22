@@ -73,7 +73,7 @@ When modifying existing codebases (most common scenario):
 ### Coverage Exclusions
 
 Before adding coverage-ignore pragmas, read and apply
-[Coverage-Ignore Pragmas](../legion-tester/testing-guide.md#coverage-ignore-pragmas).
+[Coverage-Ignore Pragmas](../tester/testing-guide.md#coverage-ignore-pragmas).
 Verify each new or changed exclusion during the current work; do not assume a
 later verification stage is scheduled. Record the selected provider and
 rationale in the test instructions, and the coverage command you ran, its

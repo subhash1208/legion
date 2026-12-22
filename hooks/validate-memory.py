@@ -12,8 +12,12 @@ import socket
 import sys
 import tempfile
 import time
+from pathlib import Path
 
-F = os.environ.get("MEMORY_FILE_PATH") or os.path.expanduser("~/.claude/memory/memory.jsonl")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from installer.paths import legion_home  # noqa: E402
+
+F = os.environ.get("MEMORY_FILE_PATH") or str(legion_home(os.environ) / "memory.jsonl")
 LOCK = F + ".lock"
 
 

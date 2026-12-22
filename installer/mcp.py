@@ -60,7 +60,10 @@ def step_mcp(ctx: Context) -> Outcome:
         if r.code != 0:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)
-    receipt.note(home, mcp=added)  # a dry run returned above when anything was to be added
+    # A server registered before this record, but running from Legion's folder, is Legion's too (uninstall asks the same).
+    needle = str(home).replace('\\', '/').casefold().rstrip('/') + '/'
+    owned = [n for n in left if needle in cli.mcp_details(n).replace('\\', '/').casefold()]
+    if not ctx.options.dry_run: receipt.note(home, mcp=added + owned)  # a dry run writes no record
     msg = ''
     if left: msg += f'Already set up, left as it is: {", ".join(left)}. '
     if added: msg += f'Added: {", ".join(added)}. '

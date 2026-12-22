@@ -125,22 +125,22 @@ Known limits:
 | ID | Rule | Result |
 |---|---|---|
 | P1 | `.env` files. Templates (`.env.example`, `.env.sample`, `.env.template`, `.env.<name>.example`) are readable and writable; live keys inside them still block | block |
-| P2 | `secrets/` directory | ask |
-| P3 | Key and keystore files (`.pem`, `.key`, `.p8`, `.p12`, `.pfx`, `.jks`, `.keystore`); certificate files (`.crt`, `.cer`, `.der`) | block for keys, ask for certificates; `.p7b` is allowed |
-| P4 | Any file whose name contains `credential` or `credentials` with a `.json`, `.yaml`, `.yml`, `.txt`, `.ini`, `.cfg` or `.env` extension (`credentials.json`, `gcp-credentials.json`) | block; other files with `credentials` in the name (`aws_credentials.csv`, `src/credentials.py`) ask |
+| P2 | `secrets/` directory, for files that are not source files or `readme.md` (`src/secrets/index.ts` is allowed; a glob or brace in the path asks) | ask |
+| P3 | Key and keystore files (`.pem`, `.p8`, `.p12`, `.pfx`, `.jks`, `.keystore`); `.key` files; certificate files (`.crt`, `.cer`, `.der`) | block for keystores and `.pem`-style keys; ask for `.key` and certificates; `.p7b` is allowed |
+| P4 | Any file whose name contains `credential` or `credentials` with a `.json`, `.yaml`, `.yml`, `.txt`, `.ini`, `.cfg` or `.env` extension (`credentials.json`, `gcp-credentials.json`) | block; other non-source files with `credentials` in the name (`aws_credentials.csv`) ask; source files such as `src/credentials.py` are allowed, unless the path has a glob or brace |
 | P5 | SSH private keys | block |
-| P6 | `.ssh` or `.aws` directories (block); a `certs` directory (ask) | block, or ask for certs |
-| P7 | Registry credential files, `_netrc`, `.git-credentials` | block |
-| P8 | Data files named secret, api key or token | block |
+| P6 | `.ssh` or `.aws` directories (block); a `certs` directory, for files that are not source files or `readme.md` (ask) | block, or ask for certs |
+| P7 | `.netrc`, `_netrc`, `.git-credentials` | block; `.npmrc`, `.pypirc` and `.pgpass` ask |
+| P8 | Files named secret, or a token after `-`, `_` or `.`, with a data or text extension (`.json`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.env`, `.pem`, `.txt`), e.g. `secrets.txt` or `app_tokens.txt`; a data file named api key (`api-keys.json`); a text file named api key (`docs/api-keys.txt`). Allowed: `design-tokens.*` and a bare `tokens.json` | block for file tools (Read, Edit, Write), ask for a shell command; api key `.txt` files ask in both |
 | P9 | `.claude.json` | block |
 | P10 | Backup suffix hiding a secret name | ask |
-| P11 | Glob that can match a secret file: `*.pem`, `*.key`, `*.jks` and `.env.*` (block); `.env*`, `*.crt`, `*.json` (ask) | block, or ask when the glob matches secrets only by name |
+| P11 | Glob that can match a secret file: `*.pem`, `*.jks` and `.env.*` (block); `*.key`, `.env*`, `*.crt`, `*.json` (ask) | block, or ask when the glob matches secrets only by name |
 | P12 | Grep file glob matching a secret file | ask |
 | P13 | Shell command naming a secret path | ask |
-| P14 | Reading `.env` (not a template such as `.env.example`) or key material into the transcript | block |
+| P14 | Reading `.env` (not a template such as `.env.example`) or a `.pem`-style key into the transcript (a `.key` file asks) | block |
 | P15 | Environment dump: `env`, `printenv`, `set` at a command start (also after `sudo`, `xargs`, `sh -c` or a path), `Get-ChildItem env:`, printing `os.environ` / `process.env`. `python -m venv env` stays allowed | block |
 | P16 | Reading a secret-bearing variable. Inside a curl/wget `-H` header it asks instead, so you see the host | block |
-| P17 | Upload (`-d`, `--data*`, `--json`, `-F`, `--form*`, `-T`) unless every host is local (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`) and nothing reroutes it (`--resolve`, `--connect-to`, `-x`, proxy variables) | block |
+| P17 | Send data or a file to a host that is not local (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`). Any upload the check detects (a data, form, upload or body option, `-T`) asks, and only after every other rule has passed; a secret, a `.env` read or a live key in the same command still blocks | ask |
 | P18 | AWS keys | block |
 | P19 | GitHub tokens | block |
 | P20 | Live or AI provider keys | block |

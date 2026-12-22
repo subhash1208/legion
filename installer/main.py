@@ -29,7 +29,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument('--with', dest='with_optional', default='', help='extra plugins, e.g. superpowers,pstack')
     p.add_argument('--marketplace-source', default=None, help="override Legion's marketplace source")
     p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
-    p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security')
+    p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security unless --security is given')
     p.add_argument('--auto-update', action='store_true', help="turn on Claude Code's automatic updates for Legion")
     p.add_argument('--profile', action='append', default=[], metavar='NAME=VALUE',
                    help='save a setup answer, e.g. --profile address=NAME (repeat for more)')

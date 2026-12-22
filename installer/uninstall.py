@@ -131,7 +131,7 @@ def _settings(env, rec: dict | None, state: dict) -> Part | None:
     def remove() -> list[str]:
         try:
             new, changed = _edit_settings(path, env, rec)
-            if changed: floor.write_json_atomic(path, new)
+            if changed: floor.write_json_atomic(path, new, user_file=True)
         except (floor.FloorError, OSError, UnicodeDecodeError) as e:
             state['settings_failed'] = True
             return [f'Could not: change your Claude settings ({e}). The Legion folder is kept so a second run can finish.']
