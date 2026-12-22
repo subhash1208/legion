@@ -20,7 +20,15 @@ class ClaudeCli:
         return self.run.run(['claude', '--version']).code == 0
 
     def marketplace_names(self) -> set[str]:
-        return self._names(['plugin', 'marketplace', 'list', '--json'], 'name')
+        return self.marketplace_names_or_none() or set()
+
+    def marketplace_names_or_none(self) -> set[str] | None:
+        """Marketplace names, or None when the list call failed or its output is unreadable."""
+        r = self.run.run(['claude', 'plugin', 'marketplace', 'list', '--json'])
+        try:
+            return {str(x['name']) for x in json.loads(r.out)} if r.code == 0 else None
+        except (ValueError, KeyError, TypeError):
+            return None
 
     def marketplace_sources(self) -> dict[str, str]:
         """Marketplace name -> where it points (repo, path or url, else source), plus '#ref' when pinned. Unreadable output gives {}."""

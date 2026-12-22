@@ -25,7 +25,7 @@ class Runner:
         if not exe: return Result(127, '', f'{argv[0]} not found')
         try:
             with (self.busy() if self.busy else contextlib.nullcontext()):
-                p = subprocess.run([exe, *argv[1:]], capture_output=True, text=True, errors='replace',
+                p = subprocess.run([exe, *argv[1:]], capture_output=True, text=True, encoding='utf-8', errors='replace',
                                    timeout=timeout, env=dict(env) if env else None)
         except subprocess.TimeoutExpired:
             return Result(124, '', f'{argv[0]} timed out after {timeout}s')

@@ -11,6 +11,7 @@ from installer.runner import Result, Runner
 MARKET = ('claude', 'plugin', 'marketplace', 'update', 'legion')
 UPDATE = ('claude', 'plugin', 'update', 'legion@legion')
 LIST = ('claude', 'plugin', 'list')
+MARKETS = ('claude', 'plugin', 'marketplace', 'list', '--json')
 NOTE = 'Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.'
 
 
@@ -64,7 +65,8 @@ class Update(unittest.TestCase):
 
     def update(self, replies=None, env=None, stdin=None, force=False):
         listing = Result(0, json.dumps([{'id': 'legion@legion', 'installPath': str(self.root)}]), '')
-        runner = Scripted({LIST: listing, **(replies or {})})
+        names = Result(0, json.dumps([{'name': 'legion'}]), '')
+        runner = Scripted({LIST: listing, MARKETS: names, **(replies or {})})
         out = io.StringIO()
         env = {'LEGION_HOME': str(self.home)} if env is None else env
         with redirect_stdout(out):
@@ -83,7 +85,7 @@ class Update(unittest.TestCase):
 
     def test_update_runs_marketplace_then_plugin_update_in_order(self):
         code, out, runner = self.update()
-        self.assertEqual(runner.calls[:2], [(MARKET, True), (UPDATE, True)])
+        self.assertEqual(runner.calls[:3], [(MARKETS, False), (MARKET, True), (UPDATE, True)])
         self.assertIn('Updating the Legion plugin...', out)
 
     def test_update_without_runner_builds_runner_with_busy_factory(self):
@@ -179,7 +181,7 @@ class Update(unittest.TestCase):
         self.assertIn('Legion is already up to date (0.1.3). To run the installer anyway: legion update --force', out)
         self.assertNotIn(NOTE, out)
         self.assertEqual(self.sent, [])
-        self.assertEqual([argv for argv, _ in runner.calls[:2]], [MARKET, UPDATE])
+        self.assertEqual([argv for argv, _ in runner.calls[:3]], [MARKETS, MARKET, UPDATE])
 
     def test_update_installer_success_prints_open_chats_note(self):
         self.script('install.sh')

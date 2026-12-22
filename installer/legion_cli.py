@@ -170,6 +170,15 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
         return 1
     runner = runner or Runner(busy=busy_factory(sys.stdout, True))
     print('Updating the Legion plugin...')
+    names = ClaudeCli(runner).marketplace_names_or_none()  # None: the list call failed, so do not guess
+    if names is not None and 'legion' not in names:
+        installer = 'powershell -ExecutionPolicy Bypass -File install.ps1' if os.name == 'nt' else 'sh install.sh'
+        print("Legion's marketplace is not in Claude Code any more, so there is nothing to update.")
+        print('Install Legion again from a fresh copy (your settings in ~/.legion are kept):')
+        print('  git clone --depth 1 --branch main https://github.com/subhash1208/legion')
+        print('  cd legion')
+        print(f'  {installer}')
+        return 1
     for argv in (['claude', 'plugin', 'marketplace', 'update', 'legion'], ['claude', 'plugin', 'update', 'legion@legion']):
         r = runner.run(argv, changes=True)
         if r.code != 0:
