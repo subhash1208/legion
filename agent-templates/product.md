@@ -1,7 +1,7 @@
 ---
 name: product
 description: "Use for the product stages: intent capture, market research, scope definition, requirements analysis and user stories. A product manager and business analyst who turns a raw need into clear, testable requirements and stories, and traces each one back to the need."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, mcp__plugin_context7_context7__query-docs
 ---

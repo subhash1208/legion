@@ -1,7 +1,7 @@
 ---
 name: aws-platform
 description: "Use only when the host is AWS: infrastructure design, environment provisioning support, cost estimates and Well-Architected checks. An AWS solutions architect who maps the design onto AWS services and infrastructure code. Support role; never used for other hosts."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, mcp__plugin_context7_context7__query-docs
 ---

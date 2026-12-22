@@ -7,7 +7,7 @@ from .runner import DryRunner, Runner
 from .steps import Context, Options, Outcome, Status, Step
 from .ui import Ui
 
-from . import busy, command, floor, mcp, plugins, prereqs, receipt, security
+from . import busy, command, floor, mcp, plugins, prereqs, profile, receipt, security
 from .paths import legion_home
 
 STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP, command.STEP]
@@ -31,6 +31,8 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default=None)
     p.add_argument('--cloud', action='store_true', help='Claude Code on the web: no questions, no installs, manual security')
     p.add_argument('--auto-update', action='store_true', help="turn on Claude Code's automatic updates for Legion")
+    p.add_argument('--profile', action='append', default=[], metavar='NAME=VALUE',
+                   help='save a setup answer, e.g. --profile address=NAME (repeat for more)')
     # Sent by install.ps1 and install.sh: what they installed, so uninstall can remove exactly that.
     p.add_argument('--installed', action='append', default=[], help=argparse.SUPPRESS)
     p.add_argument('--path-added', action='append', default=[], help=argparse.SUPPRESS)
@@ -66,10 +68,26 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
                    tuple(args.installed), tuple(args.path_added), args.profile_added)
     ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
     runner = runner or Runner(busy=busy.busy_factory(sys.stdout, sys.stdout.isatty() and sys.stdin.isatty() and not args.cloud))
+    try:  # checked before any step, so the plan answer can decide the agents' models
+        answers = profile.parse_pairs(args.profile)
+    except ValueError as exc:
+        ui.say(f'Problem: {exc}')
+        return 1
+    home, path = legion_home(env), profile.path(legion_home(env))
+    if answers and profile.read(home) is None and path.exists():  # merging would overwrite it
+        ui.say(f'Problem: your Legion profile could not be read, so I did not change it. Fix or delete {path}, then run the installer again.')
+        return 1
     if opts.dry_run:
         runner = DryRunner()
         ui.say('Nothing will be changed. This shows what would happen.')
     else:
+        try:
+            if answers:
+                profile.write(home, {**(profile.read(home) or {}), **answers})
+                ui.say(f'Saved your setup answers: {", ".join(answers)}.')
+        except OSError as exc:
+            ui.say(f'Problem: could not save your setup answers ({exc}).')
+            return 1
         receipt.note(legion_home(env), tools=tools_record(opts))
     ctx = Context(ui, runner, env, opts)
     failed = False

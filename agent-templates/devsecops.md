@@ -1,7 +1,7 @@
 ---
 name: devsecops
 description: "Use for security work: threat modelling, security requirements, secure design review, security checks in the build pipeline and the security part of build and test. A security engineer who makes security part of every stage instead of a last step."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
 ---

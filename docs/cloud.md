@@ -2,22 +2,34 @@
 
 This page is for Claude Code on the web (the version that runs in your browser, on a computer Anthropic hosts for you).
 That computer starts fresh each time, so Legion, which lives on your own computer, is not there. A short setup script
-fixes that.
+fixes that. Legion's repository is public, so the cloud computer can download it.
 
-**This works once Legion is public.** Until then the cloud computer cannot download it.
-
-**Not yet tested.** The setup-script route below has not been tried in a real cloud session. Step 10 of the [release checklist](release-checklist.md) is where that gets tested.
+Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup steps finished, and Legion's skills were there.
 
 **Why not the Plugins page on claude.ai?** The Plugins page on claude.ai skips any plugin that ships a top-level `bin/` folder, because those programs would run without showing on the admin approval screen. Legion needs `bin/legion` (every skill runs through it), so Legion cannot be added there. Use the setup script below instead.
 
-## The setup script
+## Get the script with `legion cloud`
 
-In your cloud environment settings, find the box called "Setup script" and paste these three lines:
+Run this on your own computer, in a terminal or in Claude Code:
+
+```
+legion cloud
+```
+
+It prints the setup script with your setup answers already in it (your agent's name, your name, how Legion addresses you, your plan and your approval stops). Paste those lines into the "Setup script" box of your cloud environment (claude.ai/code, New, Environments).
+
+The script picks **automatic** safety mode by default. To print it for manual mode instead, run `legion cloud --security manual`.
+
+If some answers are missing, `legion cloud` says so. Run `/legion:start` on your computer first, then run `legion cloud` again.
+
+## Or paste the script by hand
+
+If you do not want your answers in the script, paste these lines into the "Setup script" box instead:
 
 ```
 rm -rf /tmp/legion
 git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion
-sh /tmp/legion/install.sh --cloud
+sh /tmp/legion/install.sh --cloud --security automatic
 ```
 
 What each line does:
@@ -25,19 +37,42 @@ What each line does:
 1. `rm -rf /tmp/legion` removes an old copy, if there is one, so the next line cannot fail on a folder that already exists.
 2. `git clone --depth 1 --branch main ... /tmp/legion` downloads a copy of Legion into a temporary folder on the cloud computer.
    `--branch main` takes the released version, and `--depth 1` fetches only its newest copy, which is faster. Nothing is added to your project.
-3. `sh /tmp/legion/install.sh --cloud` runs Legion's installer in cloud mode. It asks you nothing and installs no
+3. `sh /tmp/legion/install.sh --cloud --security automatic` runs Legion's installer in cloud mode. It asks you nothing and installs no
    programs, because the cloud computer already has Git, Python and Claude Code. It adds Legion and its helper plugins to Claude Code
    and sets up Legion's safety rules. The two optional helpers (memory and step-by-step thinking) are skipped, because
    they need a newer Node.js than the cloud has. Legion works without them.
 
-The setup script runs when the cloud computer is prepared. When that is, and how often, is not yet confirmed; step 10 of the [release checklist](release-checklist.md) tests it.
+To fill in your answers by hand, use this third line instead. Replace the words in capitals, use `plan=max` on a Max plan, and leave the `--profile` parts out to be asked in each session:
 
-If the install fails, the cloud session will not start. This is on purpose: a half-installed safety layer is worse than none. To see why, open the setup log on the environment's page and look for a line starting with "Problem:".
+```
+sh /tmp/legion/install.sh --cloud --security automatic --profile agent_name="AGENT NAME" --profile user_name="YOUR NAME" --profile address="YOUR NAME" --profile plan=pro
+```
+
+Without `--security`, `install.sh --cloud` stays in manual mode, so an older script you already pasted does not change.
+
+## Which sessions run the script
+
+The script runs only in sessions started in that environment. On the new-session screen, choose Environments, then yours. "Auto" does not run it. Legion's commands appear after the session has started.
+
+**Projects:** a project's threads use the environment set in that project's own settings, so choose the environment there. We have not tested this yet.
+
+## When the script runs
+
+The script runs at the start of a new session, before Claude Code starts. Claude Code keeps a copy of the prepared computer and reuses it for about two days, or until you change the script or the allowed network hosts.
+
+If the install fails, the cloud session will not start, or it starts without Legion. To see why, open the setup log on the environment's page and look for a line starting with "Problem:".
+
+## Changed an answer?
+
+Run `legion cloud` again on your computer and paste the new script into the environment.
+
+## Where your answers are
+
+Your name and answers sit in the setup script, where anyone who can use the environment can read them. Never put secrets there.
 
 ## Safety mode
 
-Cloud mode picks **manual**, the safest choice: Claude asks before it acts. To pick another, add `--security automatic`
-(or `sandboxed`) to the third line, for example `sh /tmp/legion/install.sh --cloud --security automatic`.
+The script picks **automatic**: Claude does most things on its own, and Legion's safety rules still block dangerous commands. To have Claude ask before most actions, change the word to `manual` in the third line, or run `legion cloud --security manual`.
 
 ## Never paste secrets
 
@@ -46,5 +81,5 @@ any. Add a secret there only if a guide tells you exactly why and which one.
 
 ## Check that it worked
 
-Start a new cloud session and type `/legion:start`. If Legion answers with its first-time setup, it worked. If the
-command is not found, open the setup log as described above.
+Start a new cloud session and type `/legion:settings`. If Legion shows your answers, it worked. If it says there is no
+profile yet, the script had no answers in it. If the command is not found, open the setup log as described above.

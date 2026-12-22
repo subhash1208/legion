@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
 
-from . import machine, profile, projects, routing_apply
+from . import cloud, machine, profile, projects, routing_apply
 from .busy import busy_factory
 from .claude_cli import ClaudeCli
 from .paths import claude_home
@@ -27,8 +27,7 @@ LABELS = {'agent_name': "Agent's name", 'user_name': 'Your name', 'address': 'I 
 
 def from_claude(env, stdin) -> bool:
     """True when Claude (not the person) runs this: Claude sets these variables, and its commands have no terminal."""
-    if 'CLAUDE_CODE_CHILD_SESSION' in env or 'CLAUDECODE' in env:  # present at all, even set to empty
-        return True
+    if security.from_claude_env(env): return True
     try:
         return not (stdin and stdin.isatty())
     except (AttributeError, ValueError, OSError):
@@ -73,6 +72,9 @@ def parse(argv):
     sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
     sub.add_parser('deploy', help='record where this project is live: legion deploy --help')
     sub.add_parser('apply', help="set Legion's agents and main model for your plan")
+    cld = sub.add_parser('cloud', help='print the setup script for Claude Code cloud environments')
+    cld.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default='automatic',
+                     help='safety mode the script sets (default: automatic)')
     upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
     upd.add_argument('--force', action='store_true', help='run the installer even when Legion is already up to date')
     uni = sub.add_parser('uninstall', help='remove what Legion installed (run it in your own terminal)')
@@ -103,17 +105,11 @@ def set_fields(home, pairs) -> int:
     if not pairs:
         print('Nothing to change. Example: legion profile set address=boss')
         return 2
-    changes = {}
-    for pair in pairs:
-        name, sep, value = pair.partition('=')
-        if not sep or name not in profile.FIELDS:
-            print(f'I do not know "{pair}". You can set: {", ".join(profile.FIELDS)} (as name=value).')
-            return 2
-        try:
-            changes[name] = profile.FIELDS[name](value)
-        except ValueError as exc:
-            print(f'{name} {exc}.')
-            return 2
+    try:
+        changes = profile.parse_pairs(pairs)
+    except ValueError as exc:
+        print(exc)
+        return 2
     profile.write(home, {**(profile.read(home) or {}), **changes})
     print('Saved.')
     return 0
@@ -144,6 +140,17 @@ def apply(home, env) -> int:
         return 1
     lines = routing_apply.apply(PLUGIN_ROOT, claude_home(env), home, plan)
     print(chr(10).join(lines) if lines else 'Already in place, nothing changed.')
+    return 0
+
+
+def cloud_cmd(home, security: str) -> int:
+    data = profile.read(home)
+    if data is None:
+        if profile.path(home).exists():
+            print(BAD_PROFILE)
+            return 1
+        data = {}  # no profile yet: the script still works, and cloud sessions ask the questions
+    print('\n'.join(cloud.lines(data, security)))
     return 0
 
 
@@ -216,7 +223,7 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return deploy_cli.main(argv[1:], env=env)
     if argv == []:
         code = show(legion_home(env))
-        print('Commands: legion profile, legion projects, legion security, legion machine, legion update, legion uninstall. All of them: legion --help')
+        print('Commands: legion profile, legion projects, legion security, legion machine, legion cloud, legion update, legion uninstall. All of them: legion --help')
         return code
     try:
         args = parse(argv)
@@ -261,6 +268,8 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         return code
     if args.cmd == 'apply':
         return apply(home, env)
+    if args.cmd == 'cloud':  # prints only, so it works inside Claude and in a terminal alike
+        return cloud_cmd(home, args.security)
     if args.cmd == 'machine':
         return machine_check(home, env, args.save)
     if args.cmd == 'projects':  # read-only, so Claude may run it too

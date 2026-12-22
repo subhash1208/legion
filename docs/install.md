@@ -6,6 +6,7 @@ This guide is for anyone, technical or not. Setup takes a few minutes and mostly
 - A computer running Windows, macOS, Linux, or Windows with WSL2.
 - A Claude subscription that includes Claude Code. The installer sets up Claude Code if it is missing.
 - An internet connection.
+- Claude Code 2.1.354 or newer, for Legion's model choices. `claude update` gets it if yours is older.
 
 | Tool | Needed | Recommended |
 | --- | --- | --- |

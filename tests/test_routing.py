@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from routing import table  # noqa: E402
 
-H, S, O = 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'
+H, S, O = 'claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'
 
 
 class RoutingTest(unittest.TestCase):

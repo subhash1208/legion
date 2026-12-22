@@ -83,6 +83,10 @@ def _main_model(claude_home, legion_home, record, main) -> tuple[list[str], dict
     if current not in (None, record.get('main_model'), model):
         lines.append(f'You picked {current} yourself as the main model, so I kept it.')
     else:
+        # Drop the effort saved for the old main model, or uninstall later cannot find it.
+        if record.get('main_model') != model:
+            out, _ = unset_main_model(out, record)
+            out = drop_main_effort(out, record)
         out['model'] = model
         per = out.setdefault('modelSettings', {})
         if isinstance(per, dict):
@@ -115,13 +119,20 @@ def unset_main_model(settings: dict, record: dict) -> tuple[dict, bool]:
     model = record.get('main_model')
     if not isinstance(model, str) or out.get('model') != model: return out, False
     del out['model']
+    return drop_main_effort(out, record), True
+
+
+def drop_main_effort(settings: dict, record: dict) -> dict:
+    """Settings without the effort Legion saved for the old main model, if the user has not changed it."""
+    out = copy.deepcopy(settings)
+    model = record.get('main_model')
     per = out.get('modelSettings')
-    entry = per.get(model) if isinstance(per, dict) else None
+    entry = per.get(model) if isinstance(model, str) and isinstance(per, dict) else None
     if isinstance(entry, dict) and 'effortLevel' in entry and entry['effortLevel'] == record.get('main_effort'):
         del entry['effortLevel']
         if not entry: del per[model]
         if not per: del out['modelSettings']
-    return out, True
+    return out
 
 
 def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) -> list[str]:

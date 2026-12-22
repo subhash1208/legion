@@ -1,7 +1,7 @@
 ---
 name: architect
 description: "Use for design stages: feasibility, domain design, units, contracts, functional design, NFR requirements and NFR design, and the last step of reverse engineering. A solutions architect who decides components, boundaries, contracts and quality targets, and records each decision with its reason."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, mcp__plugin_context7_context7__query-docs
 ---

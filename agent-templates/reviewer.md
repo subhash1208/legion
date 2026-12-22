@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: "Use AFTER tester for one independent, read-only review of a larger code change only (more than 50 code lines or 3+ files, security-sensitive, or user-requested; not documentation-only changes). Modes: initial production review, doc-only factual review, correction review. Returns GREEN, RED, or BLOCKED with source-grounded findings. Never edits repository files."
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 tools: Read, Glob, Grep, Bash, PowerShell, WebSearch, WebFetch, Agent, mcp__memory__search_nodes, mcp__memory__open_nodes
 ---

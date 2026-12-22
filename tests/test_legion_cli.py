@@ -9,8 +9,8 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from fake_claude import FakeClaude  # noqa: E402
 from installer import legion_cli, projects  # noqa: E402
 
-COMMANDS = ('Commands: legion profile, legion projects, legion security, legion machine, legion update, legion uninstall. '
-            'All of them: legion --help')
+COMMANDS = ('Commands: legion profile, legion projects, legion security, legion machine, legion cloud, legion update, '
+            'legion uninstall. All of them: legion --help')
 PROJECTS_LINE = 'Projects: 1 (legion projects lists them)'
 
 
@@ -71,7 +71,7 @@ class LegionCli(unittest.TestCase):
         cli(self.home, 'profile', 'set', 'plan=max')
         code, out = cli(self.home, 'apply', env=env)
         self.assertIn('Max plan', out)
-        self.assertIn('model: claude-sonnet-5-5', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        self.assertIn('model: claude-sonnet-5-6', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
         self.assertIn('nothing changed', cli(self.home, 'apply', env=env)[1])
 
     def test_bare_run_points_to_help(self):

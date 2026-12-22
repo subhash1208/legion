@@ -1,7 +1,6 @@
 """Cloud mode: `--cloud` sets Legion up on a fresh cloud computer with no questions and no installs."""
-import json, sys, tempfile, unittest
+import json, re, shlex, sys, tempfile, unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -10,6 +9,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from test_installer_e2e import Fake, PIN, PLUGINS, MODES  # noqa: E402
 import test_bootstrap_sh as tbs  # noqa: E402
 from installer import main as installer_main  # noqa: E402
+from installer import profile  # noqa: E402
 from installer.runner import Result  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
@@ -121,6 +121,22 @@ class CloudDocsTest(unittest.TestCase):
         pub = next(i for i, l in enumerate(items) if 'Make the repo public' in l)
         for w in ('cloud session', 'second', 'whoami', 'HOME', '~/.legion/python'):
             self.assertIn(w, items[pub + 1])
+
+    def test_cloud_doc_install_lines_in_code_blocks_pick_automatic(self):
+        t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
+        blocks = re.findall(r'```\n(.*?)```', t, re.S)
+        lines = [l for b in blocks for l in b.splitlines() if 'install.sh' in l]
+        self.assertGreaterEqual(len(lines), 2, lines)
+        for line in lines: self.assertIn('--security automatic', line)
+
+    def test_cloud_doc_generic_line_has_valid_profile_names(self):
+        t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
+        generic = [l for l in t.splitlines() if 'install.sh' in l and '--profile' in l]
+        self.assertEqual(len(generic), 1, generic)
+        words = shlex.split(generic[0])
+        names = [w.partition('=')[0] for prev, w in zip(words, words[1:]) if prev == '--profile']
+        self.assertEqual(names, ['agent_name', 'user_name', 'address', 'plan'])
+        for name in names: self.assertIn(name, profile.FIELDS)
 
 
 if __name__ == '__main__':

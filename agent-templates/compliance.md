@@ -1,7 +1,7 @@
 ---
 name: compliance
 description: "Use when a design touches regulated data or rules: feasibility, security design and release checks. A governance, risk and compliance analyst who finds which rules apply, classifies the data, and maps each rule to a control and its evidence. Support role."
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
 ---

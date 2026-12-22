@@ -10,6 +10,7 @@ import ntpath
 import posixpath
 import os
 import re
+import shlex
 import unicodedata
 
 from _hooklib import Ask, run_guard, shell_command
@@ -378,6 +379,17 @@ def touched(text, cwd, masked=None, trust_quotes=True):
     return soft
 
 
+def split_commands(command):
+    """The commands of a line, split at ; & | and newlines outside quotes."""
+    parts = [""]
+    for tok in re.findall(QUOTE_TOKEN, command):  # separators count only outside quotes
+        if tok in (";", "&", "|", "\n"):
+            parts.append("")
+        else:
+            parts[-1] += tok
+    return parts
+
+
 def read_only(command):
     """True only when every command in the line is a known reader and nothing is written or substituted."""
     command = re.sub(SAFE_REDIRECT, " ", command, flags=re.I)
@@ -391,13 +403,7 @@ def read_only(command):
     plain = re.sub(PLAIN_VAR, "", command)  # a plain variable only reads a value; the rest is substitution or a write
     if re.search(r"[$`(){}]", plain) or ">" in plain or "<<" in plain:  # substitution, script blocks, writes, heredocs
         return False
-    parts = [""]
-    for tok in tokens:  # separators count only outside quotes
-        if tok in (";", "&", "|", "\n"):
-            parts.append("")
-        else:
-            parts[-1] += tok
-    for part in parts:
+    for part in split_commands(command):
         words = re.sub(r"[\"']", "", part).split()
         if not words: continue
         if re.search(r"[$%]", words[0]): return False  # a variable in command position can name any program
@@ -686,6 +692,92 @@ def security_reason(command):
     return None
 
 
+# G4: running the installer with a mode that loosens security. Claude may only tighten, so this asks; a read or a mention is silent.
+# The words are read as a shell would split them, so wrappers (env, sudo, timeout ...) and bash -c strings are looked through.
+INSTALLERS = ("install.sh", "install.ps1")
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "powershell", "pwsh")
+ARG_WRAPPER_OPTIONS = {"sudo": ("-u", "-g", "-C", "-p", "-h", "-r", "-t"), "env": ("-u", "-C", "-S"),
+                       "timeout": ("-s", "-k")}  # options that take their value in the next word
+WRAPPERS = tuple(ARG_WRAPPER_OPTIONS)
+PLAIN_WRAPPERS = ("exec", "command", "nohup", "time", "&")
+LOOSER_MODES = ("automatic", "sandboxed")
+UNREADABLE_CHARS = "$`%{"
+LOOSER_MESSAGE = ("This command runs Legion's installer with automatic or sandboxed mode, which loosens security. "
+                  "Claude cannot loosen security: only you can, in your own terminal.")
+UNREADABLE_MESSAGE = ("This command runs Legion's installer with a safety mode Legion cannot read ($, `, %, { or quotes "
+                      "around it), so it cannot tell whether it loosens security. Run it in your own terminal.")
+
+
+def _word(token):
+    return token.strip("\"'")
+
+
+def _base(token):
+    return re.split(r"[\\/]", _word(token))[-1].lower().removesuffix(".exe")
+
+
+def _skip_wrappers(words):
+    """The words after leading assignments and wrapper programs such as env, sudo or timeout."""
+    i = 0
+    while i < len(words):
+        base, word = _base(words[i]), _word(words[i])
+        if re.match(r"\w+=", word) or base in PLAIN_WRAPPERS:
+            i += 1
+        elif base in WRAPPERS:
+            i += 1
+            while i < len(words):
+                t = _word(words[i])
+                if t in ARG_WRAPPER_OPTIONS[base]: i += 2
+                elif t.startswith("-") or re.match(r"\w+=", t) or re.fullmatch(r"\d+[smhd]?", t): i += 1
+                else: break
+        else:
+            break
+    return words[i:]
+
+
+def _installer_args(words):
+    """(script name, the words after it) when these words run the installer, else None."""
+    if not words: return None
+    base = _base(words[0])
+    if base in INSTALLERS: return base, words[1:]
+    if base in SHELLS:  # sh install.sh, powershell -File install.ps1, & path\install.ps1 ...
+        for k, w in enumerate(words[1:], 1):
+            if _base(w) in INSTALLERS: return _base(w), words[k + 1:]
+    if re.fullmatch(r"python[\d.]*|py", base):  # python -m installer, py -3 -m installer
+        for k in range(1, len(words) - 1):
+            if _word(words[k]) == "-m" and _word(words[k + 1]) == "installer": return "installer", words[k + 2:]
+    return None
+
+
+def _flag_reason(args, ps1):
+    """The Ask for a --security / -Security value that loosens or cannot be read (any unambiguous prefix works).
+    A single dash only counts for install.ps1: argparse (install.sh, python -m installer) rejects -s."""
+    for k, token in enumerate(args):
+        m = re.fullmatch(r"(-{1,2})([A-Za-z][\w-]*)(?:[=:](.*))?", _word(token))
+        if not m or (m.group(1) == "-" and not ps1) or not "security".startswith(m.group(2).lower()): continue
+        value = m.group(3) if m.group(3) is not None else (_word(args[k + 1]) if k + 1 < len(args) else "")
+        value = _word(value)
+        if any(c in value for c in UNREADABLE_CHARS): return Ask(UNREADABLE_MESSAGE)
+        if value.lower() in LOOSER_MODES: return Ask(LOOSER_MESSAGE)
+    return None
+
+
+def installer_reason(command):
+    for part in split_commands(command):
+        try: words = _skip_wrappers(shlex.split(part, posix=False))  # posix=False keeps Windows backslashes
+        except ValueError: continue  # an unclosed quote runs nothing
+        if words and _base(words[0]) in SHELLS:
+            for k in range(1, len(words) - 1):
+                if _word(words[k]).lower() in ("-c", "-command"):  # the run inside a bash -c or -Command string
+                    reason = installer_reason(_word(words[k + 1]))
+                    if reason: return reason
+                    break
+        found = _installer_args(words)
+        reason = _flag_reason(found[1], found[0] == "install.ps1") if found else None
+        if reason: return reason
+    return None
+
+
 def check(tool, args, data):
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     if tool in FILE_TOOLS:
@@ -694,7 +786,7 @@ def check(tool, args, data):
             raise ValueError("file tool call without a path")
         return protected(path, cwd)
     command = without_messages(shell_command(tool, args))
-    return pick([security_reason(command), shell_reason(command, cwd, tool != "PowerShell")])
+    return pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell")])
 
 
 run_guard("settings-guard", check)

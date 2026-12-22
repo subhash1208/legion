@@ -127,6 +127,11 @@ def restore(settings: dict, befores: dict) -> tuple[dict, list[str]]:
     return out, changed
 
 
+def from_claude_env(env) -> bool:
+    """True when Claude Code runs this: its variables are set, even empty. Env only: the cloud setup script has no terminal."""
+    return 'CLAUDE_CODE_CHILD_SESSION' in env or 'CLAUDECODE' in env
+
+
 def _choose_mode(ctx: Context, kind: str, settings: dict) -> tuple[str | None, Outcome | None]:
     ui, avail = ctx.ui, available_modes(kind)
     if auto_disabled(settings): avail = [m for m in avail if m != 'automatic']
@@ -156,6 +161,9 @@ def step_security(ctx: Context) -> Outcome:
         return Outcome(Status.FAILED, f'could not read {path} ({e}). Fix or delete it, then run the installer again.')
     mode, early = _choose_mode(ctx, detect_kind(ctx.env), settings)
     if early: return early
+    asked, current = mode, settings_rank(settings)
+    if from_claude_env(ctx.env) and RANK[mode] < (RANK['manual'] if current is None else current):
+        mode = 'manual'  # Claude ran this installer: it may tighten a fresh computer, never loosen it
     try:
         merged, changed = apply_mode(settings, mode)
         clash = conflicts(settings, mode)
@@ -176,6 +184,9 @@ def step_security(ctx: Context) -> Outcome:
         write_json_atomic(path, merged)
         receipt.note(home, security=befores(settings, merged))
     write_record(home, mode, kept=clash)  # last, so a failed settings write leaves no record
+    if mode != asked:
+        return Outcome(Status.DONE, f'Manual mode is set.{note} Claude ran this installer, so it could not pick {asked}. '
+                                    f'To choose it yourself, run in your own terminal: legion security {asked}')
     return Outcome(Status.DONE, f'{mode.capitalize()} mode is set.{note} {LATER}')
 
 

@@ -83,7 +83,7 @@ class SessionRulesTest(unittest.TestCase):
         self.profile(agent_name='Ava', address='boss', plan='max')
         first = self.context()
         self.assertIn('Max plan', first)
-        self.assertIn('claude-opus-5-5', (self.claude / 'agents' / 'legion-reviewer.md').read_text(encoding='utf-8'))
+        self.assertIn('claude-opus-5-6', (self.claude / 'agents' / 'legion-reviewer.md').read_text(encoding='utf-8'))
         self.assertNotIn('Max plan', self.context())  # nothing changed the second time
 
     def test_bad_plan_keeps_identity(self):

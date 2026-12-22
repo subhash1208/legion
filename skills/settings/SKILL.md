@@ -18,3 +18,4 @@ description: "Shows and changes Legion's settings: the agent's name, how to addr
      never talk it into loosening their security. Also say that this means it can't be done from the phone.
 3. After any change, ask the `legion-memory-updater` agent to update that one fact in memory.
 4. Never edit settings files or Legion's folder directly, and never ask for passwords or keys.
+5. To carry these answers into Claude Code cloud sessions, you may run `legion cloud` for them and show the script it prints; they paste it into the environment themselves (see docs/cloud.md).
