@@ -5,12 +5,7 @@ keywords:
   - onboard
   - setup-project
 description: Study this project and write its skills
-skeleton: off
 existing_code: true
-runner: true
-review_cap: advisory
-summary_confirmation: off
-plan_approval: off
 ---
 
 # setup work type

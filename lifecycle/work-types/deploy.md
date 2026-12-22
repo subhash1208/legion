@@ -6,12 +6,7 @@ keywords:
   - go-live
   - redeploy
 description: Put this project on the internet, or update it there
-skeleton: off
 existing_code: true
-runner: true
-review_cap: advisory
-summary_confirmation: off
-plan_approval: off
 ---
 
 # deploy work type

@@ -29,13 +29,14 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Base branch
-        if: github.base_ref == 'main' && github.head_ref != 'develop'
+        if: github.base_ref == 'main' && (github.head_ref != 'develop' || github.event.pull_request.head.repo.full_name != github.repository)
         env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}  # via env, never inline: fork names are untrusted
           HEAD_REF: ${{ github.head_ref }}  # via env, never inline: branch names are untrusted
         run: |
-          echo "WHAT: this PR targets main from $HEAD_REF." | tee -a checks.log
+          echo "WHAT: this PR targets main from $HEAD_REPO:$HEAD_REF." | tee -a checks.log
           echo "WHY:  main takes releases only, and they come from develop." | tee -a checks.log
-          echo "FIX:  PRs go into develop. Change the base branch to develop." | tee -a checks.log
+          echo "FIX:  PRs go into develop. Change the base branch to develop, then close and reopen the PR." | tee -a checks.log
           exit 1
 
       - name: Tests

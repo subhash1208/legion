@@ -60,7 +60,7 @@ At the end of a build run Legion asks once whether to put the project on the int
 
 - Legion asks once how much you can spend a month on hosting. Say `0` if you want free only.
 - It looks up current hosts and their prices, and recommends one that fits the project and your budget.
-- You log in to the host yourself, and you type the secret keys into the host's dashboard only. Legion never asks for them, and a guard (a safety check that stops a command) blocks any command that prints their values.
+- You log in to the host yourself, and you type the secret keys into the host's dashboard only. Legion never asks for them, and a guard (a safety check that stops a command) blocks the common commands that print their values.
 - Nothing goes live without your yes. Legion asks before each deploy and states the monthly price of a new plan.
 - After the deploy, Legion checks that the address answers, and turns on the host's free alerts and logs where the host allows it, and suggests a free uptime monitor you can sign up for yourself.
 - If you have no account yet, or a login fails, Legion writes `DEPLOY.md` and the files you need, then stops.
@@ -82,14 +82,14 @@ under `.legion/` before it counts as done, and a stage with a leftover `TODO` is
 | `security-patch` | Respond to a CVE |
 | `infra` | Infrastructure changes |
 | `deploy` | Put the project on the internet, or update it (`/legion:deploy`) |
-| `enterprise` | Regulated work, full audit trail |
+| `enterprise` | Regulated work, every stage written down |
 | `classic` | Full ceremony through design and code |
 | `workshop` | A facilitated group session |
 | `setup` | Study this project and write its skills (`/legion:setup-project`) |
 
 It stops only when it needs you: a question only you can answer, spending money, deploying, or anything that cannot be
 undone. For those, Claude must ask you first, and it records your yes with `legion run approve`, which accepts only
-words you really typed. A yes covers the stage it was given in, for up to 60 minutes (or 60 minutes outside a run). If you hit a usage limit
+words you really typed. A yes lasts up to 60 minutes. Inside a run it also ends when that stage does. If you hit a usage limit
 the run pauses; say continue later and it picks up where it was. If Claude stops while stages remain, it is sent back
 to work, and after 3 tries with no progress the run is marked stuck and you are told.
 

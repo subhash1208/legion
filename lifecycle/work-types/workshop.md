@@ -1,19 +1,11 @@
 ---
 name: workshop
 depth: Standard
-testStrategy: Minimal
 keywords:
   - workshop
   - lab
   - training
 description: Facilitated group session
-skeleton: on
-review_cap: advisory
-guard_policy: off
-learnings: on
-summary_confirmation: on
-plan_approval: on
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -33,8 +25,7 @@ practices-discovery, the full inception design pass, construction, and the
 operation phase run, without go-live. It skips the early ideation ceremony
 (market-research, feasibility, scope-definition, team-formation,
 rough-mockups, approval-handoff) because the facilitator scopes the
-exercise up front rather than running those stages live. The `testStrategy`
-key is not read by the engine, so it sets no test floor.
+exercise up front rather than running those stages live.
 
 ## Membership
 

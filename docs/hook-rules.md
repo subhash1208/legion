@@ -1,7 +1,7 @@
 # Hook rules
 
-The safety floor. Each row is pinned by a case in `tests/test_guards.py` (`RULES`, by ID), and the IDs
-match. "Ask" means Claude Code asks the user to confirm; "block" means the call never runs.
+The safety floor. Rows S1 to S26 (there is no S11) and P1 to P24 are tested in `tests/test_guards.py` (`RULES`, by ID),
+and the IDs match; P25 to P27 are tested in `tests/test_secret_guard_more.py`. "Ask" means Claude Code asks the user to confirm; "block" means the call never runs.
 
 **What these guards are for.** They stop Claude's accidents and the common attack shapes, such as a force push,
 `rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
@@ -237,6 +237,9 @@ Pinned by `tests/test_run_guard.py`. `legion run ...` itself is never blocked, b
 | R1 | A deploy, a spend, an irreversible command or an install (`claude mcp add`, `claude plugin install`, `claude plugin marketplace add`; MCP tools named for installing) with no valid approval. An approval holds for 60 minutes; inside a run it also ends when its stage is no longer current. Record one with `legion run approve KIND --said "..."`, which refuses anything but a whole sentence of one of the user's last 5 prompts (or a whole prompt of any length; a one-word sentence inside a longer prompt does not count) and any sentence holding not, no, don't, never, wait, later, until, hold or stop (the `user-words` hook logs the last 10 of each project to `<LEGION_HOME>/user-words/<sha1 of the project path>.log`, outside the project, for every project, whether or not it has a `.legion/` folder; settings-guard protects that folder). A `legion run` part is exempt only if it has no `$`, backtick, parentheses, `<`, `>` or braces outside single quotes. Option tokens between a tool and its verb (`kubectl -n prod delete`) do not hide it. Reopening a stage drops the approvals of that stage and later ones. Rollbacks count as irreversible. MCP tools that only read (`get_`, `list_`, ...) are not checked unless the name also holds an action word, and `delete`, `destroy`, `drop`, `remove`, `purge`, `terminate`, `wipe` and `reset` words count as irreversible, and neither are `mcp__memory__*` tools (memory housekeeping; validate-memory guards them). A part that only reads or prints (`grep`, `rg`, `cat`, `less`, `head`, `tail`, `sed -n`, `find` without `-exec`/`-delete`, `ls`, `echo`, `printf`, `git commit\|log\|show\|diff\|grep\|status`) is not classified unless it holds a `$(`, backtick or `<(`. `vercel logs` and `vercel inspect` are not deploys. Monitor is checked like Bash | block |
 | R2 | Write, Edit, MultiEdit or NotebookEdit of a path ending `.legion/state.yaml` | block |
 | R3 | A shell command that names `.legion` and `state.yaml` and is not only reading it (redirect, `tee` outside quotes, `cp`, `mv`, `sed -i`, `Set-Content`, `Out-File`, anything but a known reader) | block |
+
+Commands that print hosting settings (for example `vercel env pull`, `heroku config`, `railway variables`,
+`netlify env list`, `fly secrets list`; the list is the `secret` patterns in `engine/approvals.py`) are always blocked. No yes lifts them.
 
 ## run-stop (Stop), run-limit (StopFailure, matcher rate_limit), session-rules run line
 Pinned by `tests/test_run_hooks.py` and `tests/test_session_rules.py`. These hooks never block a tool; any unexpected error lets Claude stop. The IDs S1-S6 here are this section's own; they are not the safety-guard's S1-S26.

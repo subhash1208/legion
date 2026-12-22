@@ -7,15 +7,7 @@ keywords:
   - broken
   - bugfix
 description: Fix a specific bug
-skeleton: off
 existing_code: true
-runner: true
-review_cap: advisory
-guard_policy: off
-learnings: off
-summary_confirmation: off
-plan_approval: on
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->

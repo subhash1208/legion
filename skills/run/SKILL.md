@@ -79,7 +79,7 @@ If a defect in earlier work shows up later (for example a code bug found in buil
 `lifecycle/protocols/loopback.md`.
 
 ## 7. Recovery
-After a pause, a usage-limit auto-continue, or a new session, run `legion run status`.
+After a pause (yours or a usage limit) or a new session, run `legion run status`.
 - Paused (usage limit, a new session, or the user's own pause): `legion run next --json` resumes the same stage. Keep finished files, finish partial ones.
 - Waiting: show the open question again and wait for the answer.
 - Stuck: tell the user plainly what stopped, and run `legion run continue` when they say so.

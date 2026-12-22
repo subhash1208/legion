@@ -32,6 +32,9 @@ DROPPED = {'knowledge/shared/audit-format.md', 'knowledge/shared/state-template.
            'knowledge/shared/worktree-info-schema.md', 'knowledge/shared/adding-a-repo.md',
            'knowledge/shared/memory-template.md', 'knowledge/shared/rules-reading.md'}
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
+# work-type keys with no Legion meaning; stage files keep them because the engine parses summary_confirmation there
+WORK_TYPE_DROPPED = ('skeleton', 'runner', 'review_cap', 'guard_policy', 'learnings', 'summary_confirmation',
+                     'plan_approval', 'collaborators', 'testStrategy')
 
 CREDITS = f"""# Credits
 
@@ -77,7 +80,7 @@ def rules(text, bare):
     return text
 
 
-def convert(text, slug=None):
+def convert(text, slug=None, drop=()):
     fm, body = split_fm(text)
     fm = rules(fm, True)
     fm = re.sub(r'^(lead_agent|reviewer): orchestrator$', r'\1: conductor', fm, flags=re.M)
@@ -86,7 +89,7 @@ def convert(text, slug=None):
         fm = re.sub(r'^lead_agent: .*$', f'lead_agent: {STAGE_LEAD[slug]}', fm, flags=re.M)
     if slug in STAGE_REVIEWER:
         fm = re.sub(r'^reviewer: .*$', f'reviewer: {STAGE_REVIEWER[slug]}', fm, flags=re.M)
-    for key in ('sensors', 'review_artifact'):
+    for key in ('sensors', 'review_artifact', *drop):
         fm = drop_key(fm, key)
     body = rules(body, False)
     head = f'---\n{fm}---\n\n' if fm else ''
@@ -111,7 +114,7 @@ def jobs(src):
         for p in sorted((core / 'aidlc-common' / 'stages' / phase).glob('*.md')):
             yield f'stages/{phase}/{p.name}', stamp(convert(read(p), p.stem))
     for p in sorted((core / 'scopes').glob('aidlc-*.md')):
-        yield f'work-types/{p.name[len("aidlc-"):]}', stamp(convert(read(p)))
+        yield f'work-types/{p.name[len("aidlc-"):]}', stamp(convert(read(p), drop=WORK_TYPE_DROPPED))
     for old, new in PROTOCOLS.items():
         yield f'protocols/{new}.md', stamp(convert(read(core / 'aidlc-common' / 'protocols' / f'{old}.md')))
     keep = used_roles(core)

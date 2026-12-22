@@ -3,13 +3,6 @@ name: classic
 depth: Standard
 keywords: []
 description: "V1-style ceremony through Inception and Construction"
-skeleton: off
-review_cap: advisory
-guard_policy: off
-learnings: on
-summary_confirmation: off
-plan_approval: on
-collaborators: off
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -18,7 +11,7 @@ collaborators: off
 
 `classic` is the V1-style work type through Inception and Construction. Name it with `--work-type classic`; `--work-type` is required, and there is no default.
 
-Approval stops come from the profile, not from this file. Under approvals=strict the run stops after every stage; otherwise it continues after a one-line summary. Reviews run through each stage's `reviewer` line. The keys `plan_approval`, `summary_confirmation`, `review_cap` and `skeleton` are not read by the engine, so they set no behaviour. Ideation is skipped, and Operation runs only its five go-live stages. Stage-declared execution modes are unchanged.
+Approval stops come from the profile, not from this file. Under approvals=strict the run stops after every stage; otherwise it continues after a one-line summary. Reviews run through each stage's `reviewer` line. Ideation is skipped, and Operation runs only its five go-live stages. Stage-declared execution modes are unchanged.
 
 ## Why these stages, why skip those
 

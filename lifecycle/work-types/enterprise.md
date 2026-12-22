@@ -2,20 +2,14 @@
 name: enterprise
 depth: Comprehensive
 keywords: []
-description: Regulated enterprise feature, full audit trail
-skeleton: on
-guard_policy: strict
-learnings: on
-summary_confirmation: on
-plan_approval: on
-collaborators: on
+description: Regulated enterprise feature, every stage written down
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: cc67a330fcb3cf64d9bfcd74baf6c0c3a04f4759 -->
 # enterprise work type
 
-Comprehensive depth for regulated work that needs the full audit trail.
+Comprehensive depth for regulated work that needs every stage written down.
 Every stage scoped to enterprise executes — no shortcuts. Ideation, inception,
 construction, and the heavy operation stages all run end to end, so the artifact
 chain (intent through deployment and feedback) is complete and traceable. The
