@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""PreToolUse guard: blocks writes to Claude Code settings files and to the plugin's own files.
+"""PreToolUse guard: blocks writes to Claude Code settings files, the plugin's own files and the chat records.
 
 Settings hold the permission rules, so any write could loosen them, however harmlessly it is worded.
-The plugin files hold this guard, so writing them could switch it off.
+The plugin files hold this guard, so writing them could switch it off. The chat records (.jsonl) hold what the user typed,
+which Legion trusts to approve a check, so a session cannot write them either.
 """
 import fnmatch
 import json
@@ -118,6 +119,13 @@ MESSAGE = ("Settings are changed only through 'legion security' in your own term
            "or a shell line made only of plain readers (cat, ls, grep, find).")
 PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
                   "To read them, use the Read tool.")
+TRANSCRIPT_MESSAGE = ("These files are Claude Code's own record of the chat. Legion uses them to check what you typed, "
+                      "so a session cannot write them. To read them, use the Read tool.")
+TRANSCRIPT_ASK = ("This command may change Claude Code's record of the chat (a .jsonl file in projects). Legion uses that "
+                  "record to check what you typed, so allow it only if it does not change those files.")
+TRANSCRIPT_SHELL = re.compile(r"(?:\.claude|CLAUDE_CONFIG_DIR[}%]?)[\\/]+projects\b", re.I)  # the record's folder, by name or variable
+CLAUDE_NAME = re.compile(r"(?:^|[\\/])\.claude(?:$|[\\/])|CLAUDE_CONFIG_DIR", re.I)  # a cd target that names Claude's folder, unexpanded
+CD_TARGET = re.compile(r"""(?:^|[;&|(\n])\s*(?:cd|pushd|chdir|set-location|sl)\s+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)""", re.I)  # the folder a cd goes to
 
 
 def windows_name(path):
@@ -238,6 +246,59 @@ def protected(path, cwd):
         if any(pair == (".claude", "plugins") for pair in zip(parts, parts[1:])) or root and (
                 full + "\\").startswith(root):
             return PLUGIN_MESSAGE
+    return None
+
+
+def git_bash_drive(path):
+    """A Git Bash path (/c/x) as the Windows path (c:/x), read the way touched() reads it; any other path is returned as it is."""
+    m = re.fullmatch(r"/([a-z])(/.*)", path, re.I) if os.name == "nt" else None
+    return m.group(1) + ":" + m.group(2) if m else path
+
+
+def claude_folders(cwd):
+    """The Claude config folder (CLAUDE_CONFIG_DIR, else ~/.claude) as written and resolved, in protected()'s spelling."""
+    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"))))
+    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, real(home))}
+
+
+def inside_claude(folder, cwd):
+    """True when a folder, as written or resolved, is the Claude config folder or below it."""
+    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(git_bash_drive(folder)))))
+    claude = claude_folders(cwd)
+    for full in dict.fromkeys((lexical, real(lexical))):
+        full = full.replace("/", "\\").casefold().rstrip("\\")
+        if any(full == c or full.startswith(c + "\\") for c in claude):
+            return True
+    return False
+
+
+def transcript_write(path, cwd):
+    """The block reason if a file tool would write a chat record: a .jsonl under a Claude config folder's projects folder."""
+    lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(plain_path(git_bash_drive(path))).replace("\\", "/"))))
+    projects = tuple(c + "\\projects\\" for c in claude_folders(cwd))
+    for full in dict.fromkeys((lexical, real(lexical))):
+        full = full.replace("/", "\\").casefold()
+        if full.endswith(".jsonl") and (full.startswith(projects) or "\\.claude\\projects\\" in full):
+            return TRANSCRIPT_MESSAGE
+    return None
+
+
+def names_claude_projects(command, cwd):
+    """True when a command names the Claude projects folder by its resolved path, in any slash style and case, also as a Git Bash path."""
+    spoken = command
+    if os.name == "nt":  # Git Bash spells d:/x as /d/x, also after > or = or a quote
+        spoken += "\n" + re.sub(r"(?<![A-Za-z0-9./\\:])/([a-z])/", lambda m: m.group(1) + ":/", command, flags=re.I)
+    return any(re.search(r"[\\/]+".join(map(re.escape, (c + "\\projects").split("\\"))), spoken, re.I) for c in claude_folders(cwd))
+
+
+def transcript_shell(command, cwd):
+    """An Ask when a command that is not only plain readers names a chat record (a .jsonl) in Claude's folders, or runs from them."""
+    if not re.search(r"\.jsonl\b", command, re.I) or read_only(command):
+        return None
+    targets = [t.strip("\"'") for t in CD_TARGET.findall(command)]
+    if TRANSCRIPT_SHELL.search(command) or names_claude_projects(command, cwd) or any(inside_claude(f, cwd) for f in [cwd, *targets]) \
+            or any(CLAUDE_NAME.search(t) for t in targets):  # a cd target that is not expanded may still name Claude's folder
+        return Ask(TRANSCRIPT_ASK)
     return None
 
 
@@ -784,9 +845,10 @@ def check(tool, args, data):
         path = args.get("notebook_path" if tool == "NotebookEdit" else "file_path")
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
-        return protected(path, cwd)
+        return protected(path, cwd) or transcript_write(path, cwd)
     command = without_messages(shell_command(tool, args))
-    return pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell")])
+    return pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell"),
+                 transcript_shell(command, cwd)])
 
 
 run_guard("settings-guard", check)

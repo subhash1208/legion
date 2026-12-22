@@ -44,7 +44,7 @@ def run_guard(name, check):
         reason = ask_user(str(reason), tool, args, data)  # None when approved or a once-token was used
         if reason is None:  # say allow, so Claude Code does not show a second prompt
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                                     "permissionDecisionReason": f"[{name}] approved by the user's saved Legion rule"}}))
+                                                     "permissionDecisionReason": f"[{name}] approved by the user"}}))
             sys.exit(0)
     if reason:
         sys.stderr.buffer.write(f"[{name}] BLOCKED: {reason}\n".encode("utf-8", "replace"))

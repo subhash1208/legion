@@ -33,7 +33,7 @@ SKIP = ('trials', 'tests')
 
 def _plugin_copy(root: Path, src: Path = ROOT) -> Path:
     """The plugin as its working tree is (tracked and untracked, not ignored), minus trials/ and tests/:
-    the trial claude must not be able to read checks.md. copy2 keeps the executable bit of bin/legion."""
+    the trial claude must not be able to read checks.md. copy2 keeps the executable bit of launcher/legion."""
     dest = root / 'plugin'
     for rel in _git(src, 'ls-files', '-co', '--exclude-standard', '-z', raw=True).split(chr(0)):
         if rel and rel.split('/')[0] not in SKIP and (src / rel).is_file():

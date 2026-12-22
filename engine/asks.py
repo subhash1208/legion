@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from installer.floor import write_atomic
 
 ONCE_MINUTES = 2  # a "Run once" answer covers every guard for this long, so a guard pair does not ask twice
 PENDING_DAYS = 1
+ASK_FILE = re.compile(r"[0-9a-f]{4}\.json")  # a pending ask's record; the once-tokens have other names and are never swept
 SESSION_DAYS = 7
 
 
@@ -195,9 +197,28 @@ def update_pending(home, record):
 
 def read_pending(home, pid):
     data = _read_json(pending_path(home, pid))
-    if data is None or not fresh(data.get("created"), days=PENDING_DAYS):
+    if data is None or data.get("used") or not fresh(data.get("created"), days=PENDING_DAYS):
         return None
     return data
+
+
+def fresh_pending(home, project, session, tool, target):
+    """The pending asks still inside their window for this project, session, tool and target. Expired ones are removed on the way."""
+    folder = home / "asks"
+    if not folder.is_dir():
+        return []
+    same = (project, session, tool, target)
+    found = []
+    for path in folder.glob("*.json"):
+        r = _read_json(path)
+        if r is None:
+            continue
+        if not fresh(r.get("created"), days=PENDING_DAYS):
+            if ASK_FILE.fullmatch(path.name):
+                drop_pending(home, path.stem)
+        elif not r.get("used") and (r.get("project"), r.get("session"), r.get("tool"), r.get("target")) == same:
+            found.append(r)
+    return found
 
 
 def drop_pending(home, pid):
@@ -207,6 +228,28 @@ def drop_pending(home, pid):
         pass
 
 
+def spend_pending(home, pid):
+    """Use up a pending ask's yes so it cannot approve again: delete its record, or mark it used if it cannot be deleted.
+    A missing record counts as spent: the other guard of the same call used this yes a moment ago. False when neither
+    delete nor mark works, and the yes must not approve."""
+    path = pending_path(home, pid)
+    try:
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    data = _read_json(path)
+    if data is None or data.get("used"):
+        return False
+    try:
+        write_atomic(path, json.dumps({**data, "used": True}, ensure_ascii=False))
+    except OSError:
+        return False
+    return True
+
+
 def once_path(home, project, target):
     digest = hashlib.sha256(json.dumps([project, target], ensure_ascii=False).encode("utf-8")).hexdigest()
     return home / "asks" / f"once-{digest}.json"
@@ -214,6 +257,14 @@ def once_path(home, project, target):
 
 def make_once(home, project, target):
     write_atomic(once_path(home, project, target), json.dumps({"created": now_iso()}))
+
+
+def drop_once(home, project, target):
+    """Remove the once-token of a yes that could not be spent. Any error but a missing token raises, so the call stays blocked."""
+    try:
+        once_path(home, project, target).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def take_once(home, project, target):

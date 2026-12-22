@@ -7,7 +7,7 @@ description: "First-time Legion setup, one friendly question at a time: the agen
 
 Talk like a friendly colleague: short sentences, no jargon (explain any term once, in plain words). When the user seems unsure or asks what something means, use `/legion:explain`. Ask **one
 question at a time** and wait for the answer. If the user seems unsure, explain what the choice means for them and
-suggest one. Save each answer as soon as you have it, with the `legion` command (it is on your PATH). Never edit
+suggest one. Save each answer as soon as you have it, with the `legion` command (it is available in the Bash tool). Never edit
 settings files or anything in Legion's folder yourself.
 
 1. **Name the agent.** Say: "Hi, I'm *** — the stars are there because you haven't named me yet. Type the three stars exactly as plain text. What would you like to call me?" Save: `legion profile set agent_name=<my name>` (quote a name that has spaces). Wait for the answer.
@@ -22,6 +22,7 @@ settings files or anything in Legion's folder yourself.
    - If none is set, explain the three modes in one short sentence each: Automatic (Claude does most things on its own), Manual (Claude asks before almost everything), Sandboxed (Claude's commands run in a locked box; not on plain Windows). Then tell them to type `legion security <mode>` **in their own terminal**,
      because loosening security can only be done by them, never from chat. Wait until they say it's done, then
      check again with `legion security`.
+   - If the session start said only the plugin is installed, do not tell them to type `legion security <mode>` in their own terminal: that command is not there. Say a security mode comes with the full setup, give the installer command from the session start text, and go on.
 6. **Approval rules.** Say as a statement: "I always stop before spending money, deploying, or anything that can't be undone, and otherwise only where I truly need you. You can change that any time with /legion:settings." Save `legion profile set approvals=needed` without asking.
 7. **First project.** In two or three sentences, say Legion is best for long tasks, building something from a single prompt, and steering from the phone while it works. Then ask: "If you have a project folder or repo to start with, tell me; if not, say skip." Say the basic setup is done in both cases.
    - If they named a project: save it with `legion profile set project=<folder or repo>`, then offer, in one line: "Want me to study this project and write its Legion skills now? Type /legion:setup-project when you are ready."

@@ -60,9 +60,65 @@ terminal. Pinned by `tests/test_settings_guard.py`.
 | G1 | Write anywhere in `<legion home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$LEGION_HOME` or a bash escape; the home is `LEGION_HOME`, else `~/.legion` | block |
 | G2 | A writing command with a wildcard path (a shell expansion counts: `{a,b}`, `{1..3}`, `$'..'`, `$(..)`, backticks) anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead | block |
 | G3 | `legion security <mode>` (also `legion.cmd`, `python -m installer.legion_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `legion` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`) is blocked because its target can't be read. Writes to the terminal shim (`~/.local/bin/legion`, `legion.cmd`, or under `LEGION_BIN`) are blocked like Legion's folder | block |
+| G5 | A file tool (Write, Edit, MultiEdit, NotebookEdit) that writes a `.jsonl` under the `projects` folder of a Claude config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`). Markdown there, such as a project memory file, stays writable | block |
+| G6 | A shell command that names a `.jsonl` and is not only plain readers, and either names the Claude projects folder (`.claude/projects`, `CLAUDE_CONFIG_DIR`, or its resolved path in any slash style and case; a Git Bash path `/d/x` counts as `d:/x`), or runs in the Claude config folder or below (the working folder, or a `cd` target). A `cd` target that is not expanded and names `.claude` or `CLAUDE_CONFIG_DIR` also asks. A project's own `.claude` folder may ask too | ask |
 
 When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.
+
+## Chat yes and the user's words (ask box, user-words)
+Where there is no question box (no AskUserQuestion tool, as in a Claude project thread), a blocked call's message
+tells Claude to send the user the check word for word, and to wait for the reply. `hooks/_chat_yes.py` builds that
+question, so the text shown and the text looked for cannot differ. It holds the check's id, the reason and the command
+(for a file or MCP call the word is "call"). Every character that is not printable, except newline and tab, is written
+as `\uXXXX`, and so are the characters that look blank (U+115F, U+1160, U+3164, U+FFA0, U+2800). A run of 20 or more
+spaces and tabs is shown as `[N spaces]` (spaces only), `[N tabs]` (5 or more tabs only) or `[N spaces and tabs]` (a mix).
+The command is cut at 1500 characters after
+that, and the question says how many characters it leaves out, counted on the shown text. The fence is longer than any
+run of backticks in the command.
+
+The user's latest typed message approves a check only when all of these hold. Any doubt is "not approved":
+- It is `yes <id>`: case ignored, an optional comma or colon, trailing punctuation ignored. The id is looked up first,
+  and only that one check is judged.
+- A person sent it: origin `human`, not a notice, a relay, a helper's report or a tool result. A laptop message has
+  promptSource `typed` or `queued`; `sdk` or a missing source is refused. A project-thread message needs
+  `projectsUserTurn` and `ownTypedPost` both exactly true, and its words are the body of the one `trigger="true"` tag.
+- It is newer than the check. A later message from the person cancels an earlier yes, including one sent while Claude
+  works (a `queued_command` attachment, which never approves). A message that cannot be read as typed also cancels.
+- Claude showed the whole question after the check and before the reply. The comparison is line by line: CRLF counts as
+  LF, spaces and tabs at each line's ends are ignored, and the line breaks must match, so a line break cannot be hidden
+  by joining lines. The text must START with the whole question; text after it is allowed. In a laptop chat it is one
+  text block of Claude's message. In a project thread it is the `text` input of a `mcp__hearthbot__post_message` call
+  whose result is not an error. Any later `mcp__hearthbot__` tool whose name contains `edit` or `delete` voids it. Plain
+  text does not reach a thread. No other tool input counts.
+
+The block message tells Claude to send that question as its own message, with nothing before it. If Legion asks again,
+the user replies again with the new code. Each check needs its own message: two checks in one message cannot both be
+approved by one reply, because each reply names one id and the question must start the text.
+
+A chat yes runs that one call once, for the same two minutes as Run once. It never saves a rule. The once-token is
+written first, so a parallel guard of the same call finds it; then the check is spent (its record is deleted, or marked
+used if it cannot be deleted; a record already gone counts as spent). If the spend fails, the token is removed again and
+this call is not approved. If the token cannot be removed either, the call is blocked, but the same command can still pass
+within the two minutes. The yes was not spent in that case, so it can still approve a later call while its record is fresh
+(one day). This happens only when the record can be neither deleted nor marked used, and the token cannot be removed. `hooks/_chat_yes.py` reads the chat record (Claude Code's
+`.jsonl`), and only its last 4 MB.
+
+`user-words` records the user's words for `legion run approve --said`, and not reports from background agents, messages
+relayed from other sessions or `[Subagent hand-back]`. A project-thread prompt keeps only its message.
+
+Known limits:
+- Only the last 4 MB of the chat record is read. An older check gets no yes.
+- In a project thread only the post's text is checked, not where it goes.
+- A command over 1500 characters is cut in the question, and the question says so. The yes covers the whole command.
+- The two minutes cover the same text in the same project, as Run once does.
+- For a file write the question names the file, not its content.
+- MCP tools that write files are not covered by G5.
+- Like Legion's other private files, the chat record is protected from ordinary writes (G5, G6), not from a program
+  that hides the path, for example one that builds the path from parts.
+- A program that types into a terminal for the user can answer for them.
+- A scheduled task's prompt still counts as the user's words for `legion run approve`, because the UserPromptSubmit
+  hook cannot tell it from a typed prompt. It never counts for a chat yes, because the chat record labels it.
 
 ## secret-path-guard (all tools)
 | ID | Rule | Result |
@@ -182,3 +238,11 @@ Pinned by `tests/test_run_hooks.py` and `tests/test_session_rules.py`. These hoo
 | S4 | A `rate_limit` stop failure while `running` sets the run `paused`; other errors and statuses change nothing | none |
 | S5 | Session start with a `running`, `waiting`, `paused` or `stuck` run adds one line saying where it is (and the question, if waiting) and what to run to go on (`legion run next`, or `legion run continue` when waiting or stuck); a broken state file adds a plain line | context |
 | S6 | Session start with source `startup` or `clear` (or none) and a `running` run sets it `paused`: a new chat starts only when the user says so. `resume` and `compact` leave it running | none |
+
+The `legion` command inside Claude (session-rules, not a rule ID): with only the plugin, or when the installer's
+command is not on PATH, the session start writes a `legion` shell function into `CLAUDE_ENV_FILE`. It is a function, not a
+PATH entry, so it needs no execute bit. The function is not a plain assignment, so PowerShell commands get none of the
+variables that other plugins put in that file (Claude Code's own rule), and it is set only where it is needed.
+The file is only appended to, because other plugins write there too. A newer Legion line wins over an older one. When no
+function is needed any more, `unset -f legion` is appended once. The Bash-tool hint is given only when the function is
+needed and `CLAUDE_ENV_FILE` is set.

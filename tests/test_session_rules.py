@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from installer import projects
+from installer.command import SCRIPT_MARK
 from installer.update_check import OFF_VARS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +26,7 @@ def expected_command(os_name):
 def updated_line_for(os_name, copy):
     """Runs the hook's version_tuple() and updated_line(copy) alone with os.name faked, so both branches run on any OS."""
     tree = ast.parse(HOOK.read_text(encoding='utf-8'))
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('version_tuple', 'updated_line')]
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('version_tuple', 'installer_cmd', 'updated_line')]
     ns = {'os': SimpleNamespace(name=os_name), 'ROOT': ROOT}
     module = ast.Module(body=fns, type_ignores=[])
     exec(compile(module, str(HOOK), 'exec', flags=__future__.annotations.compiler_flag, dont_inherit=True), ns)
@@ -35,12 +36,13 @@ def updated_line_for(os_name, copy):
 class SessionRulesTest(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.legion, self.claude = tmp / 'legion', tmp / 'claude'
+        self.legion, self.claude, self.bin = tmp / 'legion', tmp / 'claude', tmp / 'bin'
         self.legion.mkdir()
 
     def run_hook(self, stdin='{}', update_check=False, **extra):
-        env = {**os.environ, 'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude),
-               'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'}  # a temp project, no network
+        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}  # the developer's session
+        env.update({'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_BIN': str(self.bin),
+                    'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'})  # a temp project, no network
         if update_check:  # the daily check on: drop every off switch the developer's shell may set
             for var in OFF_VARS: env.pop(var, None)
         env.update(extra)
@@ -57,12 +59,18 @@ class SessionRulesTest(unittest.TestCase):
     def profile(self, **data):
         (self.legion / 'profile.json').write_text(json.dumps(data), encoding='utf-8')
 
+    def shim(self):
+        """A `legion` command the installer wrote into the temp bin folder: the full setup is installed."""
+        self.bin.mkdir(parents=True, exist_ok=True)
+        (self.bin / 'legion').write_text(f'#!/bin/sh\n# {SCRIPT_MARK}\n', encoding='utf-8')
+
     def test_no_profile_nudges_onboarding(self):
+        self.shim()
         text = self.context()
         self.assertTrue(text.startswith(CORE))
         self.assertIn('Legion is not set up yet', text)
         self.assertIn('/legion:start', text)
-        self.assertLessEqual(len(text), 5600)
+        self.assertLessEqual(len(text), 5700)
 
     def test_identity_from_profile(self):
         self.profile(agent_name='Ava', address='boss', plan='max', lite=False)

@@ -20,8 +20,9 @@ class LauncherTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.legion, True)
 
     def run_hook(self, hook, path=None, cwd=None, payload=PAYLOAD):
-        env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(ROOT), 'LEGION_HOME': Path(self.legion).as_posix(),
-               'LEGION_NO_UPDATE_CHECK': '1'}
+        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}  # the developer's session
+        env.update({'CLAUDE_PROJECT_DIR': str(ROOT), 'LEGION_HOME': Path(self.legion).as_posix(),
+                    'LEGION_BIN': str(Path(self.legion) / 'bin'), 'LEGION_NO_UPDATE_CHECK': '1'})  # no real ~/.local/bin
         if path is not None:
             env['PATH'] = path
         return subprocess.run([SH, str(RUN), hook], input=payload.encode(), capture_output=True, env=env, timeout=60,

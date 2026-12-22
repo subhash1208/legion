@@ -72,6 +72,10 @@ the importer leaves it alone and keeps the edit. To overwrite one anyway, name i
 (repeat the flag for more files). Make Legion's own changes below the header line, never above it.
 
 ## Where the `legion` command lives
-`installer/legion_cli.py` is the command. `bin/legion` and `bin/legion.cmd` run it for Claude (a plugin's `bin/` folder
-is on Claude's PATH); the installer writes the user's own copies to `~/.local/bin`, pointing at `~/.legion/app`.
-Every launcher runs Python with `-P`, so a project's own `installer/` folder can never run in its place.
+`installer/legion_cli.py` is the command. Claude runs `launcher/legion` (a shell script, not on PATH): with only the plugin
+installed, `hooks/session-rules.py` writes a `legion` shell function into Claude's `CLAUDE_ENV_FILE` that calls it. There is
+no top-level `bin/` folder, because claude.ai refuses a plugin that has one. The installer writes the user's own copies to
+`~/.local/bin`, pointing at `~/.legion/app`, for the user's own terminal. Claude needs no PATH entry: at session start,
+`launcher_env` points the function at the installer's `legion` shim when that folder is not on PATH. The function is only
+appended to `CLAUDE_ENV_FILE`, because other plugins write there too. Every launcher drops the current folder
+from Python's path (not with `-P`, which needs Python 3.11), so a project's own `installer/` folder can never run in its place.

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from engine import asks  # noqa: E402
+import _chat_yes  # noqa: E402
 
 SHELL = ("Bash", "PowerShell", "Monitor")
 RUN_ONCE, ALWAYS, DONT = "Run once", "Always allow", "Don't run"
@@ -180,6 +181,14 @@ def is_simple(target):
     return has_heredoc(target) or "\n" in target or len(target) > SHOWN
 
 
+def box_text(target):
+    """The target as the question box shows it: unprintables escaped, the first 300 characters, and how many are left out."""
+    text = _chat_yes.printable(target)
+    if len(text) <= SHOWN:
+        return text
+    return f"{text[:SHOWN]} (first {SHOWN} of {len(text)} characters; the rest is not shown)"
+
+
 def _entry_approves(entry, tool, target):
     exact, patterns = _rules(entry)
     if target in exact:
@@ -230,7 +239,7 @@ def ask_box(record):
     stage = record.get("stage", 0)
     if is_simple(target):  # run it once or not at all: nothing here can be saved
         return {"questions": [{"header": f"Legion {record['id']}", "multiSelect": False,
-                               "question": f"Legion check: {record['reason']}. Run this? {target[:SHOWN]}",
+                               "question": f"Legion check: {record['reason']}. Run this? {box_text(target)}",
                                "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
                                            {"label": DONT, "description": "Skip it"}]}]}
     subs = subcommands(target) if tool in SHELL else []
@@ -239,7 +248,7 @@ def ask_box(record):
         return {"questions": [_part_question(i + 1, subs[i], f"Legion {record['id']}" if i == first else None)
                               for i in range(first, end)]}
     first_q = {"header": f"Legion {record['id']}", "multiSelect": False,
-               "question": f"Legion check: {record['reason']}. Run this? {target[:SHOWN]}",
+               "question": f"Legion check: {record['reason']}. Run this? {box_text(target)}",
                "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
                            {"label": ALWAYS, "description": "Save a rule so this does not ask again; choose the rule and where below"},
                            {"label": DONT, "description": "Skip it"}]}
@@ -269,17 +278,31 @@ def _labels(question):
 
 def hold(reason, tool, args, data):
     """The Ask path of a guard. None when the call may go on (approved, or a once-token was used); else the block message."""
+    reason = reason.rstrip(".")  # the messages add their own full stop
     project = asks.project_key(os.environ.get("CLAUDE_PROJECT_DIR") or (data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()))
     session = data.get("session_id") if isinstance(data.get("session_id"), str) else ""
     target = target_of(tool, args)
     home = asks.legion_home()
     if approved(asks.read_store(home), project, session, tool, target) or asks.take_once(home, project, target):
         return None
+    pending = asks.fresh_pending(home, project, session, tool, target)
+    match = _chat_yes.approved(data.get("transcript_path"), pending) if pending else None  # the user typed "yes <id>" in the chat
+    if match:
+        asks.make_once(home, project, target)  # written first, so a parallel guard of this call finds the token
+        if asks.spend_pending(home, match["id"]):
+            return None
+        asks.drop_once(home, project, target)  # the yes could not be spent: it does not approve
+    if asks.take_once(home, project, target):  # another guard of this call may have used the same yes a moment ago
+        return None
     record = asks.new_pending(home, {"project": project, "session": session, "tool": tool, "target": target,
                                      "reason": reason, "created": asks.now_iso(), "stage": 0})
     box = json.dumps(ask_box(record), separators=(",", ":"), ensure_ascii=False)
+    pid = record["id"]
+    chat = (' If you do not have the AskUserQuestion tool, send the user exactly the text below as its own message, word for word, '
+            'with nothing before it, and end your turn. '
+            f'Run the same call again only after they reply yes {pid}.\n\n{_chat_yes.question(pid, reason, tool, target)}')
     return (f"Legion check: {reason}. Ask the user before running this. Call AskUserQuestion with exactly this input, "
-            f"unchanged, then do what they chose: {box}")
+            f"unchanged, then do what they chose: {box}{chat}")
 
 
 def _scope(record, choice):
