@@ -145,6 +145,28 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertEqual(ClaudeCli(FakeClaude()).mcp_details('nope'), '')
         self.assertEqual(ClaudeCli(Missing()).mcp_details('memory'), '')
 
+    def test_marketplace_names_failed_or_unreadable_list_is_empty_set(self):
+        class Failing(Runner):
+            def run(self, argv, **kw): return Result(1, '[{"name": "legion"}]', '')
+        for cli in (ClaudeCli(Missing()), ClaudeCli(Failing()), ClaudeCli(Listing('not json'))):
+            with self.subTest(cli=cli):
+                names = cli.marketplace_names()
+                self.assertIsInstance(names, set)
+                self.assertEqual(names, set())
+
+    def test_marketplace_names_or_none_is_none_when_list_fails_or_is_unreadable(self):
+        class Failing(Runner):
+            def run(self, argv, **kw): return Result(1, '[{"name": "legion"}]', '')
+        for cli in (ClaudeCli(Missing()), ClaudeCli(Failing()), ClaudeCli(Listing('not json')),
+                    ClaudeCli(Listing('{"a": 1}')), ClaudeCli(Listing('null')), ClaudeCli(Listing('[1]')),
+                    ClaudeCli(Listing('[{"other": 1}]'))):
+            with self.subTest(cli=cli):
+                self.assertIsNone(cli.marketplace_names_or_none())
+
+    def test_marketplace_names_or_none_lists_names_and_empty_list_is_empty_set(self):
+        self.assertEqual(ClaudeCli(Listing('[{"name": "legion"}, {"name": "a"}]')).marketplace_names_or_none(), {'legion', 'a'})
+        self.assertEqual(ClaudeCli(Listing('[]')).marketplace_names_or_none(), set())
+
     def test_available(self):
         self.assertTrue(ClaudeCli(FakeClaude()).available())
 

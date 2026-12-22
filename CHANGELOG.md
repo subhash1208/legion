@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.6
+
+- `legion update` now explains how to reinstall Legion when its marketplace was removed from Claude Code, instead of a failed update message.
+- Text from Claude Code no longer shows garbled symbols on Windows.
+
 ## 0.3.5
 
 - Installs and updates now follow the main branch by name, so they stay on released versions when GitHub's default branch changes.
