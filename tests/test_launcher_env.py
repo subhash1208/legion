@@ -211,7 +211,7 @@ class LauncherEnvSwitches(unittest.TestCase):
 class LauncherEnvEndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp())
+        cls.tmp = Path(tempfile.mkdtemp()).resolve()  # the hook resolves its own folder; the expected line must use the same spelling
         cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
         cls.plugin = cls.tmp / "it's a plugin"  # a folder with a space and a single quote, as the path Claude sees
         for part in PARTS:
