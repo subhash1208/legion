@@ -34,8 +34,7 @@ shape), then code-generation and build-and-test (apply and verify the
 existing suite stays green). It skips discovery, environment provisioning,
 and broader operational readiness because there is no new product or
 infrastructure surface, while go-live-offer and go-live carry the verified
-refactor to a live app. One of the
-three incremental scopes that skip the walking-skeleton ceremony.
+refactor to a live app.
 
 ## Membership
 

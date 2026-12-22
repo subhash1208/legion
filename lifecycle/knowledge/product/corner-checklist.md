@@ -167,7 +167,5 @@ Apply only after the deployment-shape step says they are relevant.
 ## Growing the List
 
 When a defect reaches testing or production and no condition here describes
-it, add the condition to the team's own knowledge
-(`.legion/knowledge/legion-product/`) so the next
-intent sweeps for it. The list improves from real findings, not from more
+it, that is a gap in this list. The list improves from real findings, not from more
 questions.

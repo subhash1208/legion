@@ -15,7 +15,11 @@ from _hooklib import Ask, run_guard
 
 BACKUP_SUFFIX_RE = re.compile(
     r"(?:\.bak|\.backup|\.orig|\.old|\.save|\.copy|\.tmp|\.swp|\.swo|\.rej)(-[^./]*)?$|~$", re.I)
-TEMPLATE_MARKERS = {"example", "sample", "template"}
+TEMPLATE_RE = re.compile(r"\.env(\.[\w-]+)*\.(example|sample|template)")
+GLOB_SPLIT_RE = re.compile(r"[\s,{}]+")  # one glob can name several files: check each name on its own
+BRACE_RE = re.compile(r"\{[^{}]*\}")  # an innermost group, so nested groups expand inside out
+GLOB_BRACE_CAP = 256  # names one glob may expand to before the guard asks instead of checking them all
+BRACKET_RE = re.compile(r"\[[^\]]*[{},]")  # a brace or comma in a character class: how the glob splits is unclear
 KEY_EXT_RE = re.compile(r"\.(pem|key|p12|pfx|jks|crt|cer|der|keystore)$")
 CREDENTIAL_FILES = {".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc"}
 # Concrete names a glob pattern must not be able to match.
@@ -23,7 +27,7 @@ GLOB_SAMPLES = (".env", ".env.local", "server.pem", "server.key", "credentials.j
 FRAGMENT_SPLIT_RE = re.compile(r"[\s;|&()<>\"'`=,]+")
 
 PATH_RULES = [(re.compile(p, re.I), why) for p, why in (
-    (r"(^|[\\/])\.env(\.|$)", "Environment files hold secrets."),
+    (r"(^|[\\/])\.env(?![\w.-]*\.(example|sample|template)$)(\.|$)", "Environment files hold secrets."),
     (r"\.(pem|p12|pfx|p8|keystore|jks)$", "Key material must never be read or written by an agent."),
     (r"\.tfstate(\.|$)", "Terraform state holds secrets in clear text."),
     (r"(^|[\\/])\.gnupg[\\/]", "GPG keys are out of bounds."),
@@ -60,7 +64,7 @@ CONTENT_RULES = [(re.compile(p, f), label) for p, f, label in (
 # shortcut: a content search over the tree (`grep -r "=" .`, Grep with path ".") can surface secrets
 # and text matching cannot tell it from a normal search; left allowed, upgrade to output redaction if needed.
 SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
-    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*\.env", re.I,
+    (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*\.env(?!(?:\.[\w-]+)*\.(?:example|sample|template)(?!['\"\\`]*[\w.-]))", re.I,
      "Reads a .env file into the transcript."),
     (r"\b(cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s+[^|;&]*(id_rsa|id_ed25519|\.pem|\.key)\b",
      re.I, "Reads key material into the transcript."),
@@ -109,8 +113,7 @@ def classify(lowered):
     for _ in range(6):  # a backup suffix cannot hide a secret name
         name = BACKUP_SUFFIX_RE.sub("", name)
     segments = [s for s in lowered.split("/") if s]
-    if name.endswith(".env") or (name.startswith(".env.")
-                                 and not any(p in TEMPLATE_MARKERS for p in name.split("."))):
+    if name.endswith(".env") or (name.startswith(".env.") and not TEMPLATE_RE.fullmatch(name)):
         return "sensitive .env file"
     if "secrets" in segments:
         return "secrets/ directory"
@@ -130,6 +133,20 @@ def classify(lowered):
             and any(fnmatch.fnmatchcase(sample, name) for sample in GLOB_SAMPLES)):
         return "glob pattern can match a secret file"
     return None
+
+
+def expand_braces(glob):
+    """Every name a brace glob can expand to; None when there are over GLOB_BRACE_CAP or the glob is too large to expand."""
+    if len(glob) > 512 or glob.count("{") > 32: return None
+    names = [glob]
+    while any(BRACE_RE.search(n) for n in names):
+        nxt = []
+        for n in names:
+            m = BRACE_RE.search(n)
+            nxt += [n] if m is None else [n[:m.start()] + alt + n[m.end():] for alt in m[0][1:-1].split(",")]
+        if len(nxt) > GLOB_BRACE_CAP: return None
+        names = nxt
+    return names
 
 
 def windows_name(path):
@@ -334,7 +351,19 @@ def scan(key, value, tool, cwd):
     elif isinstance(value, str) and value.strip():
         # "pattern" is a path glob for Glob but a content regex for Grep.
         if key in PATH_KEYS or (key == "pattern" and tool == "Glob"):
-            yield path_reason(value, cwd)
+            globby = key in ("glob", "include") or (key == "pattern" and tool == "Glob")
+            names = expand_braces(value) if globby else [value]
+            if globby and BRACKET_RE.search(value):
+                yield Ask("glob puts a brace or comma inside square brackets; confirm it is not a secret file.")
+            elif names is None:
+                yield Ask("glob expands to too many names to check; confirm it is not a secret file.")
+            else:  # the expanded names carry no braces, so splitting them cannot cut a name apart
+                pieces = []
+                for name in names:
+                    if key == "pattern": pieces.append(name)  # a Glob pattern may hold a space inside a file name
+                    pieces += (GLOB_SPLIT_RE.split(name) if globby else [name])
+                for piece in dict.fromkeys(p for p in pieces if p):
+                    yield path_reason(piece, cwd)
         elif key in COMMAND_KEYS:
             yield command_reason(value)
         elif key in CONTENT_KEYS:

@@ -106,6 +106,10 @@ class Gate(unittest.TestCase):
         self.put('plan', '', data=b'\xff\xfe\x00bad \x80')
         self.assertIn('could not be read as text', self.check('plan')[0])
 
+    def test_not_needed_line_passes_for_a_conditional_file(self):
+        self.put('performance-requirements', 'Not needed: no performance target in this work\n')
+        self.assertEqual(self.check('performance-requirements'), [])
+
     def test_optional_only_when_present(self):
         self.assertEqual(self.check(optional=('extra',)), [])
         self.put('extra', 'TODO')

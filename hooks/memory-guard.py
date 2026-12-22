@@ -26,8 +26,8 @@ Do NOT guess or rely solely on training data for version-specific APIs. Look it 
 Use `mcp__sequential-thinking__sequentialthinking` to plan your approach BEFORE writing any code or producing output. Consider every edge case, verify all dependencies.
 For bug investigation with multiple possible root causes: use branching. Create one branch per hypothesis, trace each independently, then converge on the confirmed root cause.
 
-## STEP 5 — MANDATORY Memory Save After Every Task
-This step is NOT optional. You MUST run it after EVERY response that involves code changes, discoveries, or decisions.
+## STEP 5 — Memory Save After Every Task (only when the mcp__memory tools are listed)
+When those tools are listed, this step is NOT optional. You MUST run it after EVERY response that involves code changes, discoveries, or decisions.
 
 After completing the user's request, always do ALL of the following that apply:
 

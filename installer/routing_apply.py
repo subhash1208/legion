@@ -135,8 +135,11 @@ def drop_main_effort(settings: dict, record: dict) -> dict:
     return out
 
 
-def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) -> list[str]:
-    """Plain-words lines for anything the user should know; [] when nothing needed saying or changing."""
+def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str | None) -> list[str]:
+    """Plain-words lines for anything the user should know; [] when nothing needed saying or changing.
+    A plan other than pro or max (or None) is unknown: agents use the Pro table and the main model is left alone."""
+    known = plan in ('pro', 'max')
+    plan = plan if known else 'pro'
     routes = table(plan)
     rec_path = legion_home / 'applied.json'
     try: record = json.loads(rec_path.read_text(encoding='utf-8'))
@@ -151,8 +154,8 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
         return [OLDER]
     before = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')} if (claude_home / 'agents').exists() else {}
     lines = _agents(plugin_root, claude_home / 'agents', plan, routes)
-    main_lines, new_record = _main_model(claude_home, legion_home, record, routes['main'])
-    new_record = {**new_record, 'plan': plan, 'version': _version(plugin_root)}
+    main_lines, new_record = _main_model(claude_home, legion_home, record, routes['main']) if known else ([], record)
+    new_record = {**new_record, 'version': _version(plugin_root), **({'plan': plan} if known else {})}
     after = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')}
     changed = before != after or new_record.get('main_model') != record.get('main_model')
     kept = lines + main_lines
@@ -162,5 +165,5 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str) ->
     out = kept if kept != record.get('said') else []
     if changed:
         start = 'Legion refreshed its helper agents' if record.get('version') else 'Legion set up its helper agents'  # a record means Legion ran here before
-        out.insert(0, f'{start} for your {plan.capitalize()} plan.')
+        out.insert(0, f'{start} for your {plan.capitalize()} plan.' if known else f'{start}.')
     return out

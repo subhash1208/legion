@@ -13,7 +13,7 @@ Break complex business logic into composable layers:
 4. **Side Effect Layer**: Trigger notifications, audit logs, integrations
 
 ### Business Rule Specification Format
-For each rule, document (the `BR{group}.{seq}` ID format the traceability sensor recognizes, e.g. `BR1.1`):
+For each rule, document (the `BR{group}.{seq}` ID format used in `rules.md` and `traceability.json`, e.g. `BR1.1`):
 ```
 Rule ID: BRx.y
 Name: [descriptive name]

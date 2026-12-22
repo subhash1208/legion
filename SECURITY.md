@@ -10,4 +10,4 @@ You will get a reply within 7 days. A fix ships in the next release, and the rel
 
 ## Supported versions
 
-Only the latest release gets fixes. Run `legion update` to get it.
+Only the latest release gets fixes. Run `legion update` to get it. Plugin-only installs have no `legion` command: run `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.

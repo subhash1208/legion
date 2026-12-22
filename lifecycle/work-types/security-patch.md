@@ -36,12 +36,11 @@ other incremental scopes it keeps go-live-offer and go-live EXECUTE — a patch 
 vulnerability. Its distinctive stage is nfr-requirements, which records the
 security constraint; requirements-analysis also runs so there is an auditable
 statement of the vulnerability and its remediation criteria (the
-`requirements` artifact nfr-requirements and code-generation consume). One of
-the three incremental scopes that skip the walking-skeleton ceremony.
+`requirements` artifact nfr-requirements and code-generation consume).
 
 ## Membership
 
 Keyword triggers: `security`, `CVE`, `vulnerability`, `patch`.
 Initialization, reverse-engineering, requirements-analysis,
-nfr-requirements, code-generation, build-and-test, deployment-pipeline,
+nfr-requirements, code-generation, build-and-test,
 and go-live-offer and go-live execute; the rest is SKIP.

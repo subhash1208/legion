@@ -3,7 +3,7 @@ name: implementer
 description: "Use to write code, create files, or run commands. Follows existing patterns strictly. Writes production code only; never commits."
 model: claude-haiku-5-5
 effort: medium
-tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, WebSearch, WebFetch, TodoWrite, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__context7
+tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, WebSearch, WebFetch, TodoWrite, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__plugin_context7_context7__query-docs
 skills:
   - legion:run-repo-tests
 ---

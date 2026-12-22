@@ -122,10 +122,6 @@ Before Construction starts, check Inception is complete. Read the `traceability.
 
 Contract Design has none (it owns formal contracts, not requirement coverage). Confirm no unresolved findings remain: no `GAP` rows, no orphans, no invalid targets, no missing upstream IDs. Write the consolidated result to `.legion/inception/delivery-planning/phase-check-inception.md` with a pass or fail verdict at the top. If any finding remains, go back to the owning stage and fix it before finishing.
 
-### Step 6: Review
-
-The reviewer (`legion-product-lead`) checks the artifacts, at most twice. Fix what it finds.
-
-### Last Step: Finish
+### Step 6: Finish
 
 Show the user a one-line summary: how many Bolts, which one goes first and why. Then run `legion run done delivery-planning`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

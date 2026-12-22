@@ -115,7 +115,7 @@ DECISIONS = [
     (P, bash('jq .key a.json'), 'ask'),  # golden token scan: `.key` reads as a key file
     (P, bash('git commit -m "docs: handle credentials"'), 'ask'),
     (P, tool('Read', file_path='certs/a.txt'), 'ask'),
-    (P, tool('Read', file_path='.env.example'), 'block'),  # project guardrails deny templates
+    (P, tool('Read', file_path='.env.example'), 'allow'),  # a template is readable; live keys in it still block
     (P, tool('Glob', pattern='**/*.pem'), 'block'),  # project key-file rule
     (P, bash('cp .env x; printenv'), 'block'),  # block wins over ask
     (P, bash('cat a.json; echo xox' + 'b-1234567890-abcdef'), 'block'),

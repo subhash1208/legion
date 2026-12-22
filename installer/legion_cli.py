@@ -134,8 +134,8 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 
 
 def apply(home, env) -> int:
-    plan = (profile.read(home) or {}).get('plan') or 'pro'  # before onboarding: the lighter Pro table
-    if plan not in ('pro', 'max'):
+    plan = (profile.read(home) or {}).get('plan') or None  # before onboarding: None, Pro agents and the main model untouched
+    if plan and plan not in ('pro', 'max'):
         print(f'The plan in your Legion profile ("{plan}") is not pro or max. Fix it with `legion profile set plan=pro`.')
         return 1
     lines = routing_apply.apply(PLUGIN_ROOT, claude_home(env), home, plan)

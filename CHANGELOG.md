@@ -115,7 +115,7 @@
 - Practices discovery needs the three support reviews before it can finish.
 - The release checklist says the default branch is `main`, and that every release raises the plugin version.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-05)
 
 - Install Legion as a Claude Code plugin with one command.
 - Onboarding walks you through what Legion does and what it needs before any work starts.

@@ -3,7 +3,7 @@ name: researcher
 description: "Use for read-only codebase and web investigation — trace data flows, understand how something works, find patterns, or gather context BEFORE implementer makes changes. Writes only research notes under docs/research/."
 model: claude-haiku-5-5
 effort: medium
-tools: Read, Glob, Grep, WebSearch, WebFetch, Write, Edit, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__context7
+tools: Read, Glob, Grep, WebSearch, WebFetch, Write, Edit, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__plugin_context7_context7__query-docs
 ---
 Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Legion cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
 

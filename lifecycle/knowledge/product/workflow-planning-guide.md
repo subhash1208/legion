@@ -25,13 +25,13 @@ Domain-specific guidance for the Delivery Planning stage.
 4. **Test isolation**: Each stream should be independently testable where possible
 5. **Critical path optimization**: Identify the longest dependency chain and prioritize unblocking it
 
-## Economic vs topological sequencing (for Bolt Planning in Stage 2.9)
+## Economic vs topological sequencing (for Bolt Planning in Delivery Planning)
 
-Unit dependency analysis (Stage 2.7) produces the DAG — topological order falls out of it mechanically. That's geometry: what the system is.
+Unit dependency analysis (Units Generation) produces the DAG — topological order falls out of it mechanically. That's geometry: what the system is.
 
-Bolt sequencing (Stage 2.9) is different work. It chooses a path through the DAG weighted by human value judgment — which Bolt ships first, which proves what, which surfaces the biggest risk early. AI can topologically sort; it cannot decide what validates the market hypothesis fastest.
+Bolt sequencing (Delivery Planning) is different work. It chooses a path through the DAG weighted by human value judgment — which Bolt ships first, which proves what, which surfaces the biggest risk early. AI can topologically sort; it cannot decide what validates the market hypothesis fastest.
 
-Per the canonical Glossary (`stage-protocol.md` Terminology), a **Bolt** is the planned Construction delivery slice from 2.9: one or more Units with a Definition of Done, a confidence hypothesis, and ownership. Bolts are not MMFs and not sprints.
+A **Bolt** is the planned Construction delivery slice from Delivery Planning: one or more Units with a Definition of Done, a confidence hypothesis, and ownership. Bolts are not MMFs and not sprints.
 
 Heuristics for Bolt sequencing:
 
@@ -40,7 +40,7 @@ Heuristics for Bolt sequencing:
 - **Risk-first** (Boehm, Spiral Model) — sequence the highest-uncertainty Bolts early so decisions are calibrated before dependent work commits.
 - **Value-first** — ship Bolts in value order when risk is low and value delivery is the dominant constraint.
 
-The chosen heuristic is captured in `risk-order-rationale.md`, alongside any deviation from 2.7's topological order.
+The chosen heuristic is captured in `risk-order-rationale.md`, alongside any deviation from Units Generation's topological order.
 
 ## Execution Plan Structure
 
@@ -51,7 +51,7 @@ Every execution plan MUST include these sections:
 3. **Detailed Analysis Summary** — scope metrics, change impact, component relationships
 4. **Risk Assessment** — risk register with likelihood, impact, and mitigation
 5. **Workflow Visualization** — Mermaid flowchart of stage execution flow
-7. **Success Criteria** — measurable outcomes for project completion
+6. **Success Criteria** — measurable outcomes for project completion
 
 Optional sections (include when applicable):
 - **Transformation Scope** — for brownfield projects with significant refactoring
