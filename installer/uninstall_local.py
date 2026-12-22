@@ -59,7 +59,7 @@ def _profile(prof: Path) -> list[str]:
     try:
         new = _strip_block(prof.read_text(encoding='utf-8'))
         if new is None: return [f"Left: {prof} (Legion's block is not in it any more)."]
-        floor.write_atomic(prof, new)
+        floor.write_atomic(prof, new, user_file=True)
     except (OSError, UnicodeDecodeError):
         return [f'Could not: remove the Legion block from {prof} (delete the lines from "{MARK}" to "{END}" by hand).']
     return [f'Removed: the Legion block from {prof}.']

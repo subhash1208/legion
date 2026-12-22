@@ -109,6 +109,20 @@ Check on it any time with `legion run status`. Other commands: `legion run start
 
 **Plugin-only installs** (the plugin added from Claude Code, without the installer) get Legion and its three helper plugins (ponytail, property-based-testing and mutation-testing, the plugin's dependencies), plus the guards and skills. Legion's agent files are written at the first session, with the Pro table; the main model waits until you choose a plan. They do not get the safety rules, helper setting, security mode, the `legion` command in your own terminal, the two helper servers, or the mise and PATH changes.
 
+## Skills
+Type these in Claude Code:
+
+- `/legion:start`: first-time setup, one question at a time.
+- `/legion:settings`: show or change Legion's settings.
+- `/legion:setup-project`: study a project and write its skills.
+- `/legion:run`: drive a whole build run from one request.
+- `/legion:plan`: plan a task without implementing it.
+- `/legion:review`: read-only bug hunt on your uncommitted changes.
+- `/legion:run-repo-tests`: run the exact test or lint command for a repo.
+- `/legion:explain`: explain the last question or term in plain words.
+- `/legion:remember`: save the session's durable facts to memory.
+- `/legion:deploy`: put the project on the internet, each step with your yes.
+
 ## Privacy
 - **Stored on your computer** in `~/.legion` (or the folder named by `LEGION_HOME`): your saved answers, the memory file (`memory.jsonl`), the folders where Legion has been used with their first and last dates (`projects.json`, listed by `legion projects`), and the last 10 prompts you typed in each project, as plain text in `user-words`.
 - **Command text on disk**: a question waiting for your answer is kept in `asks` as plain text with the command it is about. An expired one is removed only when a later question is asked. The rules you save for those questions (`approvals-asks.json`) hold command text too: `legion security forget` clears this project's, and `legion security forget --all` clears every project's.

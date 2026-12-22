@@ -64,7 +64,7 @@ def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
             continue
         want = render(src.read_text(encoding='utf-8'), src.stem, routes.get(roles.get(src.stem, src.stem)), plan, version)
         if current != want:
-            write_atomic(target, want)
+            write_atomic(target, want, user_file=True)
     names = {PREFIX + s.stem for s in sources}
     for old in agents_dir.glob(PREFIX + '*.md'):
         if old.stem not in names and MARKER in old.read_text(encoding='utf-8', errors='replace'):
@@ -99,7 +99,7 @@ def _main_model(claude_home, legion_home, record, main) -> tuple[list[str], dict
         if path.exists() and not backup.exists():
             shutil.copy2(path, backup)
             receipt.note(legion_home, backup=[str(backup)])
-        write_json_atomic(path, out)
+        write_json_atomic(path, out, user_file=True)
     return lines, record
 
 

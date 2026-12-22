@@ -1,6 +1,6 @@
 """Safety floor: deny rules merged into the user's settings.json without touching anything else."""
 from __future__ import annotations
-import copy, json, os, re, shutil, tempfile
+import copy, json, os, re, shutil, stat, tempfile
 from pathlib import Path, PurePath
 
 from . import prereqs, receipt
@@ -38,13 +38,19 @@ def custom_rules(env) -> list[str]:
     return rules
 
 
-def write_atomic(path: Path, text: str) -> None:
-    """Write next to the target, then replace, so a crash never leaves half a file."""
+def write_atomic(path: Path, text: str, user_file: bool = False) -> None:
+    """Write next to the target, then replace, so a crash never leaves half a file.
+
+    user_file: the user's settings or profile. A symlink is written through and the mode is kept.
+    Legion's own state leaves this off, so a planted link there is replaced, never followed.
+    """
+    if user_file: path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + '.', suffix='.tmp')
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
+        if user_file: os.chmod(tmp, _user_mode(path))
         os.replace(tmp, path)
     except BaseException:
         try: os.unlink(tmp)
@@ -52,8 +58,17 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
-def write_json_atomic(path: Path, obj) -> None:
-    write_atomic(path, json.dumps(obj, indent=2, ensure_ascii=False) + '\n')
+def _user_mode(path: Path) -> int:
+    try: return stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError: pass
+    if path.name in ('settings.json', 'settings.local.json'): return 0o600  # new settings stay private, as mkstemp makes them
+    umask = os.umask(0)  # read-and-restore: the process umask is the only source of the default
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
+def write_json_atomic(path: Path, obj, user_file: bool = False) -> None:
+    write_atomic(path, json.dumps(obj, indent=2, ensure_ascii=False) + '\n', user_file)
 
 
 def merge_floor(settings: dict, rules: list[str]) -> tuple[dict, list[str]]:
@@ -162,7 +177,7 @@ def step_floor(ctx: Context) -> Outcome:
             if path.exists() and not backup.exists():
                 shutil.copy2(path, backup)
                 receipt.note(legion_home(ctx.env), backup=[str(backup)])
-            write_json_atomic(path, merged)
+            write_json_atomic(path, merged, user_file=True)
             receipt.note(legion_home(ctx.env), floor_rules=added, fork_env=fork or None)
     if added:
         done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
