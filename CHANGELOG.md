@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- The docs match the code in a few more places, including how long a yes lasts and what the run guard blocks.
+- Unused settings are removed from the work types.
+- Legion now uses its memory helper only when memory tools exist.
+- Only this repository's own `develop` branch can open a release pull request into `main`.
+
 ## 0.6.0
 
 - The secrets guard now lets you read and write example files such as `.env.example`, and catches secret files named through brace patterns.
