@@ -106,7 +106,8 @@ within the two minutes. The yes was not spent in that case, so it can still appr
 `.jsonl`), and only its last 4 MB.
 
 `user-words` records the user's words for `legion run approve --said`, and not reports from background agents, messages
-relayed from other sessions or `[Subagent hand-back]`. A project-thread prompt keeps only its message.
+relayed from other sessions or `[Subagent hand-back]`. A project-thread prompt keeps only its message. Notes that Claude
+Code attaches to a message (`<system-reminder>`) are dropped, here and for a chat yes, because the user did not type them.
 
 Known limits:
 - Only the last 4 MB of the chat record is read. An older check gets no yes.

@@ -15,6 +15,7 @@ SHELL = ("Bash", "PowerShell", "Monitor")
 CHAT_SHOWN = 1500  # the characters of a command a chat check shows; the question says how many it leaves out
 TAIL_BYTES = 4 * 1024 * 1024  # a hook that runs too long lets the call through, so only the end of a long chat is read
 TRIGGER = re.compile(r'<message\b[^>]*\btrigger="true"[^>]*>')  # a project thread wraps the user's words in this tag
+NOTE = re.compile(r"<system-reminder>.*?(?:</system-reminder>|\Z)", re.DOTALL)  # Claude Code attaches these to a message
 YES = re.compile(r"yes[\s,:]+([0-9a-f]{4})[.!?]*", re.IGNORECASE)  # "yes<id>" with no separator is refused
 POST = "mcp__hearthbot__post_message"  # a project thread shows the user what this posts
 RUNS = re.compile(r"[ \t]{5,}")  # a run of spaces and tabs; a long one could push the rest of a line out of view
@@ -101,19 +102,25 @@ def _queued(entry):
             and isinstance(att.get("origin"), dict) and att["origin"].get("kind") == "human")
 
 
+def without_notes(text):
+    """The text without the notes Claude Code attaches (the time, for example): the user did not type them."""
+    return NOTE.sub("", text)
+
+
 def trigger_body(text):
-    """The body of the user's message in a project thread's wrapper, HTML-unescaped; None unless there is exactly one such tag."""
+    """The body of the user's message in a project thread's wrapper, HTML-unescaped and without attached notes; None unless
+    there is exactly one such tag."""
     tags = TRIGGER.findall(text)
     if len(tags) != 1 or 'from="human"' not in tags[0] or 'trust="principal"' not in tags[0]:
         return None
     start = text.index(tags[0]) + len(tags[0])
     end = text.find("</message>", start)
-    return None if end < 0 else html.unescape(text[start:end])
+    return None if end < 0 else without_notes(html.unescape(text[start:end]))
 
 
 def _typed(entry):
     """The words a person typed, or None when the message cannot be read as typed (it then cancels an earlier yes)."""
-    text = _text(entry.get("message"))
+    text = without_notes(_text(entry.get("message")))
     if entry.get("projectsUserTurn") is True:
         return trigger_body(text) if entry.get("ownTypedPost") is True else None
     if entry.get("promptSource") not in ("typed", "queued"):
