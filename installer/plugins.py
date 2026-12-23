@@ -9,8 +9,6 @@ from .paths import claude_home, legion_home
 from .steps import Context, Outcome, Status, Step
 
 DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(encoding='utf-8'))
-# Claude Code installs these with legion@legion, even when the user already has the same plugin elsewhere
-BUNDLED = set(json.loads((Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['dependencies'])
 
 
 def plan(installed_ids: set[str], marketplaces: set[str], wanted: list[str]) -> tuple[list[str], list[str]]:
@@ -133,8 +131,7 @@ def step_plugins(ctx: Context) -> Outcome:
         other = same_name(p, have)
         if other:
             name, market = p.rsplit('@', 1)[0], other.rsplit('@', 1)[1]
-            if name in BUNDLED: notes.append(f'{name}: you also have it from {market}. Legion adds its own copy, so it loads twice. To keep one, run: claude plugin uninstall {other}')
-            else: notes.append(f'{name}: already installed from {market}; left as it is.')
+            notes.append(f'{name}: already installed from {market}; left as it is.')
     if todo: ui.say("Adding the Legion plugin and its helpers: your crew's agents, skills and safety checks.")
     bad_markets, failed, wrong = set(), [], []
     for m, have_src in cli.marketplace_sources().items():

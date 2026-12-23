@@ -1,0 +1,8 @@
+{
+  "name": "legion-full",
+  "version": "1.0.0",
+  "description": "Legion with its three helper plugins, in one install.",
+  "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
+  "license": "Apache-2.0",
+  "dependencies": ["legion", "ponytail", "property-based-testing", "mutation-testing"]
+}

@@ -11,6 +11,11 @@
       "description": "An agentic crew setup that takes one prompt to production."
     },
     {
+      "name": "legion-full",
+      "source": "./bundles/legion-full",
+      "description": "Legion with its three helper plugins, in one install."
+    },
+    {
       "name": "ponytail",
       "description": "Lazy senior dev mode: the smallest change that fully solves the task. Pinned community plugin.",
       "source": {

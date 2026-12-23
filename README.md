@@ -20,7 +20,7 @@ checks block actions and the plugin is no use:
 
 ```
 claude plugin marketplace add subhash1208/legion#main
-claude plugin install legion@legion
+claude plugin install legion-full@legion
 ```
 
 The plugin gives you Legion's skills, rules, guards, helper agents and the `legion` command inside Claude. Safety rules in
@@ -107,7 +107,7 @@ Check on it any time with `legion run status`. Other commands: `legion run start
 - **mise**: Node 26 and Python 3.14 as mise's global defaults, set only when mise does not already give them. Mise's shims folder goes on your shell profile (macOS, Linux, WSL2) or your Windows user Path.
 - **In each project you use**: `.legion/` appears after a run or setup, and `legion-*` skills in `.claude/skills/` after `/legion:setup-project`. `legion security <mode> --project` writes that project's `.claude/settings.local.json`.
 
-**Plugin-only installs** (the plugin added from Claude Code, without the installer) get Legion and its three helper plugins (ponytail, property-based-testing and mutation-testing, the plugin's dependencies), plus the guards and skills. Legion's agent files are written at the first session, with the Pro table; the main model waits until you choose a plan. They do not get the safety rules, helper setting, security mode, the `legion` command in your own terminal, the two helper servers, or the mise and PATH changes.
+**Plugin-only installs** (the plugin added from Claude Code, without the installer) get Legion with its guards and skills. The three helper plugins (ponytail, property-based-testing and mutation-testing) are optional there: `legion-full@legion` installs Legion with all three, and `legion@legion` installs Legion alone, which works without them and tells you once how to add any that are missing. Legion's agent files are written at the first session, with the Pro table; the main model waits until you choose a plan. They do not get the safety rules, helper setting, security mode, the `legion` command in your own terminal, the two helper servers, or the mise and PATH changes.
 
 ## Skills
 Type these in Claude Code:

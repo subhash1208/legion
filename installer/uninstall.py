@@ -38,7 +38,7 @@ def _applied(home: Path) -> dict:
 
 def _plugins(cli: ClaudeCli, rec: dict) -> tuple[Part | None, list[str]]:
     installed, recorded = cli.plugin_ids(), set(rec.get('plugins') or [])
-    ours = sorted((p for p in installed if p.endswith('@legion') or p in recorded), key=lambda p: (p != 'legion@legion', p))  # its dependencies follow it
+    ours = sorted((p for p in installed if p.endswith('@legion') or p in recorded), key=lambda p: (p != 'legion@legion', p))  # its helpers follow it; before 0.7.0 they were its dependencies
     left = [LEFT.format(pid.rsplit('@', 1)[0]) for pid in [*plugins.DATA['mandatory'], *plugins.DATA['optional'].values()]
             if pid in installed and pid not in recorded and not pid.endswith('@legion')]
     users = {p.rsplit('@', 1)[-1] for p in installed if p not in ours}

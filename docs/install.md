@@ -36,7 +36,10 @@ previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mi
 the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion#main`, then `claude plugin install legion@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+subhash1208/legion#main`, then `claude plugin install legion-full@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+To add Legion alone, install `legion@legion` instead: Legion and its guards work without the helpers, and Legion tells you once which ones are missing.
+If you later remove `legion-full` but want to keep Legion, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Legion and its guards too.
+To turn Legion off when you installed `legion-full`, disable `legion-full` first.
 What works: Legion's skills, rules, guards, helper agents, and the `legion` command inside Claude. What needs the
 installer: Legion's safety rules in Claude's settings, a security mode, the `legion` command in your own terminal, and
 the memory and thinking tools. The one command above sets up everything. Without Python 3.9 or newer, Legion blocks
@@ -48,7 +51,7 @@ actions until you run the installer or turn it off with `claude plugin disable l
    `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
 3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
-   `memory` gives Claude a memory between chats, and `sequential-thinking` helps it think step by step.
+   `memory` gives Claude a memory between chats, and `sequential-thinking` helps it break complex tasks into steps.
 4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
    force-pushing, running downloaded scripts blindly, or loosening its own permissions. It also turns off Claude Code's fork
    mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`), so helpers now finish before Claude carries on.
@@ -85,7 +88,7 @@ recommended version.
 ## Running it again
 Safe any time. A second run checks each step, reports `Checked.` for the first step and `Already done, nothing changed.` for the rest, and changes nothing. If a step
 had a problem, fix what it says and run it again; only the missing pieces are added. Anything you already set up
-yourself (a plugin or a server with the same name) is left as it is. The exception is ponytail, property-based-testing and mutation-testing: Claude Code always adds Legion's own copy of these, so if you had one already, the installer tells you and shows how to remove yours.
+yourself (a plugin or a server with the same name) is left as it is.
 
 ## Updating
 To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
@@ -218,7 +221,7 @@ the tool you installed them with. Each step below is independent.
   (`app`), the helper programs (`mcp`), your saved answers (`profile.json`), the security mode record
   (`security.json`), the record of agent and model settings (`applied.json`), the record of what the installer added
   (`installed.json`), the folders where Legion has been used (`projects.json`), the daily update check
-  (`update-check.json`), the saved "always allow" rules (`approvals-asks.json`), the questions waiting for your answer
+  (`update-check.json`), the helper plugins it told you are missing (`companions.json`), the saved "always allow" rules (`approvals-asks.json`), the questions waiting for your answer
   (`asks`), the last prompts you typed (`user-words`), the pinned Python (`python`) and the memory file
   (`memory.jsonl`). Deleting it also deletes that memory, so copy it first if you want to keep it.
 - **The `legion` command:** delete `legion` in `~/.local/bin` (and `legion.cmd` there on Windows), or in the folder

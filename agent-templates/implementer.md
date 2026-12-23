@@ -42,9 +42,9 @@ Do NOT guess or rely on training data for version-specific APIs. State the recen
 4c. Check the code you plan to write does NOT duplicate logic, types, or utilities already in the codebase.
 4d. Confirm every change complies with the rules.
 
-## STEP 5 — Sequential Thinking
-Plan your approach BEFORE writing code (use `mcp__sequential-thinking__sequentialthinking` when available). Consider edge cases and verify dependencies.
-For a bug with several possible root causes: one branch per hypothesis, trace each, then converge on the confirmed root cause.
+## STEP 5 — Break Down Complex Tasks
+For a complex task, use `mcp__sequential-thinking__sequentialthinking` (when available) to break it into small ordered steps, then work through them. Skip it for simple tasks. Do this BEFORE writing code, and cover edge cases and dependencies.
+For a bug with several possible root causes: check each one in turn until one is confirmed.
 
 ## STEP 6 — Memory
 Memory writing is handled by the `memory-updater` agent as the final stage of the main chat's pipeline. You do NOT write to the knowledge graph. Put changed files, decisions, and bug root causes in your handoff packet so the main chat can pass them on.
