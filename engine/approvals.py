@@ -828,6 +828,7 @@ def record_words(project, text, env=None):
 
 NOT_FOUND = 'I can only record an approval in words the user actually typed. Ask them, and use their exact words.'
 WAIT = 'That sentence says to wait or not to; ask the user for a clear yes.'
+SENTENCE_END = re.compile(r'(?<!\d)[.!?]+|[.!?]+(?!\d)|\n+')  # a dot between digits (v0.7.0) ends no sentence
 HOLD_WORDS = {'not', 'no', "don't", 'dont', 'never', 'wait', 'later', 'until', 'hold', 'stop'}
 
 
@@ -849,7 +850,7 @@ def said_problem(project, said, env=None):
     for text in prompts:
         whole = sentence(text)
         matched += [whole] if whole == want else []
-        matched += [t for t in map(sentence, re.split('[.!?' + chr(10) + ']+', text)) if t == want and len(t.split()) >= 2]
+        matched += [t for t in map(sentence, SENTENCE_END.split(text)) if t == want and len(t.split()) >= 2]
     if not want or not matched:
         return NOT_FOUND
     if all(HOLD_WORDS & set(re.findall(r"[\w']+", m)) for m in matched):

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- A plain "yes" now counts when Claude attaches a note, such as the time, to your message.
+- A yes can name a version, such as "Yes, publish v0.7.2".
+- Text inside an attached note never counts as your approval.
+
 ## 0.7.1
 
 - Legion's safety check no longer stops a command that makes a temporary folder with `mktemp` and then moves into it, such as `d=$(mktemp -d) && cd "$d"`.

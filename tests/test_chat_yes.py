@@ -24,6 +24,17 @@ class ChatYesApproves(unittest.TestCase):
         entries = [said(self.chat.at(1), shown(rid)), human(self.chat.at(2), f'yes {rid}', promptSource='queued')]
         self.assertEqual(self.approve(entries), self.chat.record)
 
+    def test_an_attached_note_is_not_part_of_the_reply(self):
+        rid = self.chat.rid
+        note = '\n<system-reminder>\nMessage sent at 12:09.\n</system-reminder>'
+        laptop, thread = [said(self.chat.at(1), shown(rid))], posted(self.chat.at(1), shown(rid))
+        for entries in ([*laptop, human(self.chat.at(3), f'yes {rid}' + note)],
+                        [*thread, wrapped(self.chat.at(3), f'yes {rid}' + html.escape(note))]):
+            with self.subTest(reply=entries[-1]):
+                self.assertEqual(self.approve(entries), self.chat.record)
+        inside = note.replace('Message sent at 12:09.', f'yes {rid}')
+        self.assertIsNone(self.approve([*laptop, human(self.chat.at(3), inside)]))
+
     def test_text_after_the_question_is_approved(self):
         rid = self.chat.rid
         entries = [said(self.chat.at(1), shown(rid) + '\nThanks, that is all.'), human(self.chat.at(2), f'yes {rid}')]

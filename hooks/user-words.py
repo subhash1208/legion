@@ -14,6 +14,7 @@ HAND_BACK = "[Subagent hand-back]"
 
 def own_words(prompt):
     """The part of a prompt the user typed, or None: a project thread keeps only its message, and other senders keep nothing."""
+    prompt = _chat_yes.without_notes(prompt)
     head = prompt.lstrip()
     if head.startswith(HAND_OFF) or HAND_BACK in prompt:
         return None
