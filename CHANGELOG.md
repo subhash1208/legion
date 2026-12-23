@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Legion's agents now use the sequential-thinking tool only to break complex tasks into steps, and skip it for simple ones.
+- The docs name the plugins to add on claude.ai, and tell contributors to pick `develop` as the base branch.
+
 ## 0.6.1
 
 - The docs match the code in a few more places, including how long a yes lasts and what the run guard blocks.
