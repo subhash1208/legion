@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- New `legion-full` plugin: one install adds Legion and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+- Legion and its guards now load even when a helper plugin is missing. Before, a missing helper switched Legion off.
+- Legion tells you once when a helper plugin is missing, and how to add it. This does not work yet for a copy added on claude.ai.
+- The installer leaves a helper plugin you already have from another marketplace alone, instead of adding a second copy.
+
 ## 0.6.2
 
 - Legion's agents now use the sequential-thinking tool only to break complex tasks into steps, and skip it for simple ones.

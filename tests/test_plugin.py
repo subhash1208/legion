@@ -22,11 +22,19 @@ class PluginTest(unittest.TestCase):
         headings = [line.rstrip() for line in (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').splitlines()]
         self.assertIn(f"## {m['version']}", headings)
 
-    def test_helper_plugins_come_with_the_plugin(self):
-        listed = {p['name'] for p in load('.claude-plugin/marketplace.json')['plugins']}
-        deps = load('.claude-plugin/plugin.json')['dependencies']
-        self.assertEqual(set(deps), {'ponytail', 'property-based-testing', 'mutation-testing'})
-        self.assertLessEqual(set(deps), listed)  # bare names resolve in Legion's own marketplace
+    def test_helper_plugins_are_shipped_but_not_required(self):
+        self.assertNotIn('dependencies', load('.claude-plugin/plugin.json'))  # a missing one would stop Legion and its guards from loading
+        listed = {f"{p['name']}@legion" for p in load('.claude-plugin/marketplace.json')['plugins']}
+        ours = {p for p in load('installer/data/plugins.json')['mandatory'] if p.endswith('@legion')}
+        self.assertEqual(ours, {'legion@legion', 'ponytail@legion', 'property-based-testing@legion', 'mutation-testing@legion'})
+        self.assertLessEqual(ours, listed)
+
+    def test_full_bundle_brings_legion_and_its_helpers(self):
+        entry, = [p for p in load('.claude-plugin/marketplace.json')['plugins'] if p['name'] == 'legion-full']
+        bundle = load(entry['source'][2:] + '/.claude-plugin/plugin.json')
+        self.assertEqual(bundle['name'], 'legion-full')
+        ours = {p.rsplit('@', 1)[0] for p in load('installer/data/plugins.json')['mandatory'] if p.endswith('@legion')}
+        self.assertEqual(set(bundle['dependencies']), ours)  # bare names resolve in Legion's own marketplace
 
     def test_marketplace_lists_plugin(self):
         plugins = load('.claude-plugin/marketplace.json')['plugins']

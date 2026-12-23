@@ -101,7 +101,7 @@ For each changed function:
 - Test each behaviour once, at the lowest level where it can fail. New test code should land near 1–2× the production lines it covers; well beyond that, cut duplicate cases.
 
 # Property-Based Testing
-- Invoke the `property-based-testing` skill before writing any property test. Use the project's property library (e.g. `hypothesis` for Python, `fast-check` for JS/TS) from the project's own environment.
+- Invoke the `property-based-testing` skill (when available) before writing any property test. Use the project's property library (e.g. `hypothesis` for Python, `fast-check` for JS/TS) from the project's own environment.
 - Write the STRONGEST property the code supports (round-trip, invariant, idempotence, monotonicity, comparison against a simple reference model) — not a restatement of one example.
 - Avoid tautology: a property that re-derives the expected value with the code under test proves nothing.
 - Avoid vacuity: constrain generators so inputs reach the branch under test; prefer strategies over filtering.
@@ -109,7 +109,7 @@ For each changed function:
 - If the code has no meaningful property (pure I/O glue), SAY SO in the handoff and do not invent one.
 
 # Mutation Testing
-- Use the `mutation-testing` skill's triage concepts (killed / survived / equivalent / timeout / no-tests) with the project's mutation tool (e.g. `mutmut` for Python, Stryker for JS/TS).
+- Use the `mutation-testing` skill (when available) and its triage concepts (killed / survived / equivalent / timeout / no-tests) with the project's mutation tool (e.g. `mutmut` for Python, Stryker for JS/TS).
 - If the property or mutation library is MISSING, STOP and report which package is missing. NEVER install dependencies.
 - WHEN the change is small (≤ ~10 changed production lines in one file) → SKIP mutation testing and say why. Otherwise RUN it.
 - Scope runs to the changed modules only. Verify the scoping flag against the tool's `--help` before running; do not guess flags.

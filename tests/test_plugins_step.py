@@ -155,15 +155,8 @@ class PluginsTest(unittest.TestCase):
         o, _ = go(f)
         self.assertNotIn('ponytail@legion', f.plugins)
         self.assertFalse([m for m in f.mutations if 'ponytail@legion' in m])
-        self.assertIn('ponytail: you also have it from ponytail. Legion adds its own copy, so it loads twice. '
-                      'To keep one, run: claude plugin uninstall ponytail@ponytail', o.message)
-        self.assertNotIn('left as it is', o.message)
+        self.assertIn('ponytail: already installed from ponytail; left as it is.', o.message)
         self.assertIn('mutation-testing@legion', f.plugins)
-
-    def test_non_bundled_same_name_keeps_left_alone_note(self):
-        f = FakeClaude(plugins=['context7@other'], marketplaces=['other'])
-        o, _ = go(f)
-        self.assertIn('context7: already installed from other; left as it is.', o.message)
 
     def test_optional_not_asked_when_same_name_installed(self):
         f = FakeClaude(plugins=['pstack@pstack-claude'], marketplaces=['pstack-claude'])
@@ -172,9 +165,6 @@ class PluginsTest(unittest.TestCase):
         plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name, 'LEGION_HOME': fresh_legion()}, Options()))
         self.assertEqual(len([q for q in prompts if 'Also install' in q]), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
-
-    def test_bundled_names_match_plugin_json(self):
-        self.assertEqual(plugins.BUNDLED, {'ponytail', 'property-based-testing', 'mutation-testing'})
 
 
 class StepAutoUpdateTest(unittest.TestCase):

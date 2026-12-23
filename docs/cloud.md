@@ -6,7 +6,7 @@ fixes that. Legion's repository is public, so the cloud computer can download it
 
 Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup steps finished, and Legion's skills were there.
 
-**Project threads (tested 2026-12-22):** an ordinary cloud session needs only the setup script below. A project thread needs the setup script and Legion added on claude.ai too: open Customize, then Plugins, add the marketplace `subhash1208/legion`, then add the `legion` plugin and the three it depends on: `ponytail`, `property-based-testing` and `mutation-testing`. With only the script, the plugin and its guards are off in threads.
+**Project threads (tested 2026-12-22):** an ordinary cloud session needs only the setup script below. A project thread needs the setup script and Legion added on claude.ai too: open Customize, then Plugins, add the marketplace `subhash1208/legion`, then add the `legion` plugin. Adding `ponytail`, `property-based-testing` and `mutation-testing` too is optional and makes Legion better. With only the script, the plugin and its guards are off in threads.
 
 In a thread, Legion asks in the chat when it needs your OK. Reply `yes` plus the check's code (for example `yes 5c5d`) to run that one call. If Legion asks again, reply again with the new code.
 

@@ -207,6 +207,15 @@ class SessionRulesTest(unittest.TestCase):
     def test_not_installed_says_nothing_new(self):
         self.assertNotIn(UPDATED, self.context())
 
+    def test_missing_helper_plugin_is_said_and_the_rules_stay(self):
+        (self.claude / 'plugins').mkdir(parents=True)
+        (self.claude / 'plugins' / 'installed_plugins.json').write_text(
+            json.dumps({'version': 2, 'plugins': {'legion@legion': [{'scope': 'user'}]}}), encoding='utf-8')
+        text = self.context()
+        self.assertTrue(text.startswith(CORE))
+        self.assertIn('claude plugin install ponytail@legion', text)
+        self.assertNotIn('claude plugin install ponytail@legion', self.context())  # said once
+
     def test_newer_release_in_stubbed_state_is_said(self):
         newer = f"{int(PLUGIN_VERSION.split('.')[0]) + 1}.0.0"
         (self.legion / 'update-check.json').write_text(

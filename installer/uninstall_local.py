@@ -92,7 +92,7 @@ LEGION_FILES = ('app/VERSION', 'profile.json', 'security.json', 'installed.json'
 PLUGIN_ONLY_FILES = ('applied.json', 'projects.json')  # a plugin-only install holds these two, and neither alone is enough
 # Every top-level name Legion writes in its folder; a plugin-only folder with any other entry is someone's own.
 LEGION_NAMES = re.compile(r'(?:app|app\.new|mcp|asks|user-words|python|profile\.json|security\.json|installed\.json'
-                          r'|applied\.json|projects\.json|update-check\.json|approvals-asks\.json'
+                          r'|applied\.json|projects\.json|update-check\.json|companions\.json|approvals-asks\.json'
                           r'|memory\.jsonl(?:\.lock|\.corrupt-bak-.*)?)(?:\.\w+\.tmp)?|\.DS_Store')  # \.\w+\.tmp: write_atomic leftovers
 
 

@@ -115,11 +115,12 @@ def updated_line(copy: str | None) -> str:
 
 
 def update_context() -> list[str]:
-    """The line for a Legion command copy older than the plugin (`claude plugin update` refreshes only the plugin). Silent without a copy."""
+    """Lines on a newer Legion, missing helper plugins, and a Legion command copy older than the plugin (`claude plugin update` refreshes only the plugin)."""
     sys.path.insert(0, str(ROOT))
-    from installer import update_check
-    from installer.paths import legion_home
-    out = [CHECK + line for line in update_check.check(ROOT, legion_home(os.environ), os.environ)]
+    from installer import companions, update_check
+    from installer.paths import claude_home, legion_home
+    out = [CHECK + line for line in update_check.check(ROOT, legion_home(os.environ), os.environ)
+           + companions.check(ROOT, claude_home(os.environ), legion_home(os.environ))]
     if not (legion_home(os.environ) / 'app').is_dir():
         return out
     plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
