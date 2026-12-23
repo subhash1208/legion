@@ -1,0 +1,95 @@
+name: Windows without Git
+
+# Throwaway measurement: what the Legion plugin, added without the installer, does on Windows with no Git.
+on:
+  push:
+    branches: [test/windows-no-git]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Claude Code and the plugin (Git still present)
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+          if ($LASTEXITCODE) { exit 1 }
+          $env:CLAUDE_CONFIG_DIR = "$env:RUNNER_TEMP\claude"
+          $env:LEGION_HOME = "$env:RUNNER_TEMP\legion"
+          "CLAUDE_CONFIG_DIR=$env:CLAUDE_CONFIG_DIR", "LEGION_HOME=$env:LEGION_HOME" >> $env:GITHUB_ENV
+          $copy = "$env:RUNNER_TEMP\marketplace"
+          New-Item -ItemType Directory $copy | Out-Null
+          Get-ChildItem -Force | Where-Object Name -ne '.git' | Copy-Item -Destination $copy -Recurse -Force
+          claude plugin marketplace add $copy
+          if ($LASTEXITCODE) { exit 1 }
+          claude plugin install legion@legion
+          if ($LASTEXITCODE) { exit 1 }
+          claude plugin list
+
+      - name: Probe without Git, then with Git (control)
+        shell: powershell
+        run: |
+          function Invoke-Probe($case) {
+            foreach ($command in 'echo', 'push') {
+              Write-Host "===== CASE $case : $command"
+              $project = "$env:RUNNER_TEMP\project-$case-$command"
+              New-Item -ItemType Directory $project | Out-Null
+              Push-Location $project
+              python "$env:GITHUB_WORKSPACE\tools\no_git_probe.py" --command $command
+              if ($LASTEXITCODE -ne 0) { $script:failed = $true }
+              Pop-Location
+            }
+          }
+          $failed = $false
+          $path = $env:Path
+          $system32 = "$env:SystemRoot\System32"
+          $wslBash = "$system32\bash.exe"
+          Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+
+          # Git for Windows roots are the folders that hold cmd\git.exe
+          $sources = @(Get-Command git, sh, bash -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object Source)
+          $sources += "$env:ProgramFiles\Git\cmd\git.exe"
+          $roots = @($sources | ForEach-Object {
+            $dir = Split-Path $_
+            while ($dir -and -not (Test-Path "$dir\cmd\git.exe")) { $dir = Split-Path $dir }
+            $dir
+          } | Where-Object { $_ } | Sort-Object -Unique)
+
+          $hidden = @()
+          try {
+            foreach ($root in $roots) {
+              Write-Host "Hiding $root"
+              Rename-Item $root "$(Split-Path $root -Leaf).hidden"
+              $hidden += $root
+            }
+            $env:Path = ($path -split ';' | Where-Object {
+              $dir = $_.Trim('"').TrimEnd('\')
+              if (-not $dir) { return $false }
+              # System32 stays even with the WSL bash.exe in it, as on a real computer
+              if ($dir -eq $system32) { return $true }
+              $holds = foreach ($name in 'git', 'sh', 'bash') {
+                foreach ($ext in 'exe', 'cmd', 'bat', 'com', 'ps1') { if (Test-Path "$dir\$name.$ext") { $true } }
+              }
+              if ($holds) { Write-Host "Removing from PATH: $dir" }
+              -not $holds
+            }) -join ';'
+            if (Test-Path $wslBash) { Write-Host "Present and kept, not counted below: $wslBash" }
+            $left = @(Get-Command git, sh, bash -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -ne $wslBash })
+            if ($left) {
+              $left | ForEach-Object { Write-Host "Still found: $($_.Name) $($_.Source)" }
+              throw 'git, sh or bash is still on PATH'
+            }
+            Invoke-Probe 'A-no-git'
+          }
+          finally {
+            foreach ($root in $hidden) { Rename-Item "$root.hidden" (Split-Path $root -Leaf) }
+            $env:Path = $path
+          }
+          Invoke-Probe 'B-control'
+          if ($failed) { exit 1 }
