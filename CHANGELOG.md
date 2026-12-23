@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Legion's safety check no longer stops a command that makes a temporary folder with `mktemp` and then moves into it, such as `d=$(mktemp -d) && cd "$d"`.
+
 ## 0.7.0
 
 - New `legion-full` plugin: one install adds Legion and its three helper plugins (ponytail, property-based-testing, mutation-testing).
