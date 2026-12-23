@@ -39,6 +39,12 @@ DEVICE = r"[\\/]{2,}[?.][\\/]+|[\\/]\?\?[\\/]"
 DEVNAME = r"GLOBALROOT|HarddiskVolume|Volume\{"
 GLOB = r"[*?\[]"
 EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # {a,b} {1..3} $'\x2e' $(..) `..`
+# A real mktemp prints a fresh random name, so `d=$(mktemp ..)` drops to `d=` (the raw text is still judged). A line that mentions
+# mktemp anywhere else could redefine it, so expand() keeps the `*` there. Every other substitution keeps its `*`.
+# shortcut: a variable spliced into the template (${v}gion/t.XXXXXX) is not caught, the same limit touched() documents; upgrade when
+# touched() tracks variables.
+MKTEMP_CALL = rf"[ \t]*mktemp(?:[ \t](?:(?!{EXPANSION})[^;|&<>\n()`])*)?"
+ASSIGNED_MKTEMP = rf"((?:^|[;&|(\n])\s*(?:(?:export|local|readonly|declare|typeset)\s+)?[A-Za-z_]\w*=)(\"?)(?:\$\({MKTEMP_CALL}\)|`{MKTEMP_CALL}`)\2(?=$|[\s;&|)])"
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
 BARE_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
 HOME_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
@@ -706,6 +712,8 @@ def scan_text(command, cwd, bash=True):
     # An allowlist of readers, because each new write verb (mklink, fsutil, an interpreter) was a new bypass.
     # quotes may split a name (.claude/"settings".json); a shell expansion ({a,b}, $(..)) may hide one
     def expand(text, star="*"):
+        dropped = re.sub(ASSIGNED_MKTEMP, r"\1", text)
+        text = text if "mktemp" in dropped else dropped  # a mktemp left in the line may be a redefinition: keep its *
         while text != (text := re.sub(EXPANSION, star, text)): pass  # innermost first, until none is left
         return text, re.search(r"\$\(|<\(|`", text), re.sub(r"\$\(|<\(|`", star, text)
 

@@ -297,6 +297,29 @@ class SettingsGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertAllowed(run('Bash', command=command))
 
+    def test_an_assigned_mktemp_is_not_a_wildcard(self):
+        # only a lone mktemp call prints a fresh name, so only it drops to d=
+        for command in ('d=$(mktemp -d /tmp/x.XXXXXX) && cd "$d"', 'd="$(mktemp -d)" && cd "$d"', 'd=`mktemp -d` && cd "$d"',
+                        'export d=$(mktemp -d) && cd "$d"', 'd=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX") && cd "$d"',
+                        'v=$(cat "$HOME/logs/$(date).log")',  # a nested substitution with no cd is fine
+                        'd=$(mktemp -d) && f=$(mktemp) && cd "$d"'):
+            with self.subTest(command=command):
+                self.assertAllowed(run('Bash', command=command))
+        for command in ('d=$(x)/suffix && cd "$d"', 'd=$(mktemp -d) && cd "$d" && cp x */python',
+                        "d=$(printf '%s' ~/.le; printf gion) && cd \"$d\" && cp x python", 'd=$(cat p.txt) && cd "$d" && cp x python',
+                        'd=$(mktemp -d; printf x) && cd "$d"', 'd=$(mktemp -d | sed s/a/b/) && cd "$d"',
+                        'd=$(./mktemp) && cd "$d"', 'd=$(mktemp.sh) && cd "$d"',
+                        "mktemp() { printf '%s' ~/.le; printf gion; }\nd=$(mktemp) && cd \"$d\" && echo x > python",
+                        "function mktemp { printf '%s' ~/.le; printf gion; }\nd=$(mktemp) && cd \"$d\" && echo x > python",
+                        "alias mktemp=\"printf '%s' ~/.le; printf gion\"\nd=$(mktemp) && cd \"$d\" && echo x > python"):
+            with self.subTest(command=command):
+                self.assertAsk(run_ask('Bash', command=command))
+        for command in ('d=$(x)* && cd "$d"', 'd=~/.le* && cd "$d"', 'd=$(x) && cat ~/.le*/python',
+                        'd=$(cp x ~/.legion/python)', 'd=$(cp x ~/.claude/settings.json)',
+                        'echo "a; d=$(x)" && cp x ~/$(printf .l)egion/python "b"'):
+            with self.subTest(command=command):
+                self.assertBlocked(run('Bash', command=command))
+
     def project(self):
         return tempfile.mkdtemp(prefix='proj ')  # under the temp folder, which lies under the user's home on the trial machine
 
