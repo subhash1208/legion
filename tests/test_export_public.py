@@ -239,7 +239,7 @@ class ChecklistTest(unittest.TestCase):
         items = [line for line in lines if line[:1].isdigit() and '. ' in line[:4]]
         keys = ['Trials report passed', 'tools/check_public.py', 'tools/bump_version.py',
                 'pull request from `develop` into `main`', 'owner merges', 'Tag `v<version>`',
-                '`develop` is the default branch', 'Protect `main` and `develop`', 'No CLA',
+                '`main` is the default branch', 'Protect `main` and `develop`', 'No CLA',
                 'Check that the repo is public', 'cloud session',
                 'Raise the version in .claude-plugin/plugin.json']
         self.assertEqual(len(items), 12)
@@ -249,7 +249,7 @@ class ChecklistTest(unittest.TestCase):
         self.assertIn('python -m trials.score', items[0])
         self.assertIn('CODEOWNERS', items[4])
         self.assertIn('`main`', items[5])  # the tag is cut on main
-        self.assertIn('`main`', items[6])  # the default branch is develop; work reaches main by pull request from develop
+        self.assertIn('`main`', items[6])  # claude.ai follows the default branch, so it must be main
         self.assertIn('pull request', items[6])
         self.assertIn('.github/workflows/pr-checks.yml', items[7])
         self.assertIn('.github/CODEOWNERS', items[7])
