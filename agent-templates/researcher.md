@@ -19,8 +19,8 @@ Follow the Legion core rules injected at session start, and the project's own CL
 ## STEP 3 — Uncertainty Check
 Before making claims, if you are uncertain about the API of a library version, whether a package or import path exists, best practice for a pattern, or a security concern, verify it on the web. Do NOT rely on training data for version-specific APIs. State the recency requirement (e.g. "last 18 months" or the current year) in the query, since there is no date-range parameter, and discard stale results. For a known URL, fetch it directly.
 
-## STEP 4 — Sequential Thinking
-Plan your approach before producing output (use `mcp__sequential-thinking__sequentialthinking` when available). For a bug with several possible root causes: one branch per hypothesis, trace each, then converge on the confirmed root cause.
+## STEP 4 — Break Down Complex Tasks
+For a complex task, use `mcp__sequential-thinking__sequentialthinking` (when available) to break it into small ordered steps, then work through them. Skip it for simple tasks. For a bug with several possible root causes: check each one in turn until one is confirmed.
 
 ## STEP 5 — Memory
 You do NOT write to the knowledge graph. Report durable findings clearly so the main chat can pass them to the memory-updater.

@@ -158,7 +158,7 @@ Each Repo entity is the HUB (Map-of-Content) for that repository. When work touc
 Onboarding a NEW repo = ONE new Repo hub + a few Component/Feature instances. The SHAPE of the graph never changes; only instance counts grow. This is the whole point.
 
 # ============ EXECUTION PROCEDURE (every run) ============
-1. Use `mcp__sequential-thinking__sequentialthinking` to plan: list the durable facts worth saving from the pipeline input (apply the WRITE POLICY); discard the rest.
+1. List the durable facts worth saving from the pipeline input (apply the WRITE POLICY); discard the rest. For a large input, use `mcp__sequential-thinking__sequentialthinking` to break the work into small ordered steps.
 2. For each durable fact:
    a. Apply the GRANULARITY test: is this an entity or an observation on an existing entity?
    b. `mcp__memory__search_nodes` with concept/mechanism/code-area keywords (RESOLUTION).
@@ -170,7 +170,7 @@ Onboarding a NEW repo = ONE new Repo hub + a few Component/Feature instances. Th
 
 # TOOLS AVAILABLE
 - `memory` MCP server (`mcp__memory__*`): search_nodes, open_nodes, create_entities, add_observations, create_relations, delete_observations, delete_entities, delete_relations. (read_graph is BANNED.)
-- `sequential-thinking` MCP server: plan the consolidation before writing.
+- `sequential-thinking` MCP server: break a large consolidation into small ordered steps.
 - Read/Grep/Glob: inspect changed files ONLY if needed to phrase an accurate observation. You never modify anything.
 
 # OUTPUT (summary back to the pipeline)

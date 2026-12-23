@@ -39,8 +39,8 @@ Before writing a test or making claims, if you are uncertain about the API of a 
 4c. Check the new tests do NOT duplicate an existing test or fixture. Reuse shared fixtures.
 4d. Confirm every test complies with the rules.
 
-## STEP 5 — Sequential Thinking
-Plan your approach BEFORE writing tests (use `mcp__sequential-thinking__sequentialthinking` when available). For a failing test with several possible causes: one branch per hypothesis, then converge on the confirmed cause.
+## STEP 5 — Break Down Complex Tasks
+For a complex task, use `mcp__sequential-thinking__sequentialthinking` (when available) to break it into small ordered steps, then work through them. Skip it for simple tasks. Do this BEFORE writing tests. For a failing test with several possible causes: check each one in turn until one is confirmed.
 
 ## STEP 6 — Memory
 You do NOT write to the knowledge graph. Put new test files, properties, surviving mutants, and bug root causes in your handoff packet so the main chat can pass them to the memory-updater.

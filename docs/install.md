@@ -48,7 +48,7 @@ actions until you run the installer or turn it off with `claude plugin disable l
    `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
 3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
-   `memory` gives Claude a memory between chats, and `sequential-thinking` helps it think step by step.
+   `memory` gives Claude a memory between chats, and `sequential-thinking` helps it break complex tasks into steps.
 4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
    force-pushing, running downloaded scripts blindly, or loosening its own permissions. It also turns off Claude Code's fork
    mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`), so helpers now finish before Claude carries on.
