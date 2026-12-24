@@ -6,6 +6,7 @@ The plugin files hold this guard, so writing them could switch it off. The chat 
 which Legion trusts to approve a check, so a session cannot write them either.
 """
 import fnmatch
+import functools
 import json
 import ntpath
 import posixpath
@@ -14,7 +15,7 @@ import re
 import shlex
 import unicodedata
 
-from _hooklib import Ask, run_guard, shell_command
+from _hooklib import TOO_COMPLEX, Ask, AskOnce, run_guard, shell_command, too_complex
 
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
@@ -44,10 +45,10 @@ EXPANSION = r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|\$'[^']*'|\$\([^()]*\)|`[^`]*`"  # 
 # shortcut: a variable spliced into the template (${v}gion/t.XXXXXX) is not caught, the same limit touched() documents; upgrade when
 # touched() tracks variables.
 MKTEMP_CALL = rf"[ \t]*mktemp(?:[ \t](?:(?!{EXPANSION})[^;|&<>\n()`])*)?"
-ASSIGNED_MKTEMP = rf"((?:^|[;&|(\n])\s*(?:(?:export|local|readonly|declare|typeset)\s+)?[A-Za-z_]\w*=)(\"?)(?:\$\({MKTEMP_CALL}\)|`{MKTEMP_CALL}`)\2(?=$|[\s;&|)])"
+ASSIGNED_MKTEMP = rf"((?:^|[;&|(\n])[^\S\n]*(?:(?:export|local|readonly|declare|typeset)\s+)?[A-Za-z_]\w*=)(\"?)(?:\$\({MKTEMP_CALL}\)|`{MKTEMP_CALL}`)\2(?=$|[\s;&|)])"
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
-BARE_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
-HOME_CD = r"(?:^\s*|[;&|(\n]\s*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
+BARE_CD = r"(?:^\s*|[;&|(\n][^\S\n]*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
+HOME_CD = r"(?:^\s*|[;&|(\n][^\S\n]*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
 # A cd that leads the command and is joined to the rest by && (the only shape that is pinned), and any cd word at all.
 CD_LEAD = r"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)[ \t]*&&(?!&)"""
 CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl)(?![\w.-])"
@@ -63,7 +64,10 @@ HOME_ASK_MESSAGE = ("This command changes folders and names .legion, so Legion c
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
            "cd", "pushd", "popd", "pwd", "stat", "file", "get-content", "gc", "select-string", "sls", "select-object", "select",
            "get-childitem", "gci", "get-item", "gi", "test-path", "set-location", "sl", "resolve-path",
-           "rg", "find", "sed"}
+           "rg", "find", "sed", "tr", "cut", "sort"}
+# sort writes a file or runs a program with some options, so only these pass (not -o, -T, --output, --compress-program ...)
+SORT_OPTION = re.compile(r"-[bdfghiMnrRsuVzcCm]+|-k[\d.,bdfghiMnrRV]*|-t[^\w\s]?|--(?:unique|reverse|numeric-sort|"
+                         r"human-numeric-sort|version-sort|ignore-case|stable|key=[\w.,]+|field-separator=.?)")
 FIND_WRITES = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint")  # find's actions that write or run
 RG_PREPROCESSOR = ("--pre", "--pre-glob")  # rg runs a program with these
 SED_FLAGS = r"-[nrsuzE]+"  # short flags that only change output or parsing (-i, -f and attached scripts are not here)
@@ -108,6 +112,10 @@ def writes_or_runs(names, words):
         return any(a == p or a.startswith(p + "=") for a in args for p in RG_PREPROCESSOR)
     if tool == "sed":
         return not sed_prints(words[1:])
+    if tool == "sort":
+        # a variable or a \ may spell an option; /o and /t are Windows sort's write options (//o in Git Bash)
+        return any(a.startswith("-") and a != "-" and not SORT_OPTION.fullmatch(a) or re.search(r"^\\|[$%]", a)
+                   or re.match(r"//?[ot][a-z]*(?::|$)", a, re.I) for a in words[1:])
     return False
 # Redirects that write no file: N>&M, >&N, and anything sent to the null device.
 SAFE_REDIRECT = r"\d*>>?\s*(?:&(?:\d+|-)|/dev/null|\$null|nul)(?![\w./-])"
@@ -131,7 +139,7 @@ TRANSCRIPT_ASK = ("This command may change Claude Code's record of the chat (a .
                   "record to check what you typed, so allow it only if it does not change those files.")
 TRANSCRIPT_SHELL = re.compile(r"(?:\.claude|CLAUDE_CONFIG_DIR[}%]?)[\\/]+projects\b", re.I)  # the record's folder, by name or variable
 CLAUDE_NAME = re.compile(r"(?:^|[\\/])\.claude(?:$|[\\/])|CLAUDE_CONFIG_DIR", re.I)  # a cd target that names Claude's folder, unexpanded
-CD_TARGET = re.compile(r"""(?:^|[;&|(\n])\s*(?:cd|pushd|chdir|set-location|sl)\s+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)""", re.I)  # the folder a cd goes to
+CD_TARGET = re.compile(r"""(?:^|[;&|(\n])[^\S\n]*(?:cd|pushd|chdir|set-location|sl)\s+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)""", re.I)  # the folder a cd goes to
 
 
 def windows_name(path):
@@ -183,6 +191,7 @@ def home_ref(strong=False):
             + r"[\\/]+".join(map(re.escape, home[-2:])))
 
 
+@functools.lru_cache(maxsize=8)  # several checks strip the same text, and the pattern is slow on long ones
 def without_heredocs(command):
     """command with the body of each heredoc that `cat` receives removed: cat writes it to a file, so it is text, not a command.
     Any other receiver (bash, python...) runs the body, and a cat piped on (cat <<EOF | bash) runs it too, so those stay."""
@@ -370,8 +379,9 @@ def unmask(text):
     return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
-def touched(text, cwd, masked=None, trust_quotes=True):
-    """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder."""
+def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
+    """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder.
+    globs: (text, masked) for the wildcard checks, with grep patterns blanked."""
     # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
@@ -416,10 +426,12 @@ def touched(text, cwd, masked=None, trust_quotes=True):
             return MESSAGE
         soft = Ask(HOME_ASK_MESSAGE)
     # a quoted * or [ is literal (Bash does not glob inside quotes); where the quoting is not trusted, the unmasked words count too
-    globbed = glob_words(masked) + ([] if trust_quotes else glob_words(text) + glob_words(flat))
+    glob_text, glob_masked = globs or (text, masked)
+    globbed = glob_words(glob_masked) + ([] if trust_quotes else
+                                         glob_words(glob_text) + glob_words(glob_text.replace("\\", "")))
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
         soft = soft or Ask(GLOB_MESSAGE)
-    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(masked.replace("\\", ""))):
+    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(glob_masked.replace("\\", ""))):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
@@ -433,7 +445,7 @@ def touched(text, cwd, masked=None, trust_quotes=True):
     words += [unmask(t) for t in re.split(r"\s+", masked) + re.split(r"\s+", re.sub(r"\\(.)", r"\1", masked)) if t]
     if os.name == "nt":  # Git Bash spells C:/x as /c/x
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
-    for token in words:
+    for token in dict.fromkeys(words):  # each word once: resolving a path is the slow part of a long command
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
             return reason
@@ -492,8 +504,8 @@ def shell_reason(command, cwd, bash=True):
 
 
 def pick(found):
-    """A block if any, else the first Ask, else None."""
-    return next((r for r in found if r and not isinstance(r, Ask)), None) or next(filter(None, found), None)
+    """A block if any, else the first AskOnce, else the first Ask, else None."""
+    return min(filter(None, found), key=lambda r: (isinstance(r, Ask), not isinstance(r, AskOnce)), default=None)
 
 
 # A message that is one plain quoted literal is prose, not a path, so it is blanked before the checks read the command.
@@ -619,6 +631,64 @@ def without_messages(command):
     return command
 
 
+# A5: a grep pattern is text, not a path. Only one quoted literal that names no folder is blanked.
+GREP_FLAGS = r"-[abcEFGhHiIlLnoPqrRsvwxzZ]+"
+RG_FLAGS = r"-[acFHiIlLnNoPqsSUuvwxz]+"  # rg's -r, -g, -t, -E and -M take a value
+GREP_LONG = ("--extended-regexp", "--fixed-strings", "--perl-regexp", "--ignore-case", "--only-matching", "--line-number",
+             "--recursive", "--count", "--text", "--invert-match", "--word-regexp", "--with-filename", "--no-filename",
+             "--files-with-matches")
+FOLDERISH = r"[a-z]:[\\/]|(?:^|[\s|=(:,'\"])/(?=[\w.*?\[$])|^\\\\"  # a drive, a leading / or a \\host path
+
+
+def text_pattern(word, command):
+    """True when a word is one quoted literal that cannot be read as a protected path."""
+    if len(word) != 1 or word[0][0] not in QUOTES:
+        return False
+    text = command[word[0][1] + 1:word[0][2] - 1]  # the real text: the scanned copy has $(..) masked
+    flat = text.replace("\\", "")
+    return not (re.search(r"\$[({\w?$!@*#-]|`|HOME|USERPROFILE", text) or re.search(r"~|\.legion|\.claude", flat, re.I)
+                or re.search(FOLDERISH, text, re.I) or re.search(home_ref(True), text, re.I))
+
+
+def pattern_words(words):
+    """The words of one grep, egrep or rg command that are its pattern."""
+    name = re.split(r"[\\/]", plain_word(words[0]) or "")[-1].casefold().removesuffix(".exe")
+    if name not in ("grep", "egrep", "rg"):
+        return []
+    flags = RG_FLAGS if name == "rg" else GREP_FLAGS
+    texts = [plain_word(w) for w in words]
+    given = [i + 1 for i, t in enumerate(texts) if t and (t == "--regexp" or re.fullmatch(flags[:-2] + "]*e", t))]
+    if given:
+        return [words[i] for i in given if i < len(words)]
+    if any(t and re.match(r"-[^-]*[ef]|--(?:regexp|file)", t) for t in texts):
+        return []  # the pattern comes from -e or a file (or rg --files), so an operand is a path
+    i = 1
+    while i < len(words):
+        t = texts[i]
+        if t is None or not t.startswith("-"):
+            return [words[i]]
+        if re.fullmatch(r"-[ABCm]", t):
+            i += 2
+        elif re.fullmatch(flags, t) or re.fullmatch(r"-[ABCm]\d+", t) or t in GREP_LONG or re.match(r"--[\w-]+=", t):
+            i += 1
+        else:
+            break  # an option that may take the next word as its value: blank nothing
+    return []
+
+
+@functools.lru_cache(maxsize=4)  # one command is scanned once per folder; a hook is one process per call
+def without_patterns(command):
+    """command with each grep pattern replaced by '', for the wildcard checks."""
+    if not re.search(r"grep|\brg\b", command, re.I):
+        return command
+    # $(..) is masked at the same length, since split_words bails on parentheses
+    commands = split_words(re.sub(r"\$\([^()\"'`]*\)", lambda m: "_" * len(m[0]), command))
+    spans = [(w[0][1], w[0][2]) for words in commands or [] for w in pattern_words(words) if text_pattern(w, command)]
+    for start, end in sorted(spans, reverse=True):
+        command = command[:start] + "''" + command[end:]
+    return command
+
+
 NUMERIC = r"x([0-9a-fA-F]{1,2})|([0-7]{1,3})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|N\{([^}]*)\}"
 ANSI = re.compile(r"\\(?:" + NUMERIC + r"|c(.)|(.))", re.S)  # what Bash's $'..' decodes (plus \u{..} and \N{..} of other languages)
 ANSI_NUM = re.compile(r"\\(?:" + NUMERIC + ")")  # codes only: the text copy keeps \c, \a and the like, which Windows paths hold
@@ -724,7 +794,13 @@ def scan_text(command, cwd, bash=True):
     _, _, marked = expand(command, EXPANSION_STAR)
     masked_expanded = mask_quoted(marked, bash).replace(EXPANSION_STAR, "*")
     trust = not re.search(RISKY, command)
-    found = [touched(strip(command), cwd, strip(mask_quoted(command, bash)), trust), touched(expanded, cwd, masked_expanded, trust)]
+    blanked = without_patterns(command) if bash and trust else command
+    raw_globs = expanded_globs = None  # nothing blanked: the wildcard checks read the same text, so do not redo it
+    if blanked != command:
+        raw_globs = strip(blanked), strip(mask_quoted(blanked, bash))
+        expanded_globs = expand(blanked)[2], mask_quoted(expand(blanked, EXPANSION_STAR)[2], bash).replace(EXPANSION_STAR, "*")
+    found = [touched(strip(command), cwd, strip(mask_quoted(command, bash)), trust, raw_globs),
+             touched(expanded, cwd, masked_expanded, trust, expanded_globs)]
     reason = pick(found)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
@@ -847,6 +923,137 @@ def installer_reason(command):
     return None
 
 
+# A3: `legion update` downloads and runs code, so each run is asked and no saved rule answers it.
+UPDATE_MESSAGE = ("This updates Legion on this computer. It downloads the newest released version from Legion's GitHub page "
+                  "and runs its installer, which may also install newer versions of tools Legion needs, such as Python or "
+                  "Node. Your security mode stays as it is")
+# the fallback for what the word reading misses (eval, xargs, Start-Process, start, a script path)
+UPDATE_TEXT = (r"(?<![\w-])legion(?:\.cmd|\.exe|_cli(?:\.py)?)?[\s,]+(?:-\w+[\s,@(]+)*update(?![\w.-])")
+BEFORE_PROGRAM = ("then", "do", "else", "elif", "if", "while", "until", "!", "{")
+SINGLE_OR_DOUBLE = r"\"(?:\\.|[^\"\\])*\"|'[^']*'"
+SUBSTITUTED = r"\$\(([^()]*)\)|`([^`]*)`|\(([^()]*)\)"  # $(..), backticks, plain parentheses; each innermost
+NESTING = 20  # substitutions deeper than this are not read, so they ask
+# shortcut: a longer command that holds the words is asked without reading its structure, which is too slow for the hook
+READ_LIMIT = 5000
+# escaped quotes and #-comments (group 1); quoted strings are matched so a # inside one stays
+QUOTE_OR_COMMENT = r"[\\`][\"']|\\.|\"(?:\\.|[^\"\\])*\"|'[^']*'|((?<![^\s;&|(])#[^\n]*)"
+# a pipe into something that runs what it reads
+PIPED_TO_SHELL = (r"\|&?\s*(?:(?:sudo|env|nohup)\s+)?(?:[^\s|;&\"']*[\\/])?"
+                  r"(?:sh|bash|zsh|dash|ksh|pwsh|powershell|cmd|xargs|iex|invoke-expression)(?:\.exe)?(?![\w.-])")
+
+
+def names_update(text):
+    """True when the text, quotes and escapes dropped, holds `legion update`."""
+    bare = re.sub(r"[\"'`]", "", text)
+    return any(re.search(UPDATE_TEXT, t, re.I) for t in (bare.replace("\\", ""), bare.replace("\\", "/")))
+
+
+def update_reason(command):
+    """AskOnce when a command runs `legion update`; a mention of it is silent."""
+    if not re.search("legion", re.sub(r"[\"'`\\\r\n]", "", command), re.I):
+        return None  # every reading below needs the name, so most commands cost nothing here
+    # each nested shell string is read again in up to four readings per level, so the cost multiplies with the depth
+    if len(re.findall(r"(?<!\S)(?:-[a-z]*c|-command|//?c)(?![\w-])", re.sub(r"[\"'`\\]", "", command), re.I)) > NESTING:
+        return AskOnce(UPDATE_MESSAGE)
+    if len(command) > READ_LIMIT:
+        return AskOnce(UPDATE_MESSAGE) if names_update(command) else None
+    command = without_heredocs(command)
+    # a line continuation (\ in Bash, ` in PowerShell) is read both ways: a closing backtick can also end a line
+    joined = re.sub(r"`\r?\n", " ", re.sub(r"\\\r?\n", "", command))
+    # also without escaped quotes and comments, so an apostrophe in either cannot hide a run
+    plain = [re.sub(QUOTE_OR_COMMENT, lambda m: "" if m[1] or m[0][1:] in QUOTES and m[0][0] in "\\`" else m[0], t)
+             for t in (command, joined)]
+    return next(filter(None, map(_update_run, dict.fromkeys([command, joined, *plain]))), None)
+
+
+def _update_run(command):
+    """update_reason for one reading of the command."""
+    if re.search(PIPED_TO_SHELL, re.sub(SINGLE_OR_DOUBLE, "''", command), re.I) and names_update(command):
+        return AskOnce(UPDATE_MESSAGE)
+    # what $(..) and backticks hold runs too, except inside single quotes
+    live = re.sub(SINGLE_OR_DOUBLE, lambda m: "''" if m[0][0] == "'" else m[0], command)
+    for _ in range(NESTING):
+        found = re.findall(SUBSTITUTED, live)
+        if not found:
+            break
+        for dollar, tick, _plain in found:
+            if (dollar or tick) and (reason := update_reason(dollar or tick)):
+                return reason
+        # a judged substitution drops out; plain parentheses stay readable inside the $(..) around them
+        live = re.sub(SUBSTITUTED, lambda m: "_" if m[3] is None else f" ; {m[3]} ; ", live)
+    else:
+        if names_update(command):
+            return AskOnce(UPDATE_MESSAGE)
+    for part in split_commands(command):
+        try: words = shlex.split(part, posix=False)
+        except ValueError: continue  # an unclosed quote runs nothing
+        first = 0  # an index, not repeated slicing: a long run of keywords must stay fast
+        while first < len(words) and (words[first].lstrip("(") in BEFORE_PROGRAM or not words[first].lstrip("(")):
+            first += 1
+        words = _skip_wrappers([w.lstrip("(") for w in words[first:first + 1]] + words[first + 1:])
+        if not words or words[0].startswith("#"): continue
+        base = _base(words[0])
+        inner = None
+        if base in SHELLS or base == "cmd":
+            for k in range(1, len(words) - 1):
+                if re.fullmatch(r"-[a-z]*c|-command|//?c", _word(words[k]), re.I):
+                    rest = words[k + 1]
+                    inner = _word(rest) if rest[:1] in QUOTES else " ".join(words[k + 1:])
+                    if reason := update_reason(inner): return reason
+                    break
+        if inner is not None:
+            continue  # the string the shell runs was judged above
+        args = [re.split(r"[<>]", _word(w))[0].rstrip(")") for w in words[1:]]
+        if re.fullmatch(r"python[\d.]*|py", base):
+            k = next((k for k in range(len(args) - 1) if args[k:k + 2] == ["-m", "installer.legion_cli"]), None)
+            args = [] if k is None else args[k + 2:]
+        elif base not in ("legion", "legion.cmd"):
+            args = []
+        if args[:1] == ["update"]:
+            # a -h after a comment or a redirect is not an option of this run
+            end = next((k for k, w in enumerate(words[1:]) if w.startswith("#") or re.search(r"[<>]", w)), len(args))
+            if not {"-h", "--help"} & set(args[:end]):
+                return AskOnce(UPDATE_MESSAGE)
+        # shortcut: a program name held in a variable (& $cmd update) cannot be read, so it is not caught
+        elif base not in ("git", "gh") and names_update(part) and (
+                base not in READERS or writes_or_runs([base, *(w.casefold() for w in words[1:])], words)):
+            return AskOnce(UPDATE_MESSAGE)
+    return None
+
+
+# Limits for the full reading (see too_complex), far above what a person or Claude writes
+MAX_COMMAND = 40000  # Windows itself stops a command line at 32767 characters
+MAX_SEPARATORS = 3000  # / and \: resolving paths, and matching long runs of them, is the slowest part
+
+
+def named_block(command, cwd):
+    """The block for a protected path written out in the command; the cheap part of the full reading."""
+    flat = re.sub(r"[\"'`]", "", command)
+    flat += "\n" + re.sub(r"(?<![\w.:\\/-])/([a-z])/", r"\1:/", flat, flags=re.I)  # and with Git Bash's /c/ as c:/
+    slashed = flat.replace("/", "\\").casefold()
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    if re.search(PLUGINS, flat, re.I) or root and ntpath.normpath(root).casefold() in slashed:
+        return PLUGIN_MESSAGE
+    named = re.search(LEGION_NAME, flat, re.I)
+    words = re.findall(r"[^\s;&|<>()=,]+", flat)
+    if any(re.search(r"[\\/]", w) and (re.search(DEVNAME, w, re.I) or os.name == "nt" and re.match(
+            r"/proc/(?:sys|cygdrive)(?:/|$)", w, re.I)) for w in words) or named and re.search(BARE_CD, flat, re.I):
+        return MESSAGE
+    # settings files, Legion's folder, its terminal command, a wildcard under .claude, a device path
+    spelled = r"\.claude\.?(?:[\\/]{1,9}\.){0,4}[\\/]{1,9}settings(?:\.[\w-]{1,30})?\.json(?![\w-])"  # .claude/./ and \"
+    written = "|".join((SETTINGS, spelled, LEGION_VAR, r"\.local[\\/]+bin[\\/]+legion(?:\.cmd)?(?![\w.-])",
+                        r"\.claude[\\/][^\s;&|]{0,80}[*?\[$%]", r"[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/]"))
+    by_name = (named and re.search(home_ref(True), flat, re.I)
+               or ".claude" in slashed and re.search(rf"(?<![\w.\\/-]){SETTINGS_NAME}(?![\w-])", flat, re.I))
+    if re.search(written, flat, re.I) or by_name or any(h in slashed for h in legion_homes(cwd)):
+        return MESSAGE
+    # and the working folder: inside a protected folder only a plain reader passes, and .legion at or above home is Legion's
+    here = pick([protected("settings.json", cwd), protected("x", cwd)])
+    if here and not read_only(command):
+        return here
+    return MESSAGE if named and at_or_above_home(cwd) else None
+
+
 def check(tool, args, data):
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()
     if tool in FILE_TOOLS:
@@ -854,9 +1061,19 @@ def check(tool, args, data):
         if not isinstance(path, str):
             raise ValueError("file tool call without a path")
         return protected(path, cwd) or transcript_write(path, cwd)
-    command = without_messages(shell_command(tool, args))
-    return pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell"),
-                 transcript_shell(command, cwd)])
+    command = shell_command(tool, args)
+    if too_complex(command, MAX_COMMAND, separators=MAX_SEPARATORS):
+        found = pick([named_block(command, cwd), security_reason(command)])
+        if found is None or isinstance(found, Ask):
+            update = update_reason(command) and AskOnce(f"{UPDATE_MESSAGE}. {TOO_COMPLEX}")
+            found = pick([found, update, AskOnce(TOO_COMPLEX)])
+        return found
+    command = without_messages(command)
+    found = pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell"),
+                  transcript_shell(command, cwd)])
+    if found is None or isinstance(found, Ask):  # last, and only without a block: a slow reading here can never lose one
+        found = pick([found, update_reason(command)])
+    return found
 
 
 run_guard("settings-guard", check)

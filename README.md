@@ -18,6 +18,8 @@ plugins, safety rules, security mode):
 Or add only the plugin from Claude Code. (A marketplace is the list of plugins Claude Code installs from.) This needs Python 3.9 or newer already installed; without it Legion's safety
 checks block actions and the plugin is no use:
 
+On Windows, install Git first. Without Git Bash (it comes with Git), Legion's checks cannot run and Claude's commands are blocked.
+
 ```
 claude plugin marketplace add subhash1208/legion#main
 claude plugin install legion-full@legion
@@ -41,9 +43,11 @@ Then open Claude Code and say hi: Legion offers `/legion:start`, a short first-t
 
 Using Claude Code on the web? See [docs/cloud.md](docs/cloud.md).
 
+Away from your computer? See [docs/away.md](docs/away.md).
+
 It is safe to run twice. See `docs/install.md` for what each step does.
 
-To update later, run `legion update` in your own terminal. Once installed, you can delete the folder you downloaded: Legion runs from its own copy and updates come from GitHub. Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
+To update later, run `legion update` in your own terminal. From version 0.8.0 you can also ask Claude to update Legion; it asks you every time. The first update to 0.8.0 still needs your own terminal. Once installed, you can delete the folder you downloaded: Legion runs from its own copy and updates come from GitHub. Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
 
 ## Setting up a project
 Run `/legion:setup-project` in a project folder. Legion studies the project and writes its skills: the house

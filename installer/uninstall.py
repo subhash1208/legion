@@ -15,7 +15,7 @@ from .runner import Runner
 from .uninstall_local import Part, _is_legion_home, home_part, path_part
 from .uninstall_tools import describe, run_tool, tools
 
-REFUSE = "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules."
+REFUSE = f"Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. {security.REMOTE}"
 HEAD = 'Legion will remove what it installed. Your project run files stay.'
 NOTHING = 'Legion is not installed here: nothing to remove.'
 ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '

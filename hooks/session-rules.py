@@ -108,8 +108,9 @@ def updated_line(copy: str | None) -> str:
     """The line for a Legion command copy older than the plugin. From 0.1.3 the copy knows `legion update`; older ones get the installer command."""
     current = version_tuple(copy)
     if current and current >= (0, 1, 3):
+        ask = 'they can ask you to update Legion, or ' if current >= (0, 8, 0) else ''  # older copies refuse inside Claude
         return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
-                'to finish the update, run legion update in their own terminal.')
+                f'to finish the update, {ask}run legion update in their own terminal.')
     return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
             'to finish the update, run this in their own terminal: ' + installer_cmd())
 

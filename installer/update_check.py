@@ -64,7 +64,10 @@ def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: fl
         state['said'] = latest
         # a plugin-only install has no legion command (the installer writes app or python), so name the plugin commands
         full = (legion_home / 'app').exists() or (legion_home / 'python').exists()
-        how = 'To update, run legion update in your own terminal.' if full else \
+        try: copy = _parse((legion_home / 'app' / 'VERSION').read_text(encoding='utf-8').strip())
+        except (OSError, ValueError): copy = None
+        ask = 'ask Claude to update Legion, or ' if copy and copy >= (0, 8, 0) else ''  # older copies refuse inside Claude
+        how = f'To update, {ask}run legion update in your own terminal.' if full else \
             'To update, run claude plugin marketplace update legion, then claude plugin update legion@legion.'
         out = [f'Legion {latest} is out (you have {mine_s}). {how}']
     if state != old:

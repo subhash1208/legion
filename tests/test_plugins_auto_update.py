@@ -102,7 +102,8 @@ class OfferAutoUpdateTest(unittest.TestCase):
         self.assertEqual(self.backup.read_text(encoding='utf-8'), original)
 
     def test_offer_yes_note_tells_them_legion_update(self):
-        self.assertIn('run legion update to refresh the legion command', offer(self.home, ['y']))
+        self.assertIn('ask Claude to update Legion, or run legion update in your own terminal, to refresh the legion command',
+                      offer(self.home, ['y']))
 
     def test_offer_yes_creates_settings_when_missing(self):
         self.assertIn('Automatic updates are on', offer(self.home, ['y']))

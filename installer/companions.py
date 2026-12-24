@@ -28,6 +28,6 @@ def check(plugin_root: Path, claude_home: Path, legion_home: Path) -> list[str]:
         write_json_atomic(path, {'said': gone})  # first: a line that cannot be remembered would repeat in every chat
         if not gone: return []
         names = ', '.join(p.rsplit('@', 1)[0] for p in gone)
-        return [f'Legion and its safety checks work, but these optional helper plugins are missing: {names}. To add them, run in '
-                'their own terminal, one at a time: ' + ', then '.join(f'claude plugin install {p}' for p in gone) + '.']
+        return [f'Legion and its safety checks work, but these optional helper plugins are missing: {names}. You can add them after '
+                'they say yes, or they can run these themselves, one at a time: ' + ', then '.join(f'claude plugin install {p}' for p in gone) + '.']
     except Exception: return []

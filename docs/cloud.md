@@ -10,6 +10,8 @@ Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup st
 
 In a thread, Legion asks in the chat when it needs your OK. Reply `yes` plus the check's code (for example `yes 5c5d`) to run that one call. If Legion asks again, reply again with the new code.
 
+A typed `yes` in a project thread needs Legion 0.8.0 or newer. Claude Code changed how it records replies, and Legion 0.7.2 and older refuse them. See [Update Legion in the cloud](#update-legion-in-the-cloud). More on approving from your phone: [away.md](away.md).
+
 ## Get the script with `legion cloud`
 
 Run this on your own computer, in a terminal or in Claude Code:
@@ -63,6 +65,21 @@ The script runs only in sessions started in that environment. On the new-session
 The script runs at the start of a new session, before Claude Code starts. Claude Code keeps a copy of the prepared computer and reuses it for about two days, or until you change the script or the allowed network hosts.
 
 If the install fails, the cloud session will not start, or it starts without Legion. To see why, open the setup log on the environment's page and look for a line starting with "Problem:".
+
+## Update Legion in the cloud
+
+`legion update` is not for the cloud. Claude Code reuses the prepared computer for about two days, so a new Legion version may not show up at once. To update now:
+
+1. Change the setup script. Adding a first line such as `# Legion 0.8.0` is enough.
+2. Save it.
+3. Start a **new** session or thread.
+4. Check the version: ask Claude to run `claude plugin list`.
+
+For a project, open the project, then its settings icon, Environment, Edit, Setup script.
+
+If you also added Legion on claude.ai, the copy from the setup script wins.
+
+**Old setup scripts:** a script from before Legion 0.5.0 that calls `/tmp/legion/bin/legion` stops working. Paste the current script from this page instead.
 
 ## Changed an answer?
 

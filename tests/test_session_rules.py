@@ -193,10 +193,17 @@ class SessionRulesTest(unittest.TestCase):
         self.assertNotIn('install.ps1', updated_line_for('posix', '0.1.2'))
 
     def test_updated_line_copy_from_0_1_3_on_says_legion_update(self):
-        for copy in ('0.1.3', '0.2.0', '0.1.10', '1.0'):  # 0.1.10 must beat 0.1.3 as a number, not as text
+        for copy in ('0.1.3', '0.2.0', '0.1.10', '0.7.9'):  # 0.1.10 must beat 0.1.3 as a number, not as text
             for os_name in ('nt', 'posix'):
                 with self.subTest(copy=copy, os=os_name):
                     self.assertEqual(updated_line_for(os_name, copy), LEGION_UPDATE)
+
+    def test_updated_line_copy_from_0_8_0_on_offers_to_ask_claude(self):
+        expected = LEGION_UPDATE.replace('run legion update', 'they can ask you to update Legion, or run legion update')
+        for copy in ('0.8.0', '0.10.0', '1.0'):
+            for os_name in ('nt', 'posix'):
+                with self.subTest(copy=copy, os=os_name):
+                    self.assertEqual(updated_line_for(os_name, copy), expected)
 
     def test_updated_line_older_or_unparsed_copy_names_installer(self):
         for copy in ('0.1.2', '0.1', '0.0.9', '', 'abc', '0.1.3-rc1', None):

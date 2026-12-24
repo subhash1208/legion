@@ -169,7 +169,8 @@ class LegionCli(unittest.TestCase):
         with mock.patch('installer.runner.Runner.run', side_effect=AssertionError('no command may run')):
             code, out = cli(self.home, 'uninstall', env={'CLAUDECODE': '1'}, stdin=io.StringIO())
         self.assertEqual(code, 1)
-        self.assertEqual(out.strip(), "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules.")
+        self.assertEqual(out.strip(), "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. "
+                                      'Away from your computer? A remote desktop app lets you reach its terminal.')
 
     def test_uninstall_dry_run_wiring_changes_nothing(self):
         fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
