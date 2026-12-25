@@ -1,5 +1,5 @@
 """G1: legion update follows the renamed plugin once the marketplace offers solis. Fake runner and call; temp folders only."""
-import contextlib, io, json, subprocess, unittest
+import io, json, os, subprocess, unittest
 
 from installer.runner import Result
 from test_legion_update import LIST, MARKET, MARKETS, UPDATE, Scripted, Update, on
@@ -81,9 +81,10 @@ class Solis(unittest.TestCase):
 
     def test_no_install_location_counts_as_not_offered(self):
         self.offer()
-        with contextlib.chdir(self.market):  # a marketplace.json under the current folder must not be read
-            self.market = ''
-            self.assert_old_flow()
+        self.addCleanup(os.chdir, os.getcwd())  # cleanups run last-first, so this leaves the folder before it is deleted
+        os.chdir(self.market)  # a marketplace.json under the current folder must not be read
+        self.market = ''
+        self.assert_old_flow()
 
     def test_offered_installs_then_updates_and_runs_the_new_installer_whatever_the_old_plugin_is(self):
         self.offer()
