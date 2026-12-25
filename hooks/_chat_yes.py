@@ -20,6 +20,9 @@ YES = re.compile(r"yes[\s,:]+([0-9a-f]{4})[.!?]*", re.IGNORECASE)  # "yes<id>" w
 POST = "mcp__hearthbot__post_message"  # a project thread shows the user what this posts
 RUNS = re.compile(r"[ \t]{5,}")  # a run of spaces and tabs; a long one could push the rest of a line out of view
 BLANKS = {0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800}  # characters that look empty, so they are written out
+TRY = re.compile(r"\byes[\s,:]*([0-9a-f]{4})\b", re.IGNORECASE)  # TRY, CITED, BY_USER only word a refusal, never approve
+CITED = re.compile(r"<cited\b([^<>]*)>([^<]*)</cited>")  # a passed-on message quotes its author's words in this tag
+BY_USER = re.compile(r"""\bauthor=["']user["']""")
 
 
 def _run(match):
@@ -188,9 +191,10 @@ def _tail_lines(path):
     return [raw.decode("utf-8", errors="replace") for raw in lines]
 
 
-def _scan(transcript_path, records):
+def _entries(transcript_path):
+    """The chat entries at the end of the transcript."""
     if not isinstance(transcript_path, str) or not os.path.isfile(transcript_path):
-        return None
+        return []
     entries = []
     for line in _tail_lines(transcript_path):
         try:
@@ -199,6 +203,10 @@ def _scan(transcript_path, records):
             continue
         if isinstance(entry, dict):
             entries.append(entry)
+    return entries
+
+
+def _scan(entries, records):
     latest = None  # (position, time, typed words or None) of the newest message a person sent; None words cancel
     for position, entry in enumerate(entries):
         if _human(entry):
@@ -223,10 +231,81 @@ def _scan(transcript_path, records):
     return record if _shown(entries[:position], need, created, thread) else None
 
 
-def approved(transcript_path, records):
-    """The pending record that the user's latest typed "yes <id>" approves, or None. Any doubt, or a read error, is None."""
+def _reply(entry):
+    """(words, passed on) of a message that may answer a check: a person's, or one passed on from another chat; else None."""
+    if _human(entry) or _queued(entry):
+        text = _text({"content": entry["attachment"].get("prompt")} if _queued(entry) else entry.get("message"))
+        tags = TRIGGER.findall(text)
+        if tags:  # a thread's wrapper also holds earlier posts, so only the tagged message is the reply
+            text = html.unescape(text.split(tags[-1], 1)[1].split("</message>", 1)[0])
+        return without_notes(text), False
+    if entry.get("type") != "user" or entry.get("isSidechain"):
+        return None
+    text = _text(entry.get("message"))
+    if "<relay" not in text:
+        return None
+    cited = [html.unescape(body) for attrs, body in CITED.findall(text) if BY_USER.search(attrs)]
+    return ("\n".join(cited), True) if cited else None
+
+
+def _names(entry, text):
+    """True when Claude's message or thread post holds the text."""
+    content = (entry.get("message") or {}).get("content") if entry.get("type") == "assistant" else None
+    blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+    return any(text in str(b.get("text") or _input_text(b) or "") for b in blocks)
+
+
+def _why_not(entries, records):
+    """One sentence on why the newest reply, a yes attempt, approved none of these checks; None when it is not one."""
+    latest = None
+    for position, entry in enumerate(entries):
+        reply = _reply(entry)
+        if reply:
+            latest = (position, entry, *reply)
+    if latest is None:
+        return None
+    position, entry, words, passed_on = latest
+    attempt = TRY.search(words)
+    at = _time(entry.get("timestamp") or "")
+    made = [t for t in (_time(r.get("created")) for r in records) if t]
+    if not attempt or at is None or not made or at <= min(made):  # an older yes answered an earlier check
+        return None
+    code = attempt.group(1).lower()
+    record = next((r for r in records if r["id"] == code), None)
+    if not record and any(_names(e, f"Legion check {code}:") for e in entries):
+        return None  # another check of this chat: its yes may well have counted
+    if record and passed_on:
+        return "it was typed in another chat and passed on. Type it here, in this thread."
+    if record:
+        need = _lines(question(record["id"], record["reason"], record["tool"], record["target"]))
+        # a queued message carries no thread flag of its own, so any message in the chat may give it
+        thread = any(e.get("projectsUserTurn") is True for e in (entries if _queued(entry) else [entry]))
+        if not _shown(entries[:position], need, _time(record["created"]), thread):
+            again = "again" if len(printable(record["target"])) > CHAT_SHOWN else "in full"
+            return f"the whole check was not shown before it. It is shown {again} now."
+    else:
+        return "the code was for another check, or was already used."
+    if not YES.fullmatch(words.strip()):
+        return "send only yes and the code, nothing else."
+    return "Claude Code did not mark it as typed by you."
+
+
+def approved(transcript_path, records, why=None):
+    """The pending record that the user's latest typed "yes <id>" approves, or None. Any doubt, or a read error, is None.
+    A list given as `why` gets the sentence on why a yes attempt did not count."""
     try:
-        return _scan(transcript_path, records) if records else None
+        if not records:
+            return None
+        entries = _entries(transcript_path)
+        record = _scan(entries, records)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         sys.stderr.write(f"[chat-yes] {type(exc).__name__}: {exc}\n")  # a read or format failure: not approved
         return None
+    if record is None and why is not None:
+        try:
+            sentence = _why_not(entries, records)
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+            sys.stderr.write(f"[chat-yes] no reason: {type(exc).__name__}: {exc}\n")  # the block stays the same without it
+        else:
+            why.extend([sentence] if sentence else [])
+    return record

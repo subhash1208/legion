@@ -10,6 +10,9 @@ Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup st
 
 In a thread, Legion asks in the chat when it needs your OK. Reply `yes` plus the check's code (for example `yes 5c5d`) to run that one call. If Legion asks again, reply again with the new code.
 
+- Type your reply in the thread itself, not in the project's main chat.
+- If Claude shows only a code, ask it to post Legion's full check.
+
 A typed `yes` in a project thread needs Legion 0.8.0 or newer. Claude Code changed how it records replies, and Legion 0.7.2 and older refuse them. See [Update Legion in the cloud](#update-legion-in-the-cloud). More on approving from your phone: [away.md](away.md).
 
 ## Get the script with `legion cloud`

@@ -196,8 +196,9 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
             print(f'Legion was not updated because {why}, so run legion update in your own terminal.')
             return 1
     print('Updating the Legion plugin...')
-    names = ClaudeCli(runner).marketplace_names_or_none()  # None: the list call failed, so do not guess
-    if names is not None and 'legion' not in names:
+    cli = ClaudeCli(runner)
+    markets = cli.marketplace_folders_or_none()  # None: the list call failed, so do not guess
+    if markets is not None and 'legion' not in markets:
         installer = 'powershell -ExecutionPolicy Bypass -File install.ps1' if os.name == 'nt' else 'sh install.sh'
         print("Legion's marketplace is not in Claude Code any more, so there is nothing to update.")
         print('Install Legion again from a fresh copy (your settings in ~/.legion are kept):')
@@ -205,12 +206,32 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
         print('  cd legion')
         print(f'  {installer}')
         return 1
-    for argv in (['claude', 'plugin', 'marketplace', 'update', 'legion'], ['claude', 'plugin', 'update', 'legion@legion']):
-        r = runner.run(argv, changes=True)
-        if r.code != 0:
-            print(f'Could not update the Legion plugin: {(r.err or r.out).strip()}')
-            return 1
-    root = ClaudeCli(runner).install_path('legion@legion')
+    r = runner.run(['claude', 'plugin', 'marketplace', 'update', 'legion'], changes=True)
+    if r.code != 0:
+        return _cli_failed(r)
+    moved = cli.offers((markets or {}).get('legion', ''), 'solis')  # a later version renames the plugin to solis
+    code = _update_from(env, runner, 'solis@legion' if moved else 'legion@legion', moved, call, inside, force)
+    if code and moved:  # the old plugin may already be switched off
+        print("The update did not finish and Legion's safety checks may be off, so run this in your own terminal: "
+              'legion update --force')
+        return 1
+    return code
+
+
+def _cli_failed(r) -> int:
+    print(f'Could not update the Legion plugin: {(r.err or r.out).strip()}')
+    return 1
+
+
+def _update_from(env, runner: Runner, plugin_id: str, install: bool, call, inside: bool, force: bool) -> int:
+    """Update (or first install) the plugin, then run the installer it ships."""
+    cli = ClaudeCli(runner)
+    if install and (r := cli.plugin_install(plugin_id)).code != 0:
+        return _cli_failed(r)
+    r = runner.run(['claude', 'plugin', 'update', plugin_id], changes=True)
+    if r.code != 0:
+        return _cli_failed(r)
+    root = cli.install_path(plugin_id)
     script = 'install.ps1' if os.name == 'nt' else 'install.sh'
     if root is None or not (Path(root) / script).exists():
         print('Could not find the updated Legion plugin. Run the installer from a fresh download instead (docs/install.md).')

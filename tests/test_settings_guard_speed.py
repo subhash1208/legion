@@ -2,7 +2,8 @@
 import tempfile, time, unittest
 
 from test_update_ask import guard
-from _hooklib import Ask
+from _hooklib import Ask, AskOnce
+from _askbox import DONT, RUN_ONCE, ask_box
 
 
 class Speed(unittest.TestCase):
@@ -26,6 +27,29 @@ class Speed(unittest.TestCase):
                     reason = self.timed(nested + '\ncp x ~/.legion/python', cwd)
                     self.assertTrue(reason)
                     self.assertNotIsInstance(reason, Ask)
+
+    def many_cds(self, cds, words):
+        return ''.join(f'cd d{i}; ' for i in range(cds)) + 'touch ' + ' '.join(f'a{i}/legion' for i in range(words))
+
+    def test_many_folders_and_names_stay_fast_and_still_block_what_follows(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            for cds, words in ((20, 250), (20, 2800), (1, 2800)):
+                command = self.many_cds(cds, words)
+                with self.subTest(cds=cds, words=words):
+                    alone = self.timed(command, cwd)
+                    if words > 250:
+                        self.assertIsInstance(alone, AskOnce)
+                        record = {'id': 'ab12', 'reason': alone, 'tool': 'Bash', 'target': command, 'once': True}
+                        options = ask_box(record)['questions'][0]['options']
+                        self.assertEqual([o['label'] for o in options], [RUN_ONCE, DONT])
+                    reason = self.timed(command + '; echo x > ~/.legion/python', cwd)
+                    self.assertTrue(reason)
+                    self.assertNotIsInstance(reason, Ask)
+
+    def test_a_few_cds_and_paths_ending_in_legion_are_silent(self):
+        with tempfile.TemporaryDirectory() as cwd:
+            command = 'cd src && cd app; cd ../lib; touch docs/legion a/b/legion.cmd; cp vendor/solis ./x/legion'
+            self.assertIsNone(self.timed(command, cwd))
 
     def timed(self, command, cwd):
         took = 99

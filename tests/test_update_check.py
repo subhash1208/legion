@@ -103,7 +103,7 @@ class UpdateCheck(unittest.TestCase):
             self.assertEqual(self.check(fake), [], repr(error))
             self.assertEqual(self.state()['checked'], NOW)
             self.assertEqual(self.check(fake, now=NOW + 60), [], repr(error))
-            self.assertEqual(len(fake.urls), 1, repr(error))
+            self.assertEqual(fake.urls, [REPO_URL, REPO_URL.replace('/legion/', '/legion-solis/')], repr(error))
 
     def test_check_fetch_error_keeps_last_known_release(self):
         self.check(Fake())
