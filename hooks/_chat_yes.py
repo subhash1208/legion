@@ -122,7 +122,9 @@ def _typed(entry):
     """The words a person typed, or None when the message cannot be read as typed (it then cancels an earlier yes)."""
     text = without_notes(_text(entry.get("message")))
     if entry.get("projectsUserTurn") is True:
-        return trigger_body(text) if entry.get("ownTypedPost") is True else None
+        # Claude Code 2.1.358 leaves ownTypedPost out of a typed reply; a key that is present must still be True
+        own = entry.get("ownTypedPost") is True or "ownTypedPost" not in entry and entry.get("verifiedSlackHumanTurn") is True
+        return trigger_body(text) if own else None
     if entry.get("promptSource") not in ("typed", "queued"):
         return None
     if (entry.get("mayNotBeTyped") or entry.get("textNotTyped")) and entry.get("ownTypedPost") is not True:

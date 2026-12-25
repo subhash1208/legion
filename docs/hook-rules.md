@@ -12,6 +12,11 @@ and LS pass when their input names no secret-looking path (`.env`, keys, `.ssh`,
 start tells you once what is wrong. Grep, Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. Without Python the read check matches path text only, so a symlink inside the project that points at a secret is not caught; installing Python 3.9 or newer restores the full check. The pin exists because Windows searches the system
 Path before the user's, so an older Python can come first.
 
+**Very long or deeply nested commands.** A hook that runs too long lets the call through, so above a limit (15,000
+characters for secret-path-guard, 20,000 for safety-guard, 40,000 for settings-guard; over 5,000 characters also deep
+brackets, and for settings-guard very many slashes) the guards do not read the whole command. They block what they can
+still recognise and ask about the rest every time: no saved rule answers that question.
+
 ## safety-guard (shell commands)
 | ID | Rule | Result |
 |---|---|---|
@@ -50,10 +55,15 @@ Blocks every write to `.claude/settings*.json` (project or `~/.claude`) and to L
 them: stream suffixes, trailing dots and spaces, `.` and `..`, letter case and links are normalized.
 A shell command that names one of these files, or runs inside one of these folders, is allowed only when
 every part of it is a known reader (`cat`, `type`, `head`, `tail`, `grep`, `findstr`, `ls`, `dir`, `wc`,
-`diff`, `jq`, `Get-Content`, `Select-String`, …) with no `>` to a file, no `$(..)`, backticks, parentheses or
+`diff`, `jq`, `tr`, `cut`, `Get-Content`, `Select-String`, …; `sort` only with options that change order or format, never
+`-o`, `-T`, `--output` or `--compress-program`) with no `>` to a file, no `$(..)`, backticks, parentheses or
 braces. A plain variable such as `$HOME` or `${X}` is read as a value, so `cat "$HOME/.claude/settings.json"` is allowed. Anything else is blocked: an allowlist, because each new write verb used to be a new way around.
 The Read tool always works. The message points to `legion security`, which changes settings from your own
 terminal. Pinned by `tests/test_settings_guard.py`.
+
+A `grep`, `egrep` or `rg` search pattern is read as text, not as a path, so its `*` and `[` do not trigger the wildcard
+rule (G2). This holds only for a Bash command and a pattern that is one quoted literal with no `$` name, `$(..)` or
+backtick, and no `~`, `.legion`, `.claude`, drive letter, leading `/` or home folder name.
 
 | ID | Rule | Result |
 |---|---|---|
@@ -63,9 +73,24 @@ terminal. Pinned by `tests/test_settings_guard.py`.
 | G4 | Running `install.sh` or `install.ps1` (also `python -m installer`, through `sh`, `bash -c`, `sudo`, `env`) with `--security automatic` or `sandboxed` (any unambiguous prefix; a single dash only for `install.ps1`). A mode with `$`, backticks, `%` or `{` in it asks too, because it cannot be read | ask |
 | G5 | A file tool (Write, Edit, MultiEdit, NotebookEdit) that writes a `.jsonl` under the `projects` folder of a Claude config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`). Markdown there, such as a project memory file, stays writable | block |
 | G6 | A shell command that names a `.jsonl` and is not only plain readers, and either names the Claude projects folder (`.claude/projects`, `CLAUDE_CONFIG_DIR`, or its resolved path in any slash style and case; a Git Bash path `/d/x` counts as `d:/x`), or runs in the Claude config folder or below (the working folder, or a `cd` target). A `cd` target that is not expanded and names `.claude` or `CLAUDE_CONFIG_DIR` also asks. A project's own `.claude` folder may ask too | ask |
+| G7 | A command that runs `legion update` (also `legion.cmd`, any path, `python -m installer.legion_cli update`, inside `bash -c` or `$(..)`). It downloads and runs code, so it is asked every time and no saved rule answers it. `--help` and text that only mentions it (`echo`, `grep`, a commit message) are silent | ask |
 
 When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.
+
+## Saved rules and ask-every-time questions (ask box)
+Some questions are asked every time (today: G7, `legion update`, and a command too long or too deeply nested to read
+whole). Their box offers only Run once and Don't run, nothing
+is saved, and a saved rule never answers them. A typed `yes <id>` works as usual. A block still wins over any question.
+
+"Always allow" rules are saved for each part of a compound command:
+- Shell keywords are not programs. A leading `do`, `then`, `else`, `elif`, `if`, `while`, `until`, `!` or `{` is skipped
+  to find the real program, so an old saved rule such as `do *` approves nothing.
+- `done`, `fi`, `esac`, `}` and a plain `for name in ...` header run nothing and need no rule. A header with an
+  upper-case name (such as `PATH`), a substitution or a write to a file is not skipped.
+- A part with unquoted parentheses, a script block (`{ ... }`), a `case` arm or another keyword that starts a block
+  (such as `try` or `return`) can only be saved as its exact text.
+- A PowerShell command is read PowerShell's way: a backslash is a plain character and the backtick escapes.
 
 ## Chat yes and the user's words (ask box, user-words)
 Where there is no question box (no AskUserQuestion tool, as in a Claude project thread), a blocked call's message
@@ -83,7 +108,9 @@ The user's latest typed message approves a check only when all of these hold. An
   and only that one check is judged.
 - A person sent it: origin `human`, not a notice, a relay, a helper's report or a tool result. A laptop message has
   promptSource `typed` or `queued`; `sdk` or a missing source is refused. A project-thread message needs
-  `projectsUserTurn` and `ownTypedPost` both exactly true, and its words are the body of the one `trigger="true"` tag.
+  `projectsUserTurn` exactly true, and either `ownTypedPost` exactly true, or no `ownTypedPost` key at all (newer
+  Claude Code leaves it out) with `verifiedSlackHumanTurn` exactly true. Its words are the body of the one
+  `trigger="true"` tag.
 - It is newer than the check. A later message from the person cancels an earlier yes, including one sent while Claude
   works (a `queued_command` attachment, which never approves). A message that cannot be read as typed also cancels.
 - Claude showed the whole question after the check and before the reply. The comparison is line by line: CRLF counts as

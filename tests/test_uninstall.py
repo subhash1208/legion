@@ -10,7 +10,8 @@ from uninstall_support import Sandbox  # noqa: E402
 from fake_claude import FakeClaude  # noqa: E402
 from installer import floor, uninstall_tools  # noqa: E402
 
-REFUSE = "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules."
+REFUSE = ("Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. "
+          'Away from your computer? A remote desktop app lets you reach its terminal.')
 ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '
 CONFIRM = 'Type yes to remove the parts above: '
 NOTHING_FOUND = 'Legion is not installed here: nothing to remove.'

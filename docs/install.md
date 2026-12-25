@@ -35,6 +35,9 @@ Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing a
 previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mise, Node, Python, Claude Code) and not
 the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
+On Windows, install Git before adding the plugin by itself. Without Git Bash (it comes with Git), Legion's checks cannot
+run and Claude's commands are blocked.
+
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
 subhash1208/legion#main`, then `claude plugin install legion-full@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
 To add Legion alone, install `legion@legion` instead: Legion and its guards work without the helpers, and Legion tells you once which ones are missing.
@@ -91,8 +94,15 @@ had a problem, fix what it says and run it again; only the missing pieces are ad
 yourself (a plugin or a server with the same name) is left as it is.
 
 ## Updating
-To get a newer Legion, run `legion update` in your own terminal: it updates the plugin, then runs the installer from the
-updated copy. The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
+To get a newer Legion, ask Claude to update Legion (from version 0.8.0; it asks you every time), or run `legion update`
+in your own terminal. The first update to 0.8.0 still needs your own terminal. Either way, it updates the plugin, then runs
+the installer from the updated copy. When Claude runs it, the installer asks
+nothing and adds no optional extras. It may still install newer versions of tools Legion needs, such as Python or Node.
+Claude can only do this with the full setup, a saved security mode and Legion's released version; otherwise it tells you
+to use your terminal. Updating a cloud session works differently: see [cloud.md](cloud.md#update-legion-in-the-cloud).
+Working from your phone? See [away.md](away.md).
+
+The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
 it in `~/.legion/app`. If Legion is already up to date it says so and stops; `legion update --force` runs the installer anyway.
 Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
 The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
@@ -142,7 +152,7 @@ When the memory helper is installed (it needs Node 24 or newer), every answer is
 | `legion projects` | Lists the folders where Legion has been used and what it left there. Read-only. |
 | `legion security` | Shows the security mode; `legion security <mode>` changes it |
 | `legion apply` | Updates Legion's agents and main model after a plan change |
-| `legion update` | Updates Legion: the plugin, then the installer. Run it in your own terminal. See [Updating](#updating). |
+| `legion update` | Updates Legion: the plugin, then the installer. Ask Claude, or run it in your own terminal. See [Updating](#updating). |
 | `legion cloud` | Prints the setup script for Claude Code cloud environments |
 | `legion run` | Drives a lifecycle run from your terminal (`start`, `status`, `pause`, ...). `legion run --help` lists them |
 | `legion uninstall` | Removes what Legion installed, asking about each part. `--all` removes every part without asking about each one, but still asks about the tools and waits for a typed yes; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |

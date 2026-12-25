@@ -66,7 +66,8 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
     opts = Options(args.yes, args.dry_run, tuple(x for x in args.with_optional.split(',') if x),
                    args.marketplace_source or default_source(), args.security, args.cloud, args.auto_update,
                    tuple(args.installed), tuple(args.path_added), args.profile_added)
-    ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud)
+    # Claude cannot answer, and on Windows the null device still reports a terminal
+    ui = ui or Ui(args.yes, sys.stdin.isatty() and not args.cloud and not security.from_claude_env(env))
     runner = runner or Runner(busy=busy.busy_factory(sys.stdout, sys.stdout.isatty() and sys.stdin.isatty() and not args.cloud))
     try:  # checked before any step, so the plan answer can decide the agents' models
         answers = profile.parse_pairs(args.profile)

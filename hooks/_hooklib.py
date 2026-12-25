@@ -1,7 +1,28 @@
 """Shared stdin/exit handling. Guards fail closed (exit 2); everything else exits 0."""
 import json
 import os
+import re
 import sys
+
+# A hook past its time limit lets the call through, so a guard asks about a command it cannot read in time (with AskOnce:
+# no saved rule may answer for text that was not read)
+TOO_COMPLEX = ("Legion could not read the whole command (it is too long or too deeply nested), so it is asking you. "
+               "Check all of it before you allow it")
+SHORT_COMMAND = 5000  # a command this short is always read in full, so brackets inside quotes cannot skip the reading
+
+
+def too_complex(command, length, nesting=100, separators=None):
+    """True when a shell command is over a guard's limits: characters, open ( and { one inside another, / and \\."""
+    if len(command) <= SHORT_COMMAND:
+        return False
+    if len(command) > length or separators is not None and command.count("/") + command.count("\\") > separators:
+        return True
+    depth = 0
+    for c in re.findall(r"[(){}]", command):
+        depth = depth + 1 if c in "({" else max(depth - 1, 0)
+        if depth > nesting:
+            return True
+    return False
 
 
 def read_input():
@@ -14,6 +35,10 @@ def read_input():
 
 class Ask(str):
     """A check result that asks the user to confirm instead of blocking."""
+
+
+class AskOnce(Ask):
+    """An ask whose answer is never saved, and that no saved rule can answer."""
 
 
 def ask_user(reason, tool, args, data):
@@ -41,7 +66,7 @@ def run_guard(name, check):
     except BaseException as exc:  # a crash would exit 1, which ALLOWS the call
         reason = f"could not check this call ({type(exc).__name__}: {exc})"
     if isinstance(reason, Ask):
-        reason = ask_user(str(reason), tool, args, data)  # None when approved or a once-token was used
+        reason = ask_user(reason, tool, args, data)  # None when approved or a once-token was used
         if reason is None:  # say allow, so Claude Code does not show a second prompt
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                      "permissionDecisionReason": f"[{name}] approved by the user"}}))

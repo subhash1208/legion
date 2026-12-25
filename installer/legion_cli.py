@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
 
-from . import cloud, machine, profile, projects, routing_apply
+from . import cloud, machine, plugins, profile, projects, routing_apply, update_check
 from .busy import busy_factory
 from .claude_cli import ClaudeCli
 from .paths import claude_home
@@ -75,7 +75,7 @@ def parse(argv):
     cld = sub.add_parser('cloud', help='print the setup script for Claude Code cloud environments')
     cld.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default='automatic',
                      help='safety mode the script sets (default: automatic)')
-    upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (run it in your own terminal)')
+    upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (ask Claude, or run it in your own terminal)')
     upd.add_argument('--force', action='store_true', help='run the installer even when Legion is already up to date')
     uni = sub.add_parser('uninstall', help='remove what Legion installed (run it in your own terminal)')
     uni.add_argument('--all', action='store_true', help='remove every part without asking about each one')
@@ -166,16 +166,35 @@ def installed_version(home: Path) -> str | None:
     """The version of the copy the installer put in <home>/app, or None when there is none."""
     try:
         return (home / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
+def claude_update_blocker(home: Path, runner: Runner) -> str | None:
+    """Why Claude may not run the update, or None; anything that cannot be read blocks."""
+    if installed_version(home) is None:
+        return 'the full Legion setup was not found on this computer'
+    if security.read_record(home) is None:
+        return 'no security mode is recorded on this computer'
+    want = plugins.DATA['legion_marketplace_source']
+    have = ClaudeCli(runner).marketplace_sources().get('legion', '')
+    if not plugins.same_source(have, want) or update_check.split_ref(have)[1] != update_check.split_ref(want)[1]:
+        return "Claude Code's legion marketplace could not be confirmed as Legion's released version"
+    return None
+
+
 def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force: bool = False) -> int:
-    """Update the plugin, then run the installer from the updated copy in the person's terminal."""
-    if from_claude(env, stdin):
+    """Update the plugin, then run the installer from the updated copy; inside Claude it runs without questions."""
+    inside = security.from_claude_env(env)  # the guard has asked the owner before Claude gets here
+    if not inside and from_claude(env, stdin):
         print('Run legion update in your own terminal, not inside Claude: the installer asks you questions.')
         return 1
-    runner = runner or Runner(busy=busy_factory(sys.stdout, True))
+    runner = runner or Runner(busy=busy_factory(sys.stdout, not inside))
+    if inside:
+        why = claude_update_blocker(legion_home(env), runner)
+        if why:
+            print(f'Legion was not updated because {why}, so run legion update in your own terminal.')
+            return 1
     print('Updating the Legion plugin...')
     names = ClaudeCli(runner).marketplace_names_or_none()  # None: the list call failed, so do not guess
     if names is not None and 'legion' not in names:
@@ -201,8 +220,9 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
         print(f'Legion is already up to date ({new}). To run the installer anyway: legion update --force')
         return 0
     cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']
-    print('Running the Legion installer from the updated plugin...')
-    code = call([*cmd, str(Path(root) / script)])
+    print('Running the Legion installer from the updated plugin...', flush=True)
+    # no stdin inside Claude: nothing asks, but the setup script may still install a newer Python or Node
+    code = call([*cmd, str(Path(root) / script)], **({'stdin': subprocess.DEVNULL} if inside else {}))
     if code == 0:
         print('Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.')
     return code

@@ -10,8 +10,9 @@ from .prereqs import platform_kind
 from .steps import Context, Outcome, Status, Step
 
 RERUN = 'Run the installer again in a terminal (or pass --security automatic|manual|sandboxed) to choose.'
+REMOTE = "Away from your computer? A remote desktop app lets you reach its terminal."
 LATER = ('You can tighten security from chat any time. Loosening it needs a command you run yourself in a '
-         'terminal (`legion security <mode>`), so it cannot be done from your phone.')
+         'terminal (`legion security <mode>`). ' + REMOTE)
 NO_SANDBOX_WINDOWS = ('The locked-box (sandboxed) mode does not run on plain Windows. You can install WSL2 and use '
                       'it there. Meanwhile the safety rules and Legion hooks still apply in the other two modes.')
 NO_SANDBOX_WSL1 = 'The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and hooks still apply.'
@@ -233,7 +234,7 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
         if from_claude:
             return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'
                        + (f' --project {project}' if project else '') + '. This is so text Claude reads can never talk '
-                       'it into loosening your security. It also means it cannot be done from your phone.')
+                       'it into loosening your security. ' + REMOTE)
         if confirm and not confirm(f'This loosens security to {NAMES[mode]} mode. Type yes to go ahead: '):
             return 3, 'Not changed.'
     try:

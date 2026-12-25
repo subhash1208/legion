@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- A typed `yes` plus the code works in project threads again, after Claude Code changed how it records replies.
+- You can ask Claude to update Legion. It asks you every time. The first update to 0.8.0 still needs your own terminal.
+- A saved "Always allow" rule can no longer approve other commands inside a shell loop or `if`, or after a single `&`.
+- Fewer false alarms for commands that only read and search.
+- Legion asks about a very long or deeply nested command instead of running out of time to check it.
+- Messages about loosening security and uninstall now say how to reach your terminal from away.
+- New page on working away from your computer: `docs/away.md`.
+
 ## 0.7.2
 
 - A plain "yes" now counts when Claude attaches a note, such as the time, to your message.

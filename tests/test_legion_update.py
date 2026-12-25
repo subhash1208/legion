@@ -74,14 +74,19 @@ class Update(unittest.TestCase):
                                      runner=runner, call=self.call, force=force)
         return code, out.getvalue(), runner
 
-    def test_update_from_claude_refuses_and_runs_nothing(self):
-        for env, stdin in (({'CLAUDECODE': '1'}, Tty()), ({}, io.StringIO())):
-            with self.subTest(env=env):
-                code, out, runner = self.update(env=env, stdin=stdin)
-                self.assertEqual(code, 1)
-                self.assertIn('Run legion update in your own terminal, not inside Claude', out)
-                self.assertEqual(runner.calls, [])
-                self.assertEqual(self.sent, [])
+    def test_update_without_a_terminal_outside_claude_refuses_and_runs_nothing(self):
+        code, out, runner = self.update(env={'LEGION_HOME': str(self.home)}, stdin=io.StringIO())
+        self.assertEqual(code, 1)
+        self.assertIn('Run legion update in your own terminal, not inside Claude', out)
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(self.sent, [])
+
+    def test_update_from_claude_without_the_full_setup_refuses_and_runs_nothing(self):
+        code, out, runner = self.update(env={'CLAUDECODE': '1', 'LEGION_HOME': str(self.home)})
+        self.assertEqual(code, 1)
+        self.assertIn('the full Legion setup was not found on this computer, so run legion update in your own terminal.', out)
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(self.sent, [])
 
     def test_update_runs_marketplace_then_plugin_update_in_order(self):
         code, out, runner = self.update()

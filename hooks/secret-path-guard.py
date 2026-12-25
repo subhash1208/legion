@@ -11,7 +11,7 @@ import os
 import re
 import shlex
 
-from _hooklib import Ask, run_guard
+from _hooklib import TOO_COMPLEX, Ask, AskOnce, run_guard, too_complex
 
 BACKUP_SUFFIX_RE = re.compile(
     r"(?:\.bak|\.backup|\.orig|\.old|\.save|\.copy|\.tmp|\.swp|\.swo|\.rej)(-[^./]*)?$|~$", re.I)
@@ -77,11 +77,11 @@ SHELL_RULES = [(re.compile(p, f), why) for p, f, why in (
      re.I, "Reads a .env file into the transcript through a glob."),
     # Bare env / set only where a command starts: `env FOO=1 make` and `python -m venv env` stay allowed.
     # A command start may carry wrappers (sudo, xargs, sh -c "...") and a path (/usr/bin/env).
-    (r"(?:^|[;&|({]|\bcmd(?:\.exe)?\s+/[ck]|\b(?:ba|z|da)?sh\s+-c)\s*[\"']?"
-     r"(?:(?:sudo|exec|nohup|time|command|xargs|nice)\s+)*(?:\S*/)?(?:env|set)[\"']?\s*(?:$|[|;&>)}\"'])",
+    (r"(?:^|[;&|({]|\bcmd(?:\.exe)?\s+/[ck]|\b(?:ba|z|da)?sh\s+-c)[^\S\n]*[\"']?"
+     r"(?:(?:sudo|exec|nohup|time|command|xargs|nice)\s+)*(?:[^\s;&|({]*/)?(?:env|set)[\"']?\s*(?:$|[|;&>)}\"'])",
      re.I | re.M, "Dumps the whole environment, including secrets."),
-    (r"(?:^|[;&|({]|\b(?:ba|z|da)?sh\s+-c)\s*[\"']?(?:(?:sudo|exec|nohup|time|command|xargs|nice)\s+)*"
-     r"(?:\S*/)?printenv\b", re.I | re.M, "Dumps the whole environment, including secrets."),
+    (r"(?:^|[;&|({]|\b(?:ba|z|da)?sh\s+-c)[^\S\n]*[\"']?(?:(?:sudo|exec|nohup|time|command|xargs|nice)\s+)*"
+     r"(?:[^\s;&|({]*/)?printenv\b", re.I | re.M, "Dumps the whole environment, including secrets."),
     (r"\b(?:Get-ChildItem|gci|dir|ls|Get-Item|gi)\s+(?:-Path\s+)?env:[\\/]?\*?(?=$|[\s|;&)\"'])", re.I,
      "Dumps the whole environment, including secrets."),
     # shortcut: catches the whole environment passed to print/log/dumps; loops over os.environ.items() and
@@ -376,18 +376,41 @@ def scan(key, value, tool, cwd):
                     pieces += (GLOB_SPLIT_RE.split(name) if globby else [name])
                 for piece in dict.fromkeys(p for p in pieces if p):
                     yield path_reason(piece, cwd)
-        elif key in COMMAND_KEYS:
-            yield command_reason(value)
+        elif key in COMMAND_KEYS:  # also an MCP tool's code or script
+            yield long_reason(value) if too_complex(value, MAX_COMMAND) else command_reason(value)
         elif key in CONTENT_KEYS:
             yield content_reason(value)
+
+
+MAX_COMMAND = 15000 # past this the patterns are too slow to run whole
+# What one linear search can tell about a longer command (every gap is bounded)
+READER = r"\b(?:cat|type|less|more|head|tail|strings|xxd|od|Get-Content)\s[^|;&\n]{0,300}?"
+LONG_SECRET_RE = re.compile(
+    r"(?<!\w)\.env(?![\w-])(?![\w.-]{0,60}\.(?:example|sample|template))"
+    r"|\b(?:id_rsa|id_ed25519|id_ecdsa|id_dsa)\b|\.(?:pem|p12|pfx|p8|keystore|jks)\b"
+    + "|" + READER + r"\.env(?!(?:\.[\w-]{1,30}){0,4}\.(?:example|sample|template)(?![\w.-]))"  # prod.env
+    + "|" + READER + r"(?<![\w.])\.[env?*\[\]]{0,40}[*?\[]", re.I)
+LONG_SECRET_VAR_RE = re.compile(r"\$\{?(?:env:)?[A-Za-z_]{0,60}(?:KEY|TOKEN|SECRET|PASSWORD)"
+                                r"(?![A-Za-z_]{0,60}\}?[ \t]{0,9}=(?!=))", re.I)
+
+
+def long_reason(command):
+    """A command too long or nested to read whole: a block that is cheap to find, else an ask that no saved rule answers."""
+    if LONG_SECRET_RE.search(command):
+        return "command names a .env or key file."
+    unheadered = unheader(command)
+    dumps = [pattern for pattern, why in SHELL_RULES if why.startswith("Dumps")]  # these are linear
+    if any(pattern.search(unheadered) for pattern in [*dumps, LONG_SECRET_VAR_RE]):
+        return "command prints the environment or a secret variable."
+    return content_reason(command) or AskOnce(TOO_COMPLEX)
 
 
 def check(tool, args, data):
     if tool in ("Bash", "PowerShell") and not isinstance(args.get("command"), str):
         raise ValueError("shell call without a command string")
     findings = [r for r in scan("", args, tool, str(data.get("cwd") or os.getcwd())) if r]
-    # A block anywhere in the call wins over an ask.
-    return next((r for r in findings if not isinstance(r, Ask)), None) or next(iter(findings), None)
+    # A block anywhere in the call wins over an ask, and an ask that no saved rule answers wins over a plain one.
+    return min(findings, key=lambda r: (isinstance(r, Ask), not isinstance(r, AskOnce)), default=None)
 
 
 run_guard("secret-path-guard", check)

@@ -8,7 +8,7 @@ import os
 import re
 import tempfile
 
-from _hooklib import Ask, run_guard, shell_command
+from _hooklib import TOO_COMPLEX, Ask, AskOnce, run_guard, shell_command, too_complex
 
 # Git's pre-subcommand global options, spelled out so a commit message cannot match.
 GIT = (r"git(?:\s+(?:-[cC]\s+[^\s;&|]+"
@@ -24,7 +24,8 @@ GIT_SEGMENT_RE = re.compile(GIT + r"\s+(?:commit|tag)\b(?:\"[^\"]*\"|'[^']*'|[^;
 GIT_MESSAGE_RE = re.compile(r"(\s(?:-[a-z]*m|--message(?:=|\s+))\s*)(?:\"[^\"\\$`]*\"|'[^'$`]*')", re.I)
 CLAUDE = r"\.claude[\\/]"
 # Start of a command: line start, after a separator or an opening quote, past wrappers that run the rest.
-CMD = r"(?:^|[;&|(`])\s*['\"]?\s*(?:(?:sudo|exec|eval|env|command|time|nohup|xargs)\s+)*['\"]?"
+# (no \n right after the start: the next line starts its own, and \s* across blank lines is quadratic)
+CMD = r"(?:^|[;&|(`])[^\S\n]*(?:['\"]\s*)?(?:(?:sudo|exec|eval|env|command|time|nohup|xargs)\s+)*['\"]?"
 # An argument naming the .claude folder or a path under it; LAST is the final argument.
 ARG = r"\s['\"]?(?:[^\s;&|'\"]*[\\/])?\.claude(?![\w.-])"
 LAST = ARG + r"[^\s;&|'\"]*['\"]?\s*(?:$|[;&|)])"
@@ -37,7 +38,7 @@ PIPE_TO_SHELL = (r"(?<!\|)\|(?!\|)\s*(?:(?:sudo|env|exec)\s+)*(?:[^\s;&|'\"]*[\\
 # A shell run with an inner command string: -c / -lc, -Command, cmd /c. Groups: "inner", 'inner', rest of line.
 NESTED = (r"(?:^|[\s;&|(`'\"])(?:[^\s;&|'\"]*[\\/])?(?:bash|sh|zsh|dash|cmd|pwsh|powershell)(?:\.exe)?"
           r"(?:\s+[^\s;&|'\"]+)*?\s+(?:-[a-z]*c|-command|/c)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n]*))")
-EVAL = r"(?:^|[;&|(`])\s*(?:eval|Invoke-Expression|iex)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n;&|]*))"
+EVAL = r"(?:^|[;&|(`])[^\S\n]*(?:eval|Invoke-Expression|iex)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n;&|]*))"
 NESTED_DEPTH = 3
 TEMP = [os.path.normcase(os.path.abspath(p)) for p in (tempfile.gettempdir(), "/tmp")]
 WRITE_CALL = (r"open\([^)]*,\s*(?:mode\s*=\s*)?['\"][rbt]*[wax+]|write(?:File|FileSync|_text|_bytes)|appendFile"
@@ -234,4 +235,61 @@ def check(command, cwd):
     return None
 
 
-run_guard("safety-guard", lambda tool, args, data: reason_for(shell_command(tool, args), data.get("cwd")))
+MAX_COMMAND = 20000  # past this the patterns are too slow to run whole
+# What one linear search can tell about a longer command (every gap is bounded); the git ones count only with `git` in it
+SEG = r"[^;&|\n]{0,300}?"  # the rest of one command, as far as it is looked at
+WHOLE_TREE = SEG + r"\s['\"]?(?:\.[\\/]?|:/)['\"]?(?=\s|$|[;&|)])"
+LONG_GIT = [(re.compile(p, f), why) for p, f, why in (
+    (r"\bpush\b" + SEG + r"\s(?:--force\b|--mirror\b|-(?=[a-z]{0,9}f)[a-z]{1,10}\b|['\"]?\+[^\s;&|])", re.I, "force push"),
+    (r"\bpush\b" + SEG + r"\s(?:--delete\b|-(?=[a-z]{0,9}d)[a-z]{1,10}\b|['\"]?:[^\s;&|])", re.I, "remote branch deletion"),
+    (r"\breset\b" + SEG + r"--hard\b", re.I, "git reset --hard"),
+    (r"(?:\bcheckout\b|\brestore\b(?!" + SEG + r"\s(?:--staged|-S)\b))" + WHOLE_TREE, re.M, "git checkout / restore of the whole tree"),
+    (r"\brestore\b" + SEG + r"\s(?:--worktree|-W)\b" + WHOLE_TREE, re.M, "git restore of the whole tree"),
+    (r"\bclean\b" + SEG + r"\s(?:-(?=[a-z]{0,9}f)[a-z]{1,10}\b|--force\b)", re.I, "git clean -f / -fd"),
+    (r"\bcommit\b[^\n]{0,300}?\s--no-verify\b", re.I, "git commit --no-verify (commit hooks must run)"))]
+LONG_ANY = [(re.compile(p, re.I), why) for p, why in (
+    (r"\bsudo\b", "sudo command"), (r"\bnpm[ \t]+publish\b", "npm publish"),
+    (r"\b(?:pip[ \t]+upload|twine[ \t]+upload)\b", "pip/twine upload"),
+    (r"dangerously-skip-permissions|bypassPermissions|disableBypassPermissionsMode", "permission bypass switch"),
+    (FETCH + r"\b[^;\n]{0,300}?" + PIPE_TO_SHELL, "download piped into a shell"),
+    (r"\b(?:iex|Invoke-Expression)\b[^;\n]{0,300}?\b(?:" + FETCH + r"|DownloadString|WebClient)\b",
+     "download piped into a shell"),
+    (r"(?:\b(?:sh|bash|zsh|dash|ksh|python[\d.]{0,9}|node|perl|ruby|source)\b|(?<!\S)\.(?=\s))" + SEG
+     + r"(?:<\(|\$\()[ \t]{0,9}(?:curl|wget)\b",
+     "download piped into a shell"))]
+
+
+def long_sql_reason(command):
+    ctx = re.search(SQL_CTX, command, re.I)
+    for verb, why in ((SQL_DROP, "SQL DROP"), (r"\bTRUNCATE[ \t]+(?:TABLE[ \t]+)?[A-Za-z_]", "SQL TRUNCATE")):
+        if re.search(verb, command, re.I) and (ctx or re.search(verb + r"[^;\n]{0,300};", command, re.I)):
+            return why
+    if any(re.search(r"\bDELETE[ \t]+FROM\b", s, re.I) and not re.search(r"\bWHERE\b", s, re.I) for s in command.split(";")):
+        return "DELETE FROM without WHERE clause"
+    return None
+
+
+def long_reason(command, cwd):
+    """A command too long or nested to read whole: a block that is cheap to find, else an ask that no saved rule answers."""
+    command = re.sub(r"\\\r?\n", " ", command)
+    rules = LONG_ANY + (LONG_GIT if re.search(r"\bgit\b", command, re.I) else [])
+    block = next((why for pattern, why in rules if pattern.search(command)), None) or long_sql_reason(command)
+    if block:
+        return block
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    # also with quotes and `-c` / `/c` as line breaks, for a delete inside bash -c "..." or cmd /c
+    for text in (command, re.sub(r"[\"']|(?<!\S)(?:/[ck]|-l?c|-Command)(?!\S)", "\n", command, flags=re.I)):
+        wipe = wipe_reason(text, cwd, root)
+        if wipe and not isinstance(wipe, Ask):
+            return wipe
+    return AskOnce(TOO_COMPLEX)
+
+
+def check_call(tool, args, data):
+    command = shell_command(tool, args)
+    if too_complex(command, MAX_COMMAND):
+        return long_reason(command, data.get("cwd") or os.getcwd())
+    return reason_for(command, data.get("cwd"))
+
+
+run_guard("safety-guard", check_call)
