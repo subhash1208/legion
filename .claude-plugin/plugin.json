@@ -1,6 +1,6 @@
 {
   "name": "legion",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "An agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
   "license": "Apache-2.0",

@@ -65,11 +65,24 @@ A `grep`, `egrep` or `rg` search pattern is read as text, not as a path, so its 
 rule (G2). This holds only for a Bash command and a pattern that is one quoted literal with no `$` name, `$(..)` or
 backtick, and no `~`, `.legion`, `.claude`, drive letter, leading `/` or home folder name.
 
+The text of a message is read as prose: `git commit -m`, and `--body`, `--title`, `--notes` and `--subject` of `gh pr`, `gh issue` and
+`gh release`. That includes a `"$(cat <<'EOF' ... EOF` + `)"` block, but only when its end word is in single quotes (so nothing in it
+expands), every such block in the command is a message, and there are at most 20.
+
+Messages are not read as prose when the rest of the command holds a word that can change what a name runs (a function or
+alias, `hash`, `enable`, `eval`, `source`, `.`, `builtin`, `command -p`, `trap`, `shopt`, a command name from a variable,
+or `PATH`, `BASH_ENV`, `IFS`), or, in PowerShell, when it holds a curly quote. On macOS a heredoc message with an unbalanced quote or
+parenthesis is also read as it is, because the system bash 3.2 may end it early.
+
+The terminal command (`legion` or `legion.cmd` in `~/.local/bin`, or under `LEGION_BIN`) is also protected when it is
+named through `$HOME` or `%USERPROFILE%`, after a `cd` into that folder, or from inside it. Plain readers stay silent. A
+name or folder that cannot be read asks.
+
 | ID | Rule | Result |
 |---|---|---|
 | G1 | Write anywhere in `<legion home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$LEGION_HOME` or a bash escape; the home is `LEGION_HOME`, else `~/.legion` | block |
 | G2 | A writing command with a wildcard path (a shell expansion counts: `{a,b}`, `{1..3}`, `$'..'`, `$(..)`, backticks, except a variable set to one plain `mktemp` call such as `d=$(mktemp -d)`, unless `mktemp` appears elsewhere in the command) anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead. It blocks when the path names `.legion`, when a part other than a bare `*` can match that name (`~/.le*/python`, `$HOME/.le*/python`), when the wildcard is in a path that names `.claude/` (`~/.claude/*`), or when a `~` or absolute path can match Legion's folder (`~/*/python`). Otherwise it asks (`$HOME/*/python`, `cd ~ && cp x */python`, `~/.cl*/settings.json`) | block, or ask |
-| G3 | `legion security <mode>` (also `legion.cmd`, `python -m installer.legion_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `legion` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`, backticks or parentheses) asks, because its target can't be read. Writes to the terminal shim (`~/.local/bin/legion`, `legion.cmd`, or under `LEGION_BIN`) are blocked like Legion's folder | block, or ask |
+| G3 | `legion security <mode>` (also `legion.cmd`, `python -m installer.legion_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `legion` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`, backticks or parentheses) asks, because its target can't be read. `$?` is only a number, so it does not count when `legion security` is given no mode and no `xargs` or `parallel` can add one. Writes to the terminal shim (`~/.local/bin/legion`, `legion.cmd`, or under `LEGION_BIN`) are blocked like Legion's folder | block, or ask |
 | G4 | Running `install.sh` or `install.ps1` (also `python -m installer`, through `sh`, `bash -c`, `sudo`, `env`) with `--security automatic` or `sandboxed` (any unambiguous prefix; a single dash only for `install.ps1`). A mode with `$`, backticks, `%` or `{` in it asks too, because it cannot be read | ask |
 | G5 | A file tool (Write, Edit, MultiEdit, NotebookEdit) that writes a `.jsonl` under the `projects` folder of a Claude config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`). Markdown there, such as a project memory file, stays writable | block |
 | G6 | A shell command that names a `.jsonl` and is not only plain readers, and either names the Claude projects folder (`.claude/projects`, `CLAUDE_CONFIG_DIR`, or its resolved path in any slash style and case; a Git Bash path `/d/x` counts as `d:/x`), or runs in the Claude config folder or below (the working folder, or a `cd` target). A `cd` target that is not expanded and names `.claude` or `CLAUDE_CONFIG_DIR` also asks. A project's own `.claude` folder may ask too | ask |
@@ -123,6 +136,11 @@ The user's latest typed message approves a check only when all of these hold. An
 The block message tells Claude to send that question as its own message, with nothing before it. If Legion asks again,
 the user replies again with the new code. Each check needs its own message: two checks in one message cannot both be
 approved by one reply, because each reply names one id and the question must start the text.
+
+When the newest reply was a yes that did not count, the next question ends with one line that says why: it was typed in another chat
+and passed on, the whole check was not shown before it, its code was for another check or already used, it held more than the yes and
+the code, or Claude Code did not mark it as typed. The line comes after the question, so the text still starts with it. It is only
+information: it never approves anything, and if the reason cannot be read there is no line.
 
 A chat yes runs that one call once, for the same two minutes as Run once. It never saves a rule. The once-token is
 written first, so a parallel guard of the same call finds it; then the check is spent (its record is deleted, or marked

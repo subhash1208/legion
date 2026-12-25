@@ -25,11 +25,12 @@ def same_name(plugin_id: str, installed_ids: set[str]) -> str | None:
 
 
 def same_source(a: str, b: str) -> bool:
-    """Whether two sources name the same repo or folder; a pinned branch (#ref) is ignored."""
+    """Whether two sources name the same repo or folder (Legion's two addresses are one); a pinned branch (#ref) is ignored."""
     def norm(s: str) -> str:
         s = update_check.split_ref(s.strip())[0].replace('\\', '/').rstrip('/').lower()
         s = re.sub(r'^https://github\.com/', '', s)
-        return s[:-4] if s.endswith('.git') else s
+        s = s[:-4] if s.endswith('.git') else s
+        return update_check.OWN_REPOS[0] if s in update_check.OWN_REPOS else s
     return norm(a) == norm(b)
 
 

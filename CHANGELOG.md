@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1
+
+- When a typed `yes` does not count, Legion says why, for example that it was typed in another chat.
+- Claude is told to show Legion's whole question every time, not only its new code.
+- When a tool wants to run code, Legion's question shows the code, and "Run once" fits only that code.
+- Fewer false alarms: text about Legion in a pull request, release or commit message, and `legion security` followed by an exit-code check.
+- Legion's own terminal command is protected in more spellings, such as after `cd` into its folder.
+- `legion update` can follow Legion if its plugin name or GitHub address changes later.
+
 ## 0.8.0
 
 - A typed `yes` plus the code works in project threads again, after Claude Code changed how it records replies.

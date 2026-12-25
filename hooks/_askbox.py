@@ -212,9 +212,12 @@ def target_of(tool, args):
     if tool in SHELL:
         return args.get("command") or ""
     path = args.get("file_path") or args.get("notebook_path") or args.get("path") or args.get("url")
-    if isinstance(path, str) and path:
-        return f"{tool} {path}"
-    return f"{tool} {json.dumps(args, sort_keys=True, ensure_ascii=False)}"
+    # a tool that runs code at a path must show the code, and an approval must fit only that code
+    runs = tool not in ("Read", "Write", "Edit", "NotebookEdit") and any(args.get(k) for k in ("code", "script", "command", "cmd"))
+    everything = json.dumps(args, sort_keys=True, ensure_ascii=False)
+    if isinstance(path, str) and path:  # the path goes first, so long code cannot push it out of the question
+        return f"{tool} {path} {everything}" if runs else f"{tool} {path}"
+    return f"{tool} {everything}"
 
 
 def _rules(entry):
@@ -334,7 +337,8 @@ def hold(reason, tool, args, data):
     if not once and approved(asks.read_store(home), project, session, tool, target) or asks.take_once(home, project, target):
         return None
     pending = asks.fresh_pending(home, project, session, tool, target)
-    match = _chat_yes.approved(data.get("transcript_path"), pending) if pending else None  # the user typed "yes <id>" in the chat
+    why = []
+    match = _chat_yes.approved(data.get("transcript_path"), pending, why) if pending else None  # the user typed "yes <id>" in the chat
     if match:
         asks.make_once(home, project, target)  # written first, so a parallel guard of this call finds the token
         if asks.spend_pending(home, match["id"]):
@@ -346,9 +350,11 @@ def hold(reason, tool, args, data):
                                      "reason": reason, "created": asks.now_iso(), "stage": 0, **({"once": True} if once else {})})
     box = json.dumps(ask_box(record), separators=(",", ":"), ensure_ascii=False)
     pid = record["id"]
-    chat = (' If you do not have the AskUserQuestion tool, send the user exactly the text below as its own message, word for word, '
-            'with nothing before it, and end your turn. '
-            f'Run the same call again only after they reply yes {pid}.\n\n{_chat_yes.question(pid, reason, tool, target)}')
+    refused = "".join(f"\nYour last yes did not count: {sentence}" for sentence in why)  # after the check, so it still starts the post
+    chat = (' If you do not have the AskUserQuestion tool, post ALL of the text below as one message, word for word, starting with '
+            '"Legion check", with nothing before it. Do this every time Legion asks, also after a yes that did not count. '
+            'A yes to a code shown without the whole check is refused. Then end your turn. '
+            f'Run the same call again only after they reply yes {pid}.\n\n{_chat_yes.question(pid, reason, tool, target)}{refused}')
     return (f"Legion check: {reason}. Ask the user before running this. Call AskUserQuestion with exactly this input, "
             f"unchanged, then do what they chose: {box}{chat}")
 

@@ -9,6 +9,10 @@ import sys
 TOO_COMPLEX = ("Legion could not read the whole command (it is too long or too deeply nested), so it is asking you. "
                "Check all of it before you allow it")
 SHORT_COMMAND = 5000  # a command this short is always read in full, so brackets inside quotes cannot skip the reading
+# The terminal command, under its name now and the one a later version gives it. For block and ask checks only: never allow by it.
+CLI_NAMES = ("legion", "solis")
+CLI_NAME = rf"(?:{'|'.join(CLI_NAMES)})"
+PROGRAMS = tuple(n + suffix for n in CLI_NAMES for suffix in ("", ".cmd"))
 
 
 def too_complex(command, length, nesting=100, separators=None):

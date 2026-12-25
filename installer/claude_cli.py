@@ -1,6 +1,7 @@
 """The only place that knows the claude command line. Reads never raise; changes return a Result."""
 from __future__ import annotations
 import json
+from pathlib import Path
 
 from .runner import Result, Runner
 
@@ -24,10 +25,15 @@ class ClaudeCli:
 
     def marketplace_names_or_none(self) -> set[str] | None:
         """Marketplace names, or None when the list call failed or its output is unreadable."""
+        found = self.marketplace_folders_or_none()
+        return None if found is None else set(found)
+
+    def marketplace_folders_or_none(self) -> dict[str, str] | None:
+        """Marketplace name -> the folder holding its files ('' when not given), or None like marketplace_names_or_none."""
         r = self.run.run(['claude', 'plugin', 'marketplace', 'list', '--json'])
         try:
-            return {str(x['name']) for x in json.loads(r.out)} if r.code == 0 else None
-        except (ValueError, KeyError, TypeError):
+            return {str(x['name']): str(x.get('installLocation') or '') for x in json.loads(r.out)} if r.code == 0 else None
+        except (ValueError, KeyError, TypeError, AttributeError):
             return None
 
     def marketplace_sources(self) -> dict[str, str]:
@@ -38,6 +44,16 @@ class ClaudeCli:
                     for x in json.loads(r.out)} if r.code == 0 else {}
         except (ValueError, KeyError, TypeError):
             return {}
+
+    @staticmethod
+    def offers(folder: str, plugin: str) -> bool:
+        """True when the marketplace.json in folder lists the plugin; anything unreadable counts as no."""
+        if not folder: return False
+        try:
+            data = json.loads((Path(folder) / '.claude-plugin' / 'marketplace.json').read_text(encoding='utf-8'))
+            return any(p['name'] == plugin for p in data['plugins'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
 
     def marketplace_add(self, source: str) -> Result:
         return self.run.run(['claude', 'plugin', 'marketplace', 'add', source, '--scope', 'user'], changes=True)
