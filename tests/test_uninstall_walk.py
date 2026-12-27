@@ -101,6 +101,17 @@ class WalkParts(Sandbox):
         self.assertIn('Left: marketplace legion (a plugin from it could not be removed).', lines)
         self.assertNotIn(['claude', 'plugin', 'marketplace', 'remove', 'legion'], fake.mutations)
 
+    def test_plugin_already_moved_away_counts_as_removed_and_marketplace_goes(self):
+        self.record(plugins=['legion@legion'], marketplaces=['legion'])
+        gone = 'Plugin "legion@legion" not found in installed plugins'
+        fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'],
+                          errors=[(('claude', 'plugin', 'uninstall', 'legion@legion'), gone)])
+        parts, _ = self.build(fake)
+        lines = parts[0].remove()
+        self.assertIn('Removed: plugin legion@legion.', lines)
+        self.assertFalse([line for line in lines if line.startswith('Could not')])
+        self.assertIn(['claude', 'plugin', 'marketplace', 'remove', 'legion'], fake.mutations)
+
     def test_solis_plugin_is_removed_before_its_helpers(self):
         self.record(plugins=['ponytail@legion', 'solis@legion'])
         fake = FakeClaude(plugins=['ponytail@legion', 'solis@legion'])

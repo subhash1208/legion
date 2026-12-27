@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.2
+
+- The old plugin names `legion` and `legion-full` are gone from the plugin list. It shows `solis`, `solis-full` and the helper plugins.
+- An install that still has the old `legion` or `legion-full` plugin is moved to `solis` or `solis-full` by Claude Code itself at its next update.
+- **Solis on claude.ai:** if you still have the `legion` plugin there, make sure `solis` is added, then remove `legion`; otherwise an old copy can come back on your computer.
+- Uninstall no longer reports a problem when Claude Code has already removed the old plugin.
+
 ## 0.9.1
 
 - Solis has new addresses on GitHub: `subhash1208/legion-solis` for its code and `subhash1208/legion-marketplace` for the list Claude Code installs from. The first address, `subhash1208/legion`, keeps working.

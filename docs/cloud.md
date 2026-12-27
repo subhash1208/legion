@@ -8,7 +8,7 @@ Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup st
 
 **Project threads (tested 2026-12-22, with the marketplace's first address, `subhash1208/legion`):** an ordinary cloud session needs only the setup script below. A project thread needs the setup script and Solis added on claude.ai too: open Customize, then Plugins, add the marketplace `subhash1208/legion-marketplace`, then add the `solis` plugin. Adding `ponytail`, `property-based-testing` and `mutation-testing` too is optional and makes Solis better. With only the script, the plugin and its guards are off in threads.
 
-**Did you add the `legion` plugin on claude.ai before?** Add the `solis` plugin there first, then remove the `legion` plugin, not the marketplace of the same name. The `legion` plugin is empty from version 0.9.0, so until `solis` is added, project threads can be without safety checks.
+**Did you add the `legion` plugin on claude.ai before?** Add the `solis` plugin there first, then remove the `legion` plugin, not the marketplace of the same name. `legion` is the old name and its last versions are empty, so until `solis` is added, project threads can be without safety checks.
 
 In a thread, Solis asks in the chat when it needs your OK. Reply `yes` plus the check's code (for example `yes 5c5d`) to run that one call. If Solis asks again, reply again with the new code.
 
@@ -75,7 +75,7 @@ If the install fails, the cloud session will not start, or it starts without Sol
 
 `solis update` is not for the cloud. Claude Code reuses the prepared computer for about two days, so a new Solis version may not show up at once. To update now:
 
-1. Change the setup script. Adding a first line such as `# Solis 0.9.1` is enough.
+1. Change the setup script. Adding a first line such as `# Solis 0.9.2` is enough.
 2. Save it.
 3. Start a **new** session or thread.
 4. Check the version: ask Claude to run `claude plugin list`.

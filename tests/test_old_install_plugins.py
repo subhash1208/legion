@@ -1,4 +1,4 @@
-"""B3 and B4: an old legion plugin left installed is updated, never removed; a same-name note only when Solis itself is not installed."""
+"""B3 and B4: an old legion plugin left installed is never updated or removed; a same-name note only when Solis itself is not installed."""
 import unittest
 
 from fake_claude import FakeClaude
@@ -7,37 +7,55 @@ from test_plugins_step import go
 
 OLD = ('legion@legion', 'legion-full@legion')
 UPDATE = ['claude', 'plugin', 'update']
+UNINSTALL = ['claude', 'plugin', 'uninstall']
 
 
-class OldPluginsUpdated(unittest.TestCase):
-    def test_each_old_plugin_still_installed_is_updated_and_none_is_removed(self):
+def calls_with(f, prefix):
+    return [c for c in f.calls if c[:len(prefix)] == prefix]
+
+
+class OldPluginsLeftAlone(unittest.TestCase):
+    def test_each_old_plugin_still_installed_gets_no_update_and_no_uninstall(self):
         for old in OLD:
             with self.subTest(old=old):
                 f = FakeClaude(plugins=['solis@legion', old], marketplaces=['legion'])
                 o, _ = go(f)
-                self.assertEqual([m for m in f.mutations if m[:3] == UPDATE], [[*UPDATE, old]])
-                self.assertFalse([m for m in f.mutations if m[:3] == ['claude', 'plugin', 'uninstall']])
+                self.assertEqual(calls_with(f, UPDATE), [])
+                self.assertEqual(calls_with(f, UNINSTALL), [])
                 self.assertIn(old, f.plugins)
                 self.assertNotEqual(o.status, Status.FAILED)
 
-    def test_old_plugin_not_installed_is_not_touched(self):
-        f = FakeClaude(plugins=['solis@legion'], marketplaces=['legion'])
-        go(f)
-        self.assertEqual([m for m in f.mutations if m[:3] == UPDATE], [])
+    def test_old_plugin_adds_no_word_to_the_message(self):
+        for old in OLD:
+            with self.subTest(old=old):
+                with_old, _ = go(FakeClaude(plugins=['solis@legion', old], marketplaces=['legion']))
+                without, _ = go(FakeClaude(plugins=['solis@legion'], marketplaces=['legion']))
+                self.assertEqual((with_old.status, with_old.message), (without.status, without.message))
 
-    def test_failed_old_update_is_a_note_and_the_step_still_succeeds(self):
+    def test_fresh_solis_install_beside_an_old_plugin_leaves_the_old_one_alone(self):
+        f = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
+        o, _ = go(f)
+        self.assertIn('solis@legion', f.plugins)
+        self.assertIn('legion@legion', f.plugins)
+        self.assertEqual(calls_with(f, UPDATE), [])
+        self.assertEqual(calls_with(f, UNINSTALL), [])
+        self.assertNotEqual(o.status, Status.FAILED)
+
+    def test_old_plugin_update_failure_is_never_tried_so_no_note_appears(self):
         f = FakeClaude(plugins=['solis@legion', 'legion@legion'], marketplaces=['legion'],
                        fail=[(*UPDATE, 'legion@legion')])
         o, _ = go(f)
+        self.assertEqual(calls_with(f, UPDATE), [])
         self.assertNotEqual(o.status, Status.FAILED)
-        self.assertIn('The old legion plugin could not be updated, so questions may come twice. '
-                      'Run: claude plugin update legion@legion', o.message)
+        self.assertNotIn('could not be updated', o.message)
 
-    def test_no_old_update_when_solis_itself_failed_to_install(self):
+    def test_solis_install_failure_still_removes_nothing(self):
         f = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'], fail=[('claude', 'plugin', 'install', 'solis@legion')])
         o, _ = go(f)
         self.assertEqual(o.status, Status.FAILED)
-        self.assertEqual([m for m in f.mutations if m[:3] == UPDATE], [])
+        self.assertEqual(calls_with(f, UPDATE), [])
+        self.assertEqual(calls_with(f, UNINSTALL), [])
+        self.assertIn('legion@legion', f.plugins)
 
 
 class SameNameNote(unittest.TestCase):

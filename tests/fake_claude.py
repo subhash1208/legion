@@ -14,8 +14,10 @@ SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}  # for legion the present ad
 
 class FakeClaude(Runner):
     def __init__(self, plugins=(), marketplaces=(), mcps=(), fail=(), node='v24.0.0', garbage=False, sources=None, mise_node=None,
-                 commands=None, refs=None):
+                 commands=None, refs=None, errors=()):
         self.plugins, self.marketplaces, self.mcps = list(plugins), list(marketplaces), list(mcps)
+        # (argv prefix, stderr text) pairs: that command exits 1 with the given text
+        self.errors = [(tuple(p), text) for p, text in errors]
         # marketplace name -> source it points to; names not given default to their real public source
         self.sources = dict(sources or {})
         # marketplace name -> the #ref it was added with; list --json shows "ref" only for these
@@ -34,6 +36,8 @@ class FakeClaude(Runner):
         self.calls.append(argv)
         if changes: self.mutations.append(argv)
         if any(tuple(argv[:len(f)]) == f for f in self.fail): return Result(1, '', 'failed on purpose')
+        for prefix, text in self.errors:
+            if tuple(argv[:len(prefix)]) == prefix: return Result(1, '', text)
         exe, rest = argv[0], argv[1:]
         if argv == ['mise', 'which', 'node']:
             return Result(0, self.mise_node[0] + '\n', '') if self.mise_node else Result(127, '', 'mise not found')

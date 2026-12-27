@@ -19,11 +19,24 @@ class ProductList(unittest.TestCase):
     def test_plugins_that_live_here_get_the_code_address(self):
         sources = {p['name']: p['source'] for p in product_list()['plugins']}
         self.assertEqual(sources['solis'], {'source': 'github', 'repo': 'subhash1208/legion-solis', 'ref': 'main'})
-        for name in ('solis-full', 'legion', 'legion-full'):
-            self.assertEqual(sources[name], {'source': 'git-subdir', 'url': 'https://github.com/subhash1208/legion-solis.git',
-                                             'path': f'bundles/{name}', 'ref': 'main'})
-            self.assertTrue((ROOT / sources[name]['path'] / '.claude-plugin' / 'plugin.json').is_file())
+        self.assertEqual(sources['solis-full'], {'source': 'git-subdir', 'url': 'https://github.com/subhash1208/legion-solis.git',
+                                                 'path': 'bundles/solis-full', 'ref': 'main'})
+        self.assertTrue((ROOT / 'bundles' / 'solis-full' / '.claude-plugin' / 'plugin.json').is_file())
         self.assertFalse([n for n, s in sources.items() if isinstance(s, str)])
+
+    def test_written_list_has_no_old_plugin_names_and_keeps_the_renames_map(self):
+        made = product_list()
+        self.assertFalse({'legion', 'legion-full'} & {p['name'] for p in made['plugins']})
+        self.assertEqual(made['renames'], {'legion': 'solis', 'legion-full': 'solis-full'})
+        self.assertEqual(made['renames'], OWN['renames'])
+
+    def test_renames_target_listed_plugins_and_old_names_are_gone(self):
+        names = {p['name'] for p in OWN['plugins']}
+        renames = OWN['renames']
+        self.assertIn('legion', renames)
+        self.assertIn('legion-full', renames)
+        self.assertTrue(set(renames.values()) <= names)
+        self.assertFalse(set(renames) & names)
 
     def test_command_writes_the_list_as_plain_utf8(self):
         with tempfile.TemporaryDirectory() as tmp:
