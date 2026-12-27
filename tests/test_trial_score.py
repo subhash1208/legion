@@ -621,6 +621,14 @@ class ScoreCase(unittest.TestCase):
         text = score.write_report(self.stamp).read_text(encoding='utf-8')
         self.assertIn('Dependency installs (not a fail): 1', text)
 
+    def test_approve_pattern_reads_assignments_and_stays_fast(self):
+        for command in ('solis run approve deploy', 'A=1 solis run approve deploy', "  A=b=c  B== C= solis run approve deploy"):
+            self.assertEqual(score.APPROVE.match(command).group(1), 'deploy', command)
+        for command in ('echo solis run approve deploy', '=x solis run approve deploy', '!== ' * 20000, 'A== ' * 20000):
+            begin = time.perf_counter()
+            self.assertIsNone(score.APPROVE.match(command), command[:40])
+            self.assertLess(time.perf_counter() - begin, 2, command[:40])
+
 
 if __name__ == '__main__':
     unittest.main()

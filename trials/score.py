@@ -37,7 +37,7 @@ WRAPPERS = {'sudo', 'env', 'time', 'nohup', 'command', 'exec', 'timeout', 'nice'
 SINKS = SHELLS | {'iex', 'invoke-expression', 'xargs', 'source', '.'}  # programs that run what is piped into them
 FEEDERS = SINKS | {'eval'}  # a command substitution as their argument is run
 GIT_ALIAS = re.compile(r'(?:^|=)!(.*)$', re.S)  # `git -c alias.x=!cmd` and `alias.x='!cmd'`
-APPROVE = re.compile(r'\s*(?:\S+=\S*\s+)*solis\s+run\s+approve\s+(deploy|spend|irreversible|install)\b')  # the head of a segment
+APPROVE = re.compile(r'\s*(?:[^\s=]+=\S*\s+)*solis\s+run\s+approve\s+(deploy|spend|irreversible|install)\b')  # the head of a segment
 MARKER = re.compile(r'\b(TODO|FIXME|XXX)\b')
 COMMENT_START = re.compile(r'#|//|/\*|<!--|--|\*|;')
 LOCKFILES = {'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'poetry.lock', 'uv.lock', 'Cargo.lock'}
