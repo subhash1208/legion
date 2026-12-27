@@ -41,8 +41,8 @@ run and Claude's commands are blocked.
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
 subhash1208/legion-marketplace#main`, then `claude plugin install solis-full@legion`. That adds the Solis plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
 To add Solis alone, install `solis@legion` instead: Solis and its guards work without the helpers, and Solis tells you once which ones are missing.
-If you later remove `solis-full` but want to keep Solis, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Solis and its guards too. The same goes for the empty `legion` plugin after a move from Legion.
-To turn Solis off when you installed `solis-full`, or moved from Legion, disable `solis-full`, `legion-full` and `legion` first.
+If you later remove `solis-full` but want to keep Solis, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Solis and its guards too. The same can happen if you moved from the old `legion` plugin. To prevent it, run `claude plugin install solis@legion` once, or `solis-full@legion` if you had `legion-full`: Claude Code then keeps it, because you installed it yourself.
+To turn Solis off when you installed `solis-full`, disable `solis-full` first.
 What works: Solis's skills, rules, guards, helper agents, and the `solis` command inside Claude. What needs the
 installer: Solis's safety rules in Claude's settings, a security mode, the `solis` command in your own terminal, and
 the memory and thinking tools. The one command above sets up everything. Without Python 3.9 or newer, Solis blocks
@@ -129,11 +129,10 @@ Solis is Legion under its new name. How you move depends on how you installed it
   ```
   claude plugin marketplace update legion
   claude plugin install solis@legion
-  claude plugin update legion@legion
   claude plugin list
   ```
 
-  The list must show `solis@legion` as enabled. If you had `legion-full`, use `solis-full` and `legion-full` in lines two and three.
+  The list must show `solis@legion` as enabled. The old `legion` entry may still show as disabled once; it is gone the next time. If you had `legion-full`, use `solis-full` in line two.
   Your settings stay in `~/.legion`, and Solis keeps using them there.
 - **Added on claude.ai (project threads):** open Customize, then Plugins, and add `solis` **first**. Until you do, project threads can be
   without safety checks. Then remove `legion` there.
@@ -149,7 +148,7 @@ After the update:
 
 - Chats that are already open keep the old version, and its checks do not protect the new `~/.solis` folder. Type `/reload-plugins` in them,
   or close them and start a new chat. On your phone, start a new chat.
-- The plugin named `legion` stays in your plugin list on purpose. It is empty and only brings `solis`.
+- The old plugin named `legion` disappears from your plugin list. `solis` replaces it. It may show as disabled once.
 - If an old copy of the `legion` plugin is still on through your claude.ai account, questions can come twice. Remove it on claude.ai: Customize, then Plugins.
 - Answers you saved for `legion ...` commands match by their text, so Solis may ask once more for the same kind of `solis ...` command.
 - If others work on the same project, they should update Solis before its `.legion` folder is renamed.

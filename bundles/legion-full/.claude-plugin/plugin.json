@@ -1,8 +1,0 @@
-{
-  "name": "legion-full",
-  "version": "0.9.1",
-  "description": "Legion is now Legion Solis. This bundle only brings Solis with its helper plugins.",
-  "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
-  "license": "Apache-2.0",
-  "dependencies": ["solis-full"]
-}

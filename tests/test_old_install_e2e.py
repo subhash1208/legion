@@ -94,14 +94,14 @@ class InstallFromOldHome(OldInstall):
         self.assertEqual(json.loads((self.solis / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
         self.assertFalse((self.home / '.solis.new-from-legion').exists())
 
-    def test_plugins_are_updated_and_none_is_removed(self):
+    def test_old_plugins_are_kept_and_never_updated_or_removed(self):
         self.build_old()
         fake = self.fake()
         self.install(fake)
         self.assertIn('solis@legion', fake.plugins)
         for old in OLD_PLUGINS: self.assertIn(old, fake.plugins)
-        self.assertEqual([m for m in fake.mutations if m[:3] == UPDATE], [[*UPDATE, p] for p in OLD_PLUGINS])
-        self.assertEqual([m for m in fake.mutations if m[:3] == ['claude', 'plugin', 'uninstall']], [])
+        self.assertEqual([c for c in fake.calls if c[:3] == UPDATE and c[3] in OLD_PLUGINS], [])
+        self.assertEqual([c for c in fake.calls if c[:3] == ['claude', 'plugin', 'uninstall']], [])
 
     def test_agents_and_commands_follow_the_new_folder(self):
         self.build_old()
@@ -141,7 +141,7 @@ class InstallFromOldHome(OldInstall):
         self.assertEqual(snapshot(self.home), before)
         self.assertEqual((fake.plugins, fake.mcps), (plugins, mcps))
         self.assertEqual(len(set(fake.plugins)), len(fake.plugins))
-        self.assertEqual([m for m in fake.mutations if m[:3] != UPDATE], [])
+        self.assertEqual(fake.mutations, [])
 
     def test_failed_copy_goes_on_with_the_old_folder_and_a_later_run_finishes_the_move(self):
         self.build_old()

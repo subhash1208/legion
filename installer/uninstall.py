@@ -54,7 +54,9 @@ def _plugins(cli: ClaudeCli, rec: dict) -> tuple[Part | None, list[str]]:
     def remove() -> list[str]:
         out, failed = [], set()
         for pid in ours:
-            if cli.plugin_uninstall(pid).code == 0: out.append(f'Removed: plugin {pid}.')
+            r = cli.plugin_uninstall(pid)
+            # Claude Code can have renamed the old plugin away on its own update since the list was read
+            if r.code == 0 or 'not found in installed plugins' in f'{r.err}\n{r.out}': out.append(f'Removed: plugin {pid}.')
             else:
                 failed.add(pid)
                 out.append(f'Could not: remove plugin {pid}. Run: claude plugin uninstall {pid} --scope user')

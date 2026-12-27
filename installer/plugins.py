@@ -10,7 +10,6 @@ from .paths import claude_home, solis_home
 from .steps import Context, Outcome, Status, Step
 
 DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(encoding='utf-8'))
-OLD_PLUGINS = ('legion@legion', 'legion-full@legion')
 
 
 def plan(installed_ids: set[str], marketplaces: set[str] | None, wanted: list[str]) -> tuple[list[str], list[str]]:
@@ -63,15 +62,6 @@ def offer_auto_update(ctx: Context, source: str) -> str:
         return f'Could not turn on automatic updates ({e}). You can turn them on in Claude Code: /plugin, Marketplaces, legion.'
     return ('Automatic updates are on: Claude Code downloads new Solis versions in the background. '
             'After one arrives, ask Claude to update Solis, or run solis update in your own terminal, to refresh the solis command.')
-
-
-def update_old(cli: ClaudeCli, present: set[str]) -> list[str]:
-    """Update the old legion plugins still installed. They are never removed: an old copy from claude.ai would come back."""
-    notes = []
-    for pid in OLD_PLUGINS:
-        if pid in present and cli.plugin_update(pid).code != 0:
-            notes.append(f'The old legion plugin could not be updated, so questions may come twice. Run: claude plugin update {pid}')
-    return notes
 
 
 def move_note(source: str, moved: bool, why: str, dry_run: bool) -> str:
@@ -149,9 +139,6 @@ def step_plugins(ctx: Context) -> Outcome:
     if failed or wrong:
         msg = [f'could not add {", ".join(failed)}. Run the installer again to retry.'] if failed else []
         return Outcome(Status.FAILED, '\n'.join([*msg, *(f'{w}.' for w in wrong), *notes]))
-    present = cli.plugin_ids()
-    if not opts.dry_run and 'solis@legion' in present:
-        notes += update_old(cli, present)
     auto = offer_auto_update(ctx, in_use)
     if auto: notes.append(auto)
     msg = [f'{"Would install" if ctx.options.dry_run else "Installed"} {len(todo)} plugin(s): {", ".join(todo)}.'] if todo else []

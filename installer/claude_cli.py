@@ -61,9 +61,6 @@ class ClaudeCli:
     def plugin_install(self, plugin_id: str) -> Result:
         return self.run.run(['claude', 'plugin', 'install', plugin_id, '--scope', 'user'], changes=True)
 
-    def plugin_update(self, plugin_id: str) -> Result:
-        return self.run.run(['claude', 'plugin', 'update', plugin_id], changes=True)
-
     def mcp_exists(self, name: str) -> bool:
         # verified 2026-12-03 on claude 2.1.334: `claude mcp get <unknown>` exits 1, so the exit code is enough
         return self.run.run(['claude', 'mcp', 'get', name]).code == 0
