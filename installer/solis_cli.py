@@ -200,10 +200,10 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
     markets = cli.marketplace_folders_or_none()  # None: the list call failed, so do not guess
     if markets is not None and 'legion' not in markets:
         installer = 'powershell -ExecutionPolicy Bypass -File install.ps1' if os.name == 'nt' else 'sh install.sh'
-        print("Solis's marketplace is not in Claude Code any more, so there is nothing to update.")
-        print('Install Solis again from a fresh copy (your settings in ~/.solis are kept):')
-        print('  git clone --depth 1 --branch main https://github.com/subhash1208/legion')
-        print('  cd legion')
+        print("Claude Code does not use Solis's marketplace: it is gone, or its saved address does not match. So there is nothing to update from.")
+        print('To repair that, install Solis again from a fresh copy (your settings in ~/.solis are kept):')
+        print('  git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis')
+        print('  cd legion-solis')
         print(f'  {installer}')
         return 1
     r = runner.run(['claude', 'plugin', 'marketplace', 'update', 'legion'], changes=True)
@@ -229,7 +229,8 @@ def _update_from(env, runner: Runner, plugin_id: str, call, inside: bool, force:
         print('Could not find the updated Solis plugin. Run the installer from a fresh download instead (docs/install.md).')
         return 1
     new = plugin_version(root)
-    if not force and new and new == installed_version(solis_home(env)):
+    if (not force and new and new == installed_version(solis_home(env))  # an older marketplace address is moved by the installer
+            and not plugins.outdated(plugins.with_branch(env, cli.marketplace_sources().get('legion', '')), plugins.DATA['legion_marketplace_source'])):
         print(f'Solis is already up to date ({new}). To run the installer anyway: solis update --force')
         return 0
     cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']

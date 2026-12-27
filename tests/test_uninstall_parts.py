@@ -3,7 +3,7 @@ Nothing here prompts, prints or reads the real home: every folder is under a tem
 import copy, shutil, tempfile, unittest
 from pathlib import Path
 
-from installer import command, floor, plugins, projects, routing_apply, security
+from installer import command, floor, marketplace, plugins, projects, routing_apply, security
 
 KEY = floor.FORK_KEY
 RULES = ['Bash(rm -rf /)', 'Edit(/x)']
@@ -104,19 +104,19 @@ class SecurityRestoreTest(Temp):
 class PluginsRemoveTest(Temp):
     REPO = 'subhash1208/legion'
 
-    def test_unmerge_auto_update_removes_solis_and_keeps_other_marketplaces(self):
+    def test_without_entry_removes_solis_and_keeps_other_marketplaces(self):
         before = {'extraKnownMarketplaces': {'other': {'source': {'source': 'github', 'repo': 'a/b'}}}}
-        merged, _ = plugins.merge_auto_update(before, self.REPO)
-        self.assertEqual(plugins.unmerge_auto_update(merged), (before, True))
+        merged, _ = plugins.merge_auto_update(before, marketplace.github_source(self.REPO))
+        self.assertEqual(marketplace.without_entry(merged), (before, True))
 
-    def test_unmerge_auto_update_drops_emptied_marketplaces(self):
-        merged, _ = plugins.merge_auto_update({}, self.REPO)
-        self.assertEqual(plugins.unmerge_auto_update(merged), ({}, True))
+    def test_without_entry_drops_emptied_marketplaces(self):
+        merged, _ = plugins.merge_auto_update({}, marketplace.github_source(self.REPO))
+        self.assertEqual(marketplace.without_entry(merged), ({}, True))
 
-    def test_unmerge_auto_update_absent_or_odd_changes_nothing(self):
+    def test_without_entry_absent_or_odd_changes_nothing(self):
         for s in ({}, {'extraKnownMarketplaces': []}, {'extraKnownMarketplaces': {'other': {}}}):
             with self.subTest(s=s):
-                self.assertEqual(plugins.unmerge_auto_update(s), (s, False))
+                self.assertEqual(marketplace.without_entry(s), (s, False))
 
 
 class RoutingRemoveTest(Temp):

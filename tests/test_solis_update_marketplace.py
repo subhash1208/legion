@@ -11,10 +11,10 @@ from installer.runner import Result
 from test_solis_update import LIST, MARKET, MARKETS, UPDATE, Scripted, Tty, on
 
 NOTICE = [
-    "Solis's marketplace is not in Claude Code any more, so there is nothing to update.",
-    'Install Solis again from a fresh copy (your settings in ~/.solis are kept):',
-    '  git clone --depth 1 --branch main https://github.com/subhash1208/legion',
-    '  cd legion',
+    "Claude Code does not use Solis's marketplace: it is gone, or its saved address does not match. So there is nothing to update from.",
+    'To repair that, install Solis again from a fresh copy (your settings in ~/.solis are kept):',
+    '  git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis',
+    '  cd legion-solis',
 ]
 
 

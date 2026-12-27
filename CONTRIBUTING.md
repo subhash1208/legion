@@ -21,7 +21,7 @@ when you open one. main only receives releases from develop.
 Community plugins are pinned to a reviewed commit in `.claude-plugin/marketplace.json`. To move one:
 run `python tools/plugin_pins.py check`, read the compare link for that plugin, and only if the changes
 are fine run `python tools/plugin_pins.py bump <plugin> <sha>`. Pins never move on their own.
-See `docs/pinned-plugins.md`.
+Users get the new pin once the maintainer brings it to the product list after a release. See `docs/pinned-plugins.md`.
 
 ## Testing the installer
 Never run it against your real settings. Point it at temp folders and preview first:

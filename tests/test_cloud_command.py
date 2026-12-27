@@ -62,7 +62,7 @@ class CloudCommand(unittest.TestCase):
             'Paste these lines into the "Setup script" box of your cloud environment (claude.ai/code, New, Environments):',
             '',
             'rm -rf /tmp/legion',
-            'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion',
+            'git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis /tmp/legion',
             'sh /tmp/legion/install.sh --cloud --profile agent_name=Hex --profile user_name=Sam --profile address=boss'
             ' --profile plan=pro --profile approvals=needed --security automatic',
         ]) + '\n')

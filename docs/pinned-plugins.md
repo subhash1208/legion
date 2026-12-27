@@ -21,3 +21,5 @@ From https://code.claude.com/docs/en/plugins/marketplace-reference.md ("Plugin s
 
 ## Moving a pin
 `python tools/plugin_pins.py check`, read each compare link, then `python tools/plugin_pins.py bump <plugin> <sha>`.
+Users get their list from `subhash1208/legion-marketplace`, so after the release a moved pin goes there too, with `tools/product_list.py`: see
+"After each release" in [release-checklist.md](release-checklist.md#after-each-release).

@@ -9,7 +9,7 @@ An agentic crew setup that takes one prompt to production.
 *One prompt. A legion of agents.* · *No team? No problem.*
 
 ## Install
-Get the code: `git clone --branch main https://github.com/subhash1208/legion` (or download [the main branch as a ZIP](https://github.com/subhash1208/legion/archive/refs/heads/main.zip) and unpack it), then open a terminal in that folder.
+Get the code: `git clone --branch main https://github.com/subhash1208/legion-solis` (or download [the main branch as a ZIP](https://github.com/subhash1208/legion-solis/archive/refs/heads/main.zip) and unpack it), then open a terminal in that folder.
 
 Run the one-command installer from that folder. It sets up everything (Python, Node, helper
 plugins, safety rules, security mode):
@@ -23,7 +23,7 @@ checks block actions and the plugin is no use:
 On Windows, install Git first. Without Git Bash (it comes with Git), Solis's checks cannot run and Claude's commands are blocked.
 
 ```
-claude plugin marketplace add subhash1208/legion#main
+claude plugin marketplace add subhash1208/legion-marketplace#main
 claude plugin install solis-full@legion
 ```
 
@@ -105,7 +105,7 @@ Check on it any time with `solis run status`. Other commands: `solis run start`,
 ## What Solis changes on your computer
 - **Claude settings** (`settings.json` in your Claude folder): safety rules, the helper setting (`CLAUDE_CODE_FORK_SUBAGENT`, so helpers finish before Claude carries on), your security mode, and the main model and effort once you pick a plan. Solis keeps a backup copy first.
 - **Agent files** in `~/.claude/agents`: the `solis-*.md` files. Your own agent files are never touched.
-- **Plugins and marketplaces**: Solis's marketplace (`subhash1208/legion`) and Claude's official one (`anthropics/claude-plugins-official`), with the plugins Solis, Context7, security-guidance, ponytail, property-based-testing and mutation-testing. `--with` adds superpowers and pstack.
+- **Plugins and marketplaces**: Solis's marketplace (`subhash1208/legion-marketplace`, which gets Solis from `subhash1208/legion-solis`) and Claude's official one (`anthropics/claude-plugins-official`), with the plugins Solis, Context7, security-guidance, ponytail, property-based-testing and mutation-testing. `--with` adds superpowers and pstack.
 - **Automatic updates**, only if you accept them: Solis's marketplace entry in your Claude settings is set to update itself.
 - **Programs, only when missing**: Git, mise and Claude Code (on Windows, Git and mise come through winget). Through mise: Node 26 and Python 3.14.
 - **The `solis` command**: a copy of Solis's code in `~/.solis/app` and the command in `~/.local/bin`. That folder is put on your PATH: in your shell profile on macOS, Linux and WSL2; in your Windows user Path when Claude Code is in it.
@@ -140,8 +140,8 @@ Full setup: run `solis uninstall` in your own terminal, not inside Claude, and c
 Plugin only: clone the repo, then run the uninstaller from the clone (use `python3` on macOS and Linux):
 
 ```
-git clone --depth 1 --branch main https://github.com/subhash1208/legion
-cd legion
+git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis
+cd legion-solis
 python -m installer.solis_cli uninstall
 ```
 

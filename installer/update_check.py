@@ -8,9 +8,9 @@ from .floor import write_json_atomic
 from .routing_apply import _parse, _version
 
 URL = 'https://raw.githubusercontent.com/{repo}/{ref}/.claude-plugin/plugin.json'
-# Solis's own address and the one it is renamed to later; both count as the same source
-OWN_REPOS = ('subhash1208/legion', 'subhash1208/legion-solis')
-TIMEOUT = 2  # seconds for the whole check, both addresses together
+# where Solis's marketplace is or was: the first address, the code's present one and the product list; all count as one source
+OWN_REPOS = ('subhash1208/legion', 'subhash1208/legion-solis', 'subhash1208/legion-marketplace')
+TIMEOUT = 2  # seconds
 DAY = 24 * 60 * 60
 OFF_VARS = ('SOLIS_NO_UPDATE_CHECK', 'LEGION_NO_UPDATE_CHECK', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_UPDATES')
 REPO = re.compile(r'^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$')
@@ -42,24 +42,16 @@ def _state(path: Path) -> dict:
 
 
 def _latest(repo: str, ref: str, fetch: Callable[[str], str] | None) -> str | None:
-    """The version published at repo, trying Solis's new address when the old one fails; None when it cannot be read."""
-    end = time.monotonic() + TIMEOUT
-    for name in OWN_REPOS if repo == OWN_REPOS[0] else (repo,):
-        left = end - time.monotonic()
-        if left <= 0: break
-        url = URL.format(repo=name, ref=ref)
-        try:
-            latest = json.loads(_fetch(url, left) if fetch is None else fetch(url))['version']
-        except Exception:  # offline or a bad reply
-            continue
-        return latest if isinstance(latest, str) else None
-    return None
+    """The version published at repo; None when it cannot be read."""
+    try: latest = json.loads((fetch or _fetch)(URL.format(repo=repo, ref=ref)))['version']
+    except Exception: return None  # offline or a bad reply
+    return latest if isinstance(latest, str) else None
 
 
 def _check(plugin_root: Path, solis_home: Path, env: Mapping[str, str], now: float | None,
            fetch: Callable[[str], str] | None) -> list[str]:
     if any(env.get(v) for v in OFF_VARS): return []
-    try: source = json.loads((plugin_root / 'installer' / 'data' / 'plugins.json').read_text(encoding='utf-8')).get('legion_marketplace_source')
+    try: source = json.loads((plugin_root / 'installer' / 'data' / 'plugins.json').read_text(encoding='utf-8')).get('solis_source')
     except (OSError, ValueError, AttributeError): return []
     if not isinstance(source, str): return []
     repo, ref = split_ref(source)

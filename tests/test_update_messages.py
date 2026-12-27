@@ -22,7 +22,7 @@ class Messages(unittest.TestCase):
         for folder in (plugin / '.claude-plugin', plugin / 'installer' / 'data', home / 'app'):
             folder.mkdir(parents=True, exist_ok=True)
         (plugin / '.claude-plugin' / 'plugin.json').write_text('{"version": "0.8.0"}', encoding='utf-8')
-        (plugin / 'installer' / 'data' / 'plugins.json').write_text('{"legion_marketplace_source": "subhash1208/legion"}', encoding='utf-8')
+        (plugin / 'installer' / 'data' / 'plugins.json').write_text('{"solis_source": "subhash1208/legion-solis"}', encoding='utf-8')
         if installed is not None:
             (home / 'app' / 'VERSION').write_bytes(installed)
         line, = update_check.check(plugin, home, {}, now=1e6, fetch=lambda url: '{"version": "0.9.0"}')

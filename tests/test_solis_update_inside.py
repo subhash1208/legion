@@ -12,7 +12,7 @@ SOURCE = 'subhash1208/legion#main'
 INSIDE = ('CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION')
 
 
-def markets(repo='subhash1208/legion', ref='main'):
+def markets(repo='subhash1208/legion-marketplace', ref='main'):
     entry = {'name': 'legion', 'source': 'github', 'repo': repo, **({'ref': ref} if ref else {})}
     return Result(0, json.dumps([entry]), '')
 
@@ -66,6 +66,16 @@ class InsideClaude(unittest.TestCase):
         self.assertEqual(self.sent, [])
         self.inside(force=True)
         self.assertEqual(len(self.sent), 1)
+
+    def test_same_version_still_runs_the_installer_while_an_older_address_is_in_use(self):
+        self.ready()
+        self.installed('0.8.0')
+        for repo in ('subhash1208/legion', 'subhash1208/legion-solis', 'subhash1208/legion-marketplace'):
+            with self.subTest(repo=repo):
+                self.sent.clear()
+                code, out, _ = self.inside(markets(repo))
+                newest = repo.endswith('marketplace')
+                self.assertEqual((code, len(self.sent), 'already up to date' in out), (0, 0 if newest else 1, newest))
 
     def test_no_full_setup_is_refused(self):
         self.assert_refused(None, 'the full Solis setup was not found on this computer')
