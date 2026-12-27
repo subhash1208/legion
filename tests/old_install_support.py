@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 LEGION_HOME_FILES = {'app/VERSION': '0.8.1\r\n', 'profile.json': '{}', 'security.json': '{"mode": "manual"}',
-                     'installed.json': '{}', 'python': '/usr/bin/python3\n', 'memory.jsonl': '{"k": 1}\n'}
+                     'installed.json': '{"version": 1, "plugins": ["legion@legion"], "marketplaces": ["legion"], "mcp": ["memory"]}\n', 'python': '/usr/bin/python3\n', 'memory.jsonl': '{"k": 1}\n'}
 OLD_RULES = ['Edit(~/.legion/security.json)', 'Edit(~/.legion/python)']
 LEGION_SHIM = '#!/bin/sh\n# legion: Legion settings command\nexec solis "$@"\n'
 

@@ -1,5 +1,5 @@
 """B7: the command step rewrites old legion shims that Solis wrote, and never touches a legion file without a mark. Temp folders only."""
-import tempfile, unittest
+import os, tempfile, unittest
 from pathlib import Path
 
 from installer import command
@@ -29,10 +29,12 @@ class OldShims(unittest.TestCase):
 
     def test_old_marked_legion_shims_are_rewritten_with_the_new_text(self):
         (self.bin / 'legion').write_text(f'#!/bin/sh\n{OLD_MARK}\nexec old\n', encoding='utf-8')
-        (self.bin / 'legion.cmd').write_text(f'@echo off\r\nrem {OLD_MARK}\r\n', encoding='utf-8')
+        if os.name == 'nt':  # only Windows has the .cmd commands
+            (self.bin / 'legion.cmd').write_text(f'@echo off\r\nrem {OLD_MARK}\r\n', encoding='utf-8')
         self.assertNotEqual(self.go().status, Status.FAILED)
         self.assertEqual((self.bin / 'legion').read_bytes(), (self.bin / 'solis').read_bytes())
-        self.assertEqual((self.bin / 'legion.cmd').read_bytes(), (self.bin / 'solis.cmd').read_bytes())
+        if os.name == 'nt':
+            self.assertEqual((self.bin / 'legion.cmd').read_bytes(), (self.bin / 'solis.cmd').read_bytes())
 
     def test_legion_shim_with_the_new_mark_is_rewritten_too(self):
         (self.bin / 'legion').write_text(f'#!/bin/sh\n{NEW_MARK}\nexec stale\n', encoding='utf-8')
