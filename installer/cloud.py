@@ -11,7 +11,7 @@ HEAD = ('Paste these lines into the "Setup script" box of your cloud environment
 MISSING = ('Some setup answers are missing, so cloud sessions will still ask them. '
            'Run /solis:start on this computer first.')
 PREPARE = ['rm -rf /tmp/legion',
-           'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion']
+           'git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis /tmp/legion']
 
 
 def _answers(data: dict) -> dict:

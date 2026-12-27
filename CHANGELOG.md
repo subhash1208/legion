@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+- Solis has new addresses on GitHub: `subhash1208/legion-solis` for its code and `subhash1208/legion-marketplace` for the list Claude Code installs from. The first address, `subhash1208/legion`, keeps working.
+- `solis update` moves your marketplace to the new address by itself. Your plugins and your choice about automatic updates stay. If the move fails, Solis says why, the old address stays in use, and the next `solis update` tries again.
+- The installer repairs an install whose marketplace is missing or ignored because its saved address does not match. Until then Claude Code does not load Solis or its safety checks. If you chose a fork or another branch yourself, the installer keeps that and says what you can do.
+- Turning on automatic updates always saves the address your install really uses.
+- An install that followed GitHub's default branch is put on the released version the same way. You no longer need to uninstall for that.
+- **Solis on claude.ai:** for a new setup, add the marketplace `subhash1208/legion-marketplace`.
+
 ## 0.9.0
 
 - Legion is now Legion Solis, "Solis" for short: `/solis:start` and the other chat commands, the `solis` terminal command, and helper agents named `solis-...`. The old `legion` terminal command still works.

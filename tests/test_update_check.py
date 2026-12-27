@@ -6,7 +6,7 @@ from installer import update_check as uc
 
 NOW = 1_000_000.0
 DAY = uc.DAY
-REPO_URL = 'https://raw.githubusercontent.com/subhash1208/legion/main/.claude-plugin/plugin.json'
+REPO_URL = 'https://raw.githubusercontent.com/subhash1208/legion-solis/main/.claude-plugin/plugin.json'
 
 
 class Fake:
@@ -32,13 +32,13 @@ class UpdateCheck(unittest.TestCase):
         (self.home / 'app').mkdir()  # a full install: the installer's app folder makes `solis update` the command
         self.state_path = self.home / 'update-check.json'
         self.set_version('0.1.0')
-        self.set_repo('subhash1208/legion')
+        self.set_repo('subhash1208/legion-solis')
 
     def set_version(self, version):
         (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'solis', 'version': version}), encoding='utf-8')
 
     def set_repo(self, value):
-        (self.plugin / 'installer' / 'data' / 'plugins.json').write_text(json.dumps({'legion_marketplace_source': value}), encoding='utf-8')
+        (self.plugin / 'installer' / 'data' / 'plugins.json').write_text(json.dumps({'solis_source': value}), encoding='utf-8')
 
     def check(self, fake=None, now=NOW, env=None):
         return uc.check(self.plugin, self.home, {} if env is None else env, now=now, fetch=Fake() if fake is None else fake)
@@ -103,7 +103,7 @@ class UpdateCheck(unittest.TestCase):
             self.assertEqual(self.check(fake), [], repr(error))
             self.assertEqual(self.state()['checked'], NOW)
             self.assertEqual(self.check(fake, now=NOW + 60), [], repr(error))
-            self.assertEqual(fake.urls, [REPO_URL, REPO_URL.replace('/legion/', '/legion-solis/')], repr(error))
+            self.assertEqual(fake.urls, [REPO_URL], repr(error))
 
     def test_check_fetch_error_keeps_last_known_release(self):
         self.check(Fake())

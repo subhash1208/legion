@@ -8,8 +8,8 @@ from installer.runner import Result, Runner
 # marketplace name a real source resolves to (the name is declared inside the marketplace, not in the source)
 SOURCE_NAMES = {'anthropics/claude-plugins-official': 'claude-plugins-official', 'trailofbits/skills': 'trailofbits',
                 'michael-denyer/pstack-claude': 'pstack-claude', 'DietrichGebert/ponytail': 'ponytail',
-                'subhash1208/legion': 'legion'}
-SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}
+                'subhash1208/legion': 'legion', 'subhash1208/legion-marketplace': 'legion'}
+SOURCE_OF = {v: k for k, v in SOURCE_NAMES.items()}  # for legion the present address, the last one
 
 
 class FakeClaude(Runner):
@@ -19,7 +19,7 @@ class FakeClaude(Runner):
         # marketplace name -> source it points to; names not given default to their real public source
         self.sources = dict(sources or {})
         # marketplace name -> the #ref it was added with; list --json shows "ref" only for these
-        self.refs = dict(refs or {})
+        self.refs = dict(refs if refs is not None else {} if 'legion' in self.sources else {'legion': 'main'})
         # server name -> the command line `claude mcp get` shows for it; a server added by mcp add shows its command
         self.commands = dict(commands or {})
         self.fail = {tuple(f) for f in fail}  # argv prefixes that exit 1
@@ -52,7 +52,9 @@ class FakeClaude(Runner):
             # a source like owner/repo#ref names the marketplace by its repo name; the #ref is recorded, not used as a name
             source, _, ref = rest[3].partition('#')
             name = SOURCE_NAMES.get(source) or source.replace('\\', '/').rstrip('/').split('/')[-1]
-            self.marketplaces.append(name)
+            if name not in self.marketplaces: self.marketplaces.append(name)  # a known one now points at the new source
+            self.sources[name] = source
+            self.refs.pop(name, None)
             if ref: self.refs[name] = ref
             return Result(0, '', '')
         if rest[:3] == ['plugin', 'marketplace', 'remove']:

@@ -6,7 +6,7 @@ from __future__ import annotations
 import json, shutil
 from pathlib import Path
 
-from . import floor, plugins, projects, receipt, routing_apply, security
+from . import floor, marketplace, plugins, projects, receipt, routing_apply, security
 from .claude_cli import ClaudeCli
 from .solis_cli import from_claude
 from .mcp import load_servers
@@ -99,7 +99,7 @@ def _edit_settings(path: Path, env, rec: dict | None) -> tuple[dict, list[str]]:
     before = r.get('security') if isinstance(r.get('security'), dict) else {}
     out, rules_gone = floor.unmerge_floor(floor.read_settings(path), rules)
     out, fork = floor.unmerge_fork(out, bool(r.get('fork_env'))) if full else (out, False)
-    out, auto = plugins.unmerge_auto_update(out)
+    out, auto = marketplace.without_entry(out)
     out, sec = security.restore(out, before)
     out, model = routing_apply.unset_main_model(out, _applied(solis_home(env)))
     names = [n for n, hit in (('safety rules', rules_gone), ('helper setting', fork), ('automatic updates', auto),

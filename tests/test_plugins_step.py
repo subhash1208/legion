@@ -41,6 +41,8 @@ def go_asking(fake, home, answer='n', solis=None, **opts):
 class PluginsTest(unittest.TestCase):
     def test_plan_is_pure_and_skips_present(self):
         self.assertEqual(plugins.plan({'a@m'}, {'m'}, ['a@m', 'b@n']), (['n'], ['b@n']))
+        self.assertEqual(plugins.plan({'a@m', 'c@x'}, set(), ['a@m', 'c@y']), (['m'], []))  # a's marketplace is gone; c is someone else's
+        self.assertEqual(plugins.plan({'a@m'}, None, ['a@m', 'b@n']), (['n'], ['b@n']))
 
     def test_fresh_machine_installs_all_mandatory(self):
         f = FakeClaude()
@@ -69,14 +71,14 @@ class PluginsTest(unittest.TestCase):
     def test_default_source_is_public_repo(self):
         f = FakeClaude()
         go(f)
-        self.assertIn(['claude', 'plugin', 'marketplace', 'add', 'subhash1208/legion#main', '--scope', 'user'], f.mutations)
+        self.assertIn(['claude', 'plugin', 'marketplace', 'add', 'subhash1208/legion-marketplace#main', '--scope', 'user'], f.mutations)
 
     def test_marketplace_source_flag_used_for_solis(self):
         f = FakeClaude()
         go(f, marketplace_source=r'C:\dev\solis')
         adds = [m[4] for m in f.mutations if m[:4] == ['claude', 'plugin', 'marketplace', 'add']]
         self.assertIn(r'C:\dev\solis', adds)
-        self.assertNotIn('subhash1208/legion', adds)
+        self.assertFalse([a for a in adds if 'subhash1208/' in a])
 
     def test_optional_only_with_flag_or_yes_answer(self):
         f = FakeClaude()
@@ -92,7 +94,7 @@ class PluginsTest(unittest.TestCase):
         f = FakeClaude()
         o, _ = go(f)
         self.assertFalse({SUPERPOWERS, PSTACK} & set(f.plugins))
-        self.assertIn('--with superpowers,pstack', o.message)
+        self.assertIn(plugins.option('with') + ' superpowers,pstack', o.message)
 
     def test_existing_user_plugin_untouched(self):
         f = FakeClaude(plugins=['context7@claude-plugins-official'], marketplaces=['claude-plugins-official'])
@@ -116,7 +118,7 @@ class PluginsTest(unittest.TestCase):
         self.assertIn('ponytail@legion', f.plugins)
 
     def test_solis_override_expects_the_override(self):
-        f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion
+        f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion-marketplace
         o, _ = go(f, marketplace_source=r'C:\dev\solis')
         self.assertIn('already points to', o.message)
         self.assertIn(r'C:\dev\solis', o.message)
@@ -244,7 +246,8 @@ class RecordTest(unittest.TestCase):
 
     def test_auto_update_on_existing_solis_entry_records_backup_not_flag(self):
         self.home.mkdir()
-        (self.home / 'settings.json').write_text(json.dumps({'extraKnownMarketplaces': {'legion': {'source': {'source': 'github'}}}}), encoding='utf-8')
+        (self.home / 'settings.json').write_text(json.dumps({'extraKnownMarketplaces': {'legion': {
+            'source': {'source': 'github', 'repo': 'subhash1208/legion-marketplace', 'ref': 'main'}}}}), encoding='utf-8')
         go_asking(FakeClaude(), self.home, solis=str(self.solis), auto_update=True)
         self.assertNotIn('auto_update', self.rec())
         self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.solis-backup')])

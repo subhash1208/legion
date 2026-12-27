@@ -103,7 +103,7 @@ class CloudShTest(tbs.BootstrapTest):
 class CloudDocsTest(unittest.TestCase):
     def test_cloud_doc_has_setup_script(self):
         t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
-        self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion', t)
+        self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis /tmp/legion', t)
         self.assertIn('sh /tmp/legion/install.sh --cloud', t)
         self.assertIn('/solis:start', t)
         self.assertIn('will not start', t)

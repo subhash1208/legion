@@ -39,7 +39,7 @@ On Windows, install Git before adding the plugin by itself. Without Git Bash (it
 run and Claude's commands are blocked.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion#main`, then `claude plugin install solis-full@legion`. That adds the Solis plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+subhash1208/legion-marketplace#main`, then `claude plugin install solis-full@legion`. That adds the Solis plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
 To add Solis alone, install `solis@legion` instead: Solis and its guards work without the helpers, and Solis tells you once which ones are missing.
 If you later remove `solis-full` but want to keep Solis, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Solis and its guards too. The same goes for the empty `legion` plugin after a move from Legion.
 To turn Solis off when you installed `solis-full`, or moved from Legion, disable `solis-full`, `legion-full` and `legion` first.
@@ -108,6 +108,15 @@ Plugin-only installs have no `solis` command: update them with `claude plugin ma
 The installer asks whether Claude Code should keep Solis updated automatically (or pass `--auto-update`).
 Either way, Solis checks once a day and tells you when a newer version is out; set `SOLIS_NO_UPDATE_CHECK=1` to turn
 that check off.
+
+**The addresses changed in 0.9.1.** Solis's code is at `subhash1208/legion-solis` now, and its marketplace, the list Claude Code
+installs from, at `subhash1208/legion-marketplace`. The first address, `subhash1208/legion`, keeps working. `solis update` moves the
+marketplace to its new address and keeps your plugins and your choice about automatic updates. If that fails, for example
+because GitHub did not answer, the old address stays in use and the next `solis update` tries again. Never remove the `legion`
+marketplace to do this by hand: that also removes Solis and its helpers.
+A fork, another branch or a folder of yours stays as it is. But if you installed with `--marketplace-source subhash1208/legion#main`,
+that counts as the first address, so the next `solis update` moves it too.
+Added only the plugin, without the installer? You stay on the first address and get updates from there. You do not need to do anything.
 
 ## Coming from Legion 0.8 or older
 Solis is Legion under its new name. How you move depends on how you installed it:
@@ -242,8 +251,8 @@ Plugin only (you added just the plugin, so there is no `solis` command): clone S
 clone. Use `python3` on macOS and Linux.
 
 ```
-git clone --depth 1 --branch main https://github.com/subhash1208/legion
-cd legion
+git clone --depth 1 --branch main https://github.com/subhash1208/legion-solis
+cd legion-solis
 python -m installer.solis_cli uninstall
 ```
 

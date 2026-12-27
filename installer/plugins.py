@@ -1,10 +1,11 @@
 """Step: add the marketplaces and install Solis's plugins. Existing ones are left alone."""
 from __future__ import annotations
-import copy, json, re
+import copy, json
 from pathlib import Path
 
 from . import floor, receipt, update_check
 from .claude_cli import ClaudeCli
+from .marketplace import add_solis, auto_update_on, option, outdated, reason, same_source, save_settings, saved_form, with_branch
 from .paths import claude_home, solis_home
 from .steps import Context, Outcome, Status, Step
 
@@ -12,10 +13,12 @@ DATA = json.loads((Path(__file__).parent / 'data' / 'plugins.json').read_text(en
 OLD_PLUGINS = ('legion@legion', 'legion-full@legion')
 
 
-def plan(installed_ids: set[str], marketplaces: set[str], wanted: list[str]) -> tuple[list[str], list[str]]:
-    """(marketplace names to add, plugin ids to install), in order, skipping what is already there."""
+def plan(installed_ids: set[str], marketplaces: set[str] | None, wanted: list[str]) -> tuple[list[str], list[str]]:
+    """(marketplace names to add, plugin ids to install), in order, skipping what is already there. None: unreadable list."""
     todo = [p for p in wanted if p not in installed_ids and not same_name(p, installed_ids)]
-    adds = list(dict.fromkeys(m for m in (p.rsplit('@', 1)[1] for p in todo) if m not in marketplaces))
+    # an installed plugin does not load without its marketplace, so that is added again too
+    need = todo if marketplaces is None else [p for p in wanted if p in todo or p in installed_ids]
+    adds = list(dict.fromkeys(m for m in (p.rsplit('@', 1)[1] for p in need) if m not in (marketplaces or ())))
     return adds, todo
 
 
@@ -25,19 +28,8 @@ def same_name(plugin_id: str, installed_ids: set[str]) -> str | None:
     return next((i for i in sorted(installed_ids) if i != plugin_id and i.rsplit('@', 1)[0] == name), None)
 
 
-def same_source(a: str, b: str) -> bool:
-    """Whether two sources name the same repo or folder (Solis's two addresses are one); a pinned branch (#ref) is ignored."""
-    def norm(s: str) -> str:
-        s = update_check.split_ref(s.strip())[0].replace('\\', '/').rstrip('/').lower()
-        s = re.sub(r'^https://github\.com/', '', s)
-        s = s[:-4] if s.endswith('.git') else s
-        return update_check.OWN_REPOS[0] if s in update_check.OWN_REPOS else s
-    return norm(a) == norm(b)
-
-
-def merge_auto_update(settings: dict, source: str) -> tuple[dict, bool]:
+def merge_auto_update(settings: dict, form: dict) -> tuple[dict, bool]:
     """Settings with Solis's marketplace set to auto-update, keeping any source already there. (settings, whether changed)"""
-    repo, ref = update_check.split_ref(source)
     out = copy.deepcopy(settings)
     markets = out.setdefault('extraKnownMarketplaces', {})
     if not isinstance(markets, dict):
@@ -45,65 +37,28 @@ def merge_auto_update(settings: dict, source: str) -> tuple[dict, bool]:
     entry = markets.setdefault('legion', {})
     if not isinstance(entry, dict):
         raise floor.FloorError('"extraKnownMarketplaces.legion" is not an object')
-    entry.setdefault('source', {'source': 'github', 'repo': repo, **({'ref': ref} if ref else {})})
+    entry.setdefault('source', form)
     if entry.get('autoUpdate') is True: return out, False
     entry['autoUpdate'] = True
     return out, True
 
 
-def unmerge_auto_update(settings: dict) -> tuple[dict, bool]:
-    """Settings without Solis's marketplace entry; an emptied extraKnownMarketplaces is dropped. (settings, whether removed)"""
-    out = copy.deepcopy(settings)
-    markets = out.get('extraKnownMarketplaces')
-    if not isinstance(markets, dict) or 'legion' not in markets: return out, False
-    del markets['legion']
-    if not markets: del out['extraKnownMarketplaces']
-    return out, True
-
-
-def _save_settings(ctx: Context, path: Path, merged: dict) -> None:
-    """Write Claude Code's settings, keeping a one-time backup of the user's original."""
-    floor.backup_once(solis_home(ctx.env), path)
-    floor.write_json_atomic(path, merged, user_file=True)
-
-
-def repin_saved_source(ctx: Context, source: str) -> str | None:
-    """Point a saved settings entry for Solis's repo at our ref, so marketplace add is not refused. Note line; None on failure."""
-    repo, ref = update_check.split_ref(source)
-    if not ref or not update_check.REPO.match(repo): return ''
-    path = claude_home(ctx.env) / 'settings.json'
-    try:
-        settings = floor.read_settings(path)
-        markets = settings.get('extraKnownMarketplaces')
-        entry = markets.get('legion') if isinstance(markets, dict) else None
-        src = entry.get('source') if isinstance(entry, dict) else None
-        if not isinstance(src, dict) or not same_source(str(src.get('repo', '')), repo) or src.get('ref') == ref: return ''
-        if ctx.options.dry_run: return f"Would point Solis's saved marketplace entry in settings.json at {source}."
-        merged = copy.deepcopy(settings)
-        merged['extraKnownMarketplaces']['legion']['source'] = {**src, 'source': 'github', 'repo': repo, 'ref': ref}
-        _save_settings(ctx, path, merged)
-    except (floor.FloorError, OSError, UnicodeDecodeError):
-        return None
-    return f"Pointed Solis's saved marketplace entry in settings.json at {source}."
-
-
 def offer_auto_update(ctx: Context, source: str) -> str:
     """One note line on Claude Code's automatic updates for Solis; asks, applies or stays quiet as the options say."""
-    if not update_check.REPO.match(update_check.split_ref(source)[0]): return ''  # a local or non-GitHub source has no marketplace to update
+    form = saved_form(ctx.env, source)
+    if not form: return ''  # a folder has nothing to update from, and with an unknown address a saved entry could switch Solis off
     path, ui, opts = claude_home(ctx.env) / 'settings.json', ctx.ui, ctx.options
     try:
         settings = floor.read_settings(path)
-        markets = settings.get('extraKnownMarketplaces')
-        if isinstance(markets, dict) and isinstance(markets.get('legion'), dict) and markets['legion'].get('autoUpdate') is True:
-            return ''
+        if auto_update_on(ctx, settings): return ''
         want = opts.auto_update or (ui.interactive and not ui.assume_yes and ui.ask_yes_no(
             'Keep Solis up to date automatically? Claude Code will download new Solis versions in the background.'))
         if not want:
             return ('Automatic updates are off. Solis will tell you when a new version is out. '
-                    'To turn them on later: run the installer with --auto-update.')
+                    f'To turn them on later: run the installer with {option("auto-update")}.')
         if opts.dry_run: return 'Would turn on automatic updates for Solis.'
-        _save_settings(ctx, path, merge_auto_update(settings, source)[0])
-        receipt.note(solis_home(ctx.env), auto_update=('legion' not in (markets or {})) or None)
+        save_settings(ctx, path, merge_auto_update(settings, form)[0])
+        receipt.note(solis_home(ctx.env), auto_update=('legion' not in (settings.get('extraKnownMarketplaces') or {})) or None)
     except (floor.FloorError, OSError, UnicodeDecodeError) as e:
         return f'Could not turn on automatic updates ({e}). You can turn them on in Claude Code: /plugin, Marketplaces, legion.'
     return ('Automatic updates are on: Claude Code downloads new Solis versions in the background. '
@@ -119,6 +74,13 @@ def update_old(cli: ClaudeCli, present: set[str]) -> list[str]:
     return notes
 
 
+def move_note(source: str, moved: bool, why: str, dry_run: bool) -> str:
+    if dry_run: return f"Would move Solis's marketplace to its new address, {source}."
+    if moved: return f"Solis's marketplace has a new address, and your plugins now update from it: {source}."
+    return (f"Solis's marketplace has a new address, but moving to it did not work this time{f' ({why})' if why else ''}. "
+            'Updates still come from the old address, and the next solis update tries again.')
+
+
 def step_plugins(ctx: Context) -> Outcome:
     cli, ui, opts = ClaudeCli(ctx.run), ctx.ui, ctx.options
     optional = DATA['optional']
@@ -132,9 +94,9 @@ def step_plugins(ctx: Context) -> Outcome:
             for name, pid in optional.items():
                 if pid not in have and not same_name(pid, have) and ui.ask_yes_no(f'Also install {name}? (optional)'): extras.append(pid)
         else:
-            notes.append(f'Optional extras not installed. To add them: --with {",".join(optional)}')
+            notes.append(f'Optional extras not installed. To add them: {option("with")} {",".join(optional)}')
     sources = {**DATA['marketplaces'], 'legion': opts.marketplace_source or DATA['legion_marketplace_source']}
-    adds, todo = plan(have, cli.marketplace_names(), DATA['mandatory'] + extras)
+    adds, todo = plan(have, cli.marketplace_names_or_none(), DATA['mandatory'] + extras)
     for p in DATA['mandatory'] + extras:
         other = same_name(p, have)
         if other and p not in have:
@@ -143,7 +105,16 @@ def step_plugins(ctx: Context) -> Outcome:
             notes.append(f'{name}: already installed from {where}; left as it is.')
     if todo: ui.say("Adding the Solis plugin and its helpers: your crew's agents, skills and safety checks.")
     bad_markets, failed, wrong = set(), [], []
-    for m, have_src in cli.marketplace_sources().items():
+    registered, changed, not_moved = cli.marketplace_sources(), bool(todo), False
+    if 'legion' in registered: registered['legion'] = with_branch(ctx.env, registered['legion'])
+    in_use = registered.get('legion', '')  # the address Claude Code really has
+    for m, have_src in registered.items():
+        if m == 'legion' and sources[m] == DATA['legion_marketplace_source'] and outdated(have_src, sources[m]):
+            moved, why, warning = add_solis(ctx, cli, sources[m])
+            notes[:0] = [x for x in (move_note(sources[m], moved, why, opts.dry_run), warning) if x]
+            changed, not_moved = changed or moved or bool(warning), not moved
+            if moved: in_use = sources[m]
+            continue
         ref = update_check.split_ref(sources[m])[1] if m == 'legion' else None
         if ref and same_source(have_src, sources[m]) and not update_check.split_ref(have_src)[1]:
             notes.append(f"Your Solis install follows GitHub's default branch, not {ref}. "
@@ -152,15 +123,23 @@ def step_plugins(ctx: Context) -> Outcome:
             bad_markets.add(m)
             wrong.append(f'the marketplace "{m}" already points to {have_src}, but Solis expects {sources[m]}. '
                          f'To fix it, run: claude plugin marketplace remove {m}  then run the installer again')
-    repin = repin_saved_source(ctx, sources['legion']) if 'legion' in adds else ''
-    if repin: notes.append(repin)
     added_markets, installed = [], []
     for m in adds:
-        if m not in sources or cli.marketplace_add(sources[m]).code != 0:
+        if m == 'legion':
+            added, why, warning = add_solis(ctx, cli, sources[m])
+            if warning: notes.append(warning)
+            if added: in_use = sources[m]
+        else:
+            r = cli.marketplace_add(sources[m])
+            added, why = r.code == 0, reason(f'{r.err}\n{r.out}')
+        if added:
+            added_markets.append(m)
+            if not any(p.endswith('@' + m) for p in todo):
+                notes.insert(0, f'{"Would put" if opts.dry_run else "Put"} back the marketplace "{m}", so the plugins you have from it work.')
+        else:
+            if why: notes.insert(0, f'Why the marketplace "{m}" could not be added: {why}.')
             bad_markets.add(m)
             failed.append(f'marketplace {m}')
-            if m == 'legion' and repin is None: notes.append('If this keeps failing, run solis uninstall, then the installer again.')
-        else: added_markets.append(m)
     for pid in todo:
         if pid.rsplit('@', 1)[1] in bad_markets: continue
         if cli.plugin_install(pid).code != 0: failed.append(pid)
@@ -173,10 +152,11 @@ def step_plugins(ctx: Context) -> Outcome:
     present = cli.plugin_ids()
     if not opts.dry_run and 'solis@legion' in present:
         notes += update_old(cli, present)
-    auto = offer_auto_update(ctx, opts.marketplace_source or DATA['legion_marketplace_source'])
+    auto = offer_auto_update(ctx, in_use)
     if auto: notes.append(auto)
     msg = [f'{"Would install" if ctx.options.dry_run else "Installed"} {len(todo)} plugin(s): {", ".join(todo)}.'] if todo else []
-    return Outcome(Status.DONE if todo else Status.ALREADY, '\n'.join(msg + notes))
+    status = Status.DONE if changed or added_markets else Status.SKIPPED if not_moved else Status.ALREADY
+    return Outcome(status, '\n'.join(msg + notes))
 
 
 STEP = Step('plugins', 'Plugins', 'Plugins are add-ons for Claude Code (agents, skills, safety checks); Solis and its helpers are added from their marketplaces.',

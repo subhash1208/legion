@@ -6,7 +6,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from installer import floor, plugins  # noqa: E402
+from installer import floor, marketplace, plugins  # noqa: E402
 from installer.steps import Context, Options  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
@@ -30,58 +30,58 @@ class MergeAutoUpdateTest(unittest.TestCase):
     REPO = 'subhash1208/legion'
 
     def test_merge_auto_update_empty_settings_adds_github_entry(self):
-        out, changed = plugins.merge_auto_update({'model': 'opus'}, self.REPO)
+        out, changed = plugins.merge_auto_update({'model': 'opus'}, marketplace.github_source(self.REPO))
         self.assertTrue(changed)
         self.assertEqual(out, {'model': 'opus', 'extraKnownMarketplaces': {'legion': {
             'source': {'source': 'github', 'repo': self.REPO}, 'autoUpdate': True}}})
 
     def test_merge_auto_update_already_on_changes_nothing(self):
         settings = {'extraKnownMarketplaces': {'legion': {'source': {'source': 'github', 'repo': 'a/b'}, 'autoUpdate': True}}}
-        out, changed = plugins.merge_auto_update(settings, self.REPO)
+        out, changed = plugins.merge_auto_update(settings, marketplace.github_source(self.REPO))
         self.assertFalse(changed)
         self.assertEqual(out, settings)
 
     def test_merge_auto_update_keeps_existing_source(self):
         settings = {'extraKnownMarketplaces': {'legion': {'source': {'source': 'github', 'repo': 'me/fork'}}}}
-        out, changed = plugins.merge_auto_update(settings, self.REPO)
+        out, changed = plugins.merge_auto_update(settings, marketplace.github_source(self.REPO))
         self.assertTrue(changed)
         self.assertEqual(out['extraKnownMarketplaces']['legion'], {'source': {'source': 'github', 'repo': 'me/fork'}, 'autoUpdate': True})
 
     def test_merge_auto_update_new_entry_writes_ref_when_pinned(self):
-        out, _ = plugins.merge_auto_update({}, self.REPO + '#main')
+        out, _ = plugins.merge_auto_update({}, marketplace.github_source(self.REPO + '#main'))
         self.assertEqual(out['extraKnownMarketplaces']['legion'], {
             'source': {'source': 'github', 'repo': self.REPO, 'ref': 'main'}, 'autoUpdate': True})
 
     def test_merge_auto_update_existing_source_is_kept_when_pinned(self):
         settings = {'extraKnownMarketplaces': {'legion': {'source': {'source': 'github', 'repo': 'me/fork'}}}}
-        out, _ = plugins.merge_auto_update(settings, self.REPO + '#main')
+        out, _ = plugins.merge_auto_update(settings, marketplace.github_source(self.REPO + '#main'))
         self.assertEqual(out['extraKnownMarketplaces']['legion']['source'], {'source': 'github', 'repo': 'me/fork'})
 
     def test_merge_auto_update_string_true_is_not_on(self):
-        out, changed = plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': {'autoUpdate': 'true'}}}, self.REPO)
+        out, changed = plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': {'autoUpdate': 'true'}}}, marketplace.github_source(self.REPO))
         self.assertTrue(changed)
         self.assertIs(out['extraKnownMarketplaces']['legion']['autoUpdate'], True)
 
     def test_merge_auto_update_does_not_touch_its_input(self):
         settings = {'extraKnownMarketplaces': {'legion': {}}}
-        plugins.merge_auto_update(settings, self.REPO)
+        plugins.merge_auto_update(settings, marketplace.github_source(self.REPO))
         self.assertEqual(settings, {'extraKnownMarketplaces': {'legion': {}}})
 
     def test_merge_auto_update_second_pass_is_a_no_op(self):  # idempotence over a few shapes
         for settings in ({}, {'extraKnownMarketplaces': {'other': {}}}, {'extraKnownMarketplaces': {'legion': {'autoUpdate': False}}}):
-            once, _ = plugins.merge_auto_update(settings, self.REPO)
-            twice, changed = plugins.merge_auto_update(once, self.REPO)
+            once, _ = plugins.merge_auto_update(settings, marketplace.github_source(self.REPO))
+            twice, changed = plugins.merge_auto_update(once, marketplace.github_source(self.REPO))
             self.assertFalse(changed)
             self.assertEqual(twice, once)
 
     def test_merge_auto_update_non_object_marketplaces_raises(self):
         with self.assertRaises(floor.FloorError) as cm:
-            plugins.merge_auto_update({'extraKnownMarketplaces': []}, self.REPO)
+            plugins.merge_auto_update({'extraKnownMarketplaces': []}, marketplace.github_source(self.REPO))
         self.assertIn('"extraKnownMarketplaces" is not an object', str(cm.exception))
 
     def test_merge_auto_update_non_object_solis_entry_raises(self):
         with self.assertRaises(floor.FloorError) as cm:
-            plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': 'x'}}, self.REPO)
+            plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': 'x'}}, marketplace.github_source(self.REPO))
         self.assertIn('"extraKnownMarketplaces.legion" is not an object', str(cm.exception))
 
 
@@ -120,7 +120,7 @@ class OfferAutoUpdateTest(unittest.TestCase):
         self.settings.write_text('{"model": "opus"}\n', encoding='utf-8')
         note = offer(self.home, ['n'])
         self.assertTrue(note.startswith('Automatic updates are off'))
-        self.assertIn('--auto-update', note)
+        self.assertIn(marketplace.option('auto-update'), note)
         self.assertEqual(self.settings.read_text(encoding='utf-8'), '{"model": "opus"}\n')
         self.assertFalse(self.backup.exists())
 
@@ -144,8 +144,23 @@ class OfferAutoUpdateTest(unittest.TestCase):
         self.assertEqual(note, 'Would turn on automatic updates for Solis.')
         self.assertEqual(self.settings.read_text(encoding='utf-8'), '{"model": "opus"}\n')
 
-    def test_offer_local_or_non_github_source_is_silent_and_never_asks(self):
-        for repo in (r'C:\dev\solis', 'https://github.com/subhash1208/legion', 'solis', 'a/b/c'):
+    def test_offer_saves_a_url_exactly_as_claude_code_registered_it(self):
+        known = self.home / 'plugins' / 'known_marketplaces.json'
+        known.parent.mkdir()
+        for source, listed in (({'source': 'git', 'url': 'https://github.com/Me/Legion.git', 'ref': 'dev'}, 'https://github.com/Me/Legion.git#dev'),
+                               ({'source': 'url', 'url': 'https://example.com/marketplace.json'}, 'https://example.com/marketplace.json')):
+            with self.subTest(listed=listed):
+                self.settings.unlink(missing_ok=True)
+                known.write_text(json.dumps({'legion': {'source': source}}), encoding='utf-8')
+                offer(self.home, None, repo=listed, auto_update=True)
+                self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8'))['extraKnownMarketplaces']['legion'],
+                                 {'source': source, 'autoUpdate': True})
+
+    def test_offer_folder_or_unknown_address_is_silent_and_never_asks(self):
+        known = self.home / 'plugins' / 'known_marketplaces.json'
+        known.parent.mkdir()
+        known.write_text(json.dumps({'legion': {'source': {'source': 'directory', 'path': r'C:\dev\solis'}}}), encoding='utf-8')
+        for repo in (r'C:\dev\solis', '/home/me/solis', '', 'solis', 'a/b/c', 'https://github.com/subhash1208/legion'):
             with self.subTest(repo=repo):
                 self.assertEqual(offer(self.home, None, repo=repo, auto_update=True), '')
         self.assertFalse(self.settings.exists())
