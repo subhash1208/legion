@@ -7,7 +7,7 @@ import plugin_pins  # noqa: E402
 
 A, B = 'a' * 40, 'b' * 40
 DATA = {'plugins': [
-    {'name': 'legion', 'source': './'},
+    {'name': 'solis', 'source': './'},
     {'name': 'x', 'source': {'source': 'github', 'repo': 'o/x', 'sha': A}},
     {'name': 'y', 'source': {'source': 'git-subdir', 'url': 'o/mono', 'path': 'p/y', 'sha': A}}]}
 

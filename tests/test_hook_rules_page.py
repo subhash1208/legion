@@ -52,13 +52,13 @@ EXAMPLES = [
     ('secret-path-guard', 'P6', 'ask', *read('proj/certs/a.txt')),
     ('secret-path-guard', 'P11', 'block', 'Glob', {'pattern': '**/*.pem'}),
     ('secret-path-guard', 'P11', 'ask', 'Glob', {'pattern': '**/*.json'}),
-    ('settings-guard', 'G2', 'block', *bash('cp x ~/.legion/*')),
-    ('settings-guard', 'G2', 'block', *bash('cp x ~/*/python')),  # with LEGION_HOME inside this fake home
+    ('settings-guard', 'G2', 'block', *bash('cp x ~/.solis/*')),
+    ('settings-guard', 'G2', 'block', *bash('cp x ~/*/python')),  # with SOLIS_HOME inside this fake home
     ('settings-guard', 'G2', 'ask', *bash('cp x $HOME/*/python')),
     ('settings-guard', 'G2', 'block', *bash('cp x $HOME/.le*/python')),
     ('settings-guard', 'G2', 'ask', *bash('cp x ~/.cl*/settings.json')),
-    ('settings-guard', 'G3', 'block', *bash('legion security automatic')),
-    ('settings-guard', 'G3', 'ask', *bash('legion security $MODE')),
+    ('settings-guard', 'G3', 'block', *bash('solis security automatic')),
+    ('settings-guard', 'G3', 'ask', *bash('solis security $MODE')),
     ('settings-guard', 'G4', 'ask', *bash('sh install.sh --security automatic')),
 ]
 
@@ -66,7 +66,7 @@ EXAMPLES = [
 def decide(result):
     if result.returncode == 0 and result.stdout == b'':
         return 'allow'
-    if result.returncode == 2 and b'Legion check:' in result.stderr:
+    if result.returncode == 2 and b'Solis check:' in result.stderr:
         return 'ask'
     if result.returncode == 2:
         return 'block'
@@ -80,9 +80,9 @@ class HookRulesPage(unittest.TestCase):
         cls.home = Path(cls.tmp.name) / 'home'  # a fake HOME, so `~` in an example is this folder
         cls.project = cls.home / 'proj'
         cls.project.mkdir(parents=True)
-        cls.legion_home = cls.home / '.legion'  # LEGION_HOME inside the fake home; the G3 check reads the mode here
-        cls.legion_home.mkdir()
-        (cls.legion_home / 'security.json').write_text(json.dumps({'mode': 'manual'}), encoding='utf-8')
+        cls.solis_home = cls.home / '.solis'  # SOLIS_HOME inside the fake home; the G3 check reads the mode here
+        cls.solis_home.mkdir()
+        (cls.solis_home / 'security.json').write_text(json.dumps({'mode': 'manual'}), encoding='utf-8')
 
     @classmethod
     def tearDownClass(cls):
@@ -90,7 +90,7 @@ class HookRulesPage(unittest.TestCase):
 
     def run_hook(self, hook, tool, tool_input):
         payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
-        env = hook_env(CLAUDE_PROJECT_DIR=str(self.project), LEGION_HOME=str(self.legion_home),
+        env = hook_env(CLAUDE_PROJECT_DIR=str(self.project), SOLIS_HOME=str(self.solis_home),
                        HOME=str(self.home), USERPROFILE=str(self.home))
         return subprocess.run([sys.executable, '-B', str(HOOKS / f'{hook}.py')], input=json.dumps(payload).encode(),
                               capture_output=True, timeout=60, env=env)

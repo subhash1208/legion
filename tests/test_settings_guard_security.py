@@ -4,24 +4,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'settings-guard.py'
 SECURITY_MESSAGE = 'Loosening security is done only by you, in your own terminal'
-ASK = 'Legion check:'
+ASK = 'Solis check:'
 
 
 class SecurityGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.legion = Path(tmp.name) / 'legion'
+        self.solis = Path(tmp.name) / 'solis'
         self.project = Path(tmp.name) / 'project'
-        self.legion.mkdir()
+        self.solis.mkdir()
         self.project.mkdir()
 
     def record_mode(self, mode):
-        (self.legion / 'security.json').write_text(json.dumps({'mode': mode}), encoding='utf-8')
+        (self.solis / 'security.json').write_text(json.dumps({'mode': mode}), encoding='utf-8')
 
     def run_hook(self, command):
-        env = {k: v for k, v in os.environ.items() if k not in ('LEGION_HOME', 'CLAUDE_PLUGIN_DATA')}
-        env.update(LEGION_HOME=str(self.legion), CLAUDE_PLUGIN_DATA=str(self.legion / 'data'),
+        env = {k: v for k, v in os.environ.items() if k not in ('SOLIS_HOME', 'CLAUDE_PLUGIN_DATA')}
+        env.update(SOLIS_HOME=str(self.solis), CLAUDE_PLUGIN_DATA=str(self.solis / 'data'),
                    CLAUDE_PROJECT_DIR=str(self.project))
         payload = {'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': str(self.project),
                    'session_id': 'test-session'}
@@ -49,39 +49,39 @@ class SecurityGuardTest(unittest.TestCase):
 
 class SecurityWordTest(SecurityGuardTest):
     def test_security_reason_file_names_with_security_word_allowed(self):
-        self.assert_allowed("cd /d/Projects/legion && git add installer/security.py tests/test_security_step.py && grep -c '(a|b)' x")
+        self.assert_allowed("cd /d/Projects/solis && git add installer/security.py tests/test_security_step.py && grep -c '(a|b)' x")
 
     def test_security_reason_security_json_under_home_read_only_allowed(self):
         self.assert_allowed('grep mode $HOME/notes/security.json')
 
     def test_security_reason_security_as_part_of_path_not_ask(self):
-        self.assert_allowed('legion $X installer/security.py')
+        self.assert_allowed('solis $X installer/security.py')
 
 
 class FailClosedAskTest(SecurityGuardTest):
-    def test_security_reason_legion_security_with_variable_asks(self):
+    def test_security_reason_solis_security_with_variable_asks(self):
         self.record_mode('manual')
-        self.assert_asks('legion security $M')
+        self.assert_asks('solis security $M')
 
-    def test_security_reason_legion_with_command_substitution_asks(self):
+    def test_security_reason_solis_with_command_substitution_asks(self):
         self.record_mode('manual')
-        self.assert_asks('legion $(echo security) automatic')
+        self.assert_asks('solis $(echo security) automatic')
 
 
 class TighteningTest(SecurityGuardTest):
     def test_security_reason_loosening_under_manual_blocks(self):
         self.record_mode('manual')
-        self.assert_blocked('legion security automatic')
+        self.assert_blocked('solis security automatic')
 
     def test_security_reason_tightening_under_manual_allowed(self):
         self.record_mode('manual')
-        self.assert_allowed('legion security manual')
+        self.assert_allowed('solis security manual')
 
 
 class BlockWinsOverAskTest(SecurityGuardTest):
     def test_check_block_from_protected_write_beats_security_ask(self):
         self.record_mode('manual')
-        result = self.run_hook('legion security $M; cp x "$LEGION_HOME/python"')
+        result = self.run_hook('solis security $M; cp x "$SOLIS_HOME/python"')
         err = result.stderr.decode('utf-8', 'replace')
         self.assertEqual(result.returncode, 2, err)
         self.assertIn('BLOCKED', err)

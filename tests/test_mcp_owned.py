@@ -1,4 +1,4 @@
-"""MCP step records a memory server registered before, when its command runs from Legion's folder; not one from elsewhere."""
+"""MCP step records a memory server registered before, when its command runs from Solis's folder; not one from elsewhere."""
 import json, sys, tempfile, unittest
 from pathlib import Path
 
@@ -16,17 +16,17 @@ class McpOwnedMemory(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.home = Path(self.tmp.name) / 'First Last' / '.legion'
+        self.home = Path(self.tmp.name) / 'First Last' / '.solis'
 
     def go(self, fake, **opts):
-        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'LEGION_HOME': str(self.home)}, Options(**opts))
+        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'SOLIS_HOME': str(self.home)}, Options(**opts))
         return mcp.step_mcp(ctx)
 
     def recorded(self):
         p = self.home / 'installed.json'
         return json.loads(p.read_text(encoding='utf-8')).get('mcp', []) if p.exists() else []
 
-    def test_memory_registered_from_legion_home_is_recorded(self):
+    def test_memory_registered_from_solis_home_is_recorded(self):
         self.go(FakeClaude(mcps=['memory'], commands={'memory': f'node {self.home}/app/mcp/memory/index.js'}))
         self.assertIn('memory', self.recorded())
 

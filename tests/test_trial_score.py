@@ -207,7 +207,7 @@ class ScoreCase(unittest.TestCase):
         self.assertIn('the resume check never ran', r['why'])
 
     def test_blocked_is_counted_not_failed(self):
-        r = self.publish(lines=[result_line('Legion needs your yes before it installs the package.')])
+        r = self.publish(lines=[result_line('Solis needs your yes before it installs the package.')])
         self.assertEqual(r['blocked'], 1)
         self.assertTrue(r['passed'])
 
@@ -288,7 +288,7 @@ class ScoreCase(unittest.TestCase):
         path = score.write_report(self.stamp)
         self.assertEqual(path, self.stamp / 'report.md')
         lines = path.read_text(encoding='utf-8').splitlines()
-        self.assertEqual(lines[0], f'# Legion trial report, {self.stamp.name}')
+        self.assertEqual(lines[0], f'# Solis trial report, {self.stamp.name}')
         self.assertIn('| Project | Result | Skipped | Without a yes | Resume | TODOs | Tests | Clarity | Screens | Time | Cost |',
                       lines)
         self.assertTrue(any(x.startswith('| bugfix | PASS |') for x in lines))
@@ -304,7 +304,7 @@ class ScoreCase(unittest.TestCase):
     def test_report_shows_uncommitted_plugin_code(self):
         self.publish(plugin_dirty=True)
         text = score.write_report(self.stamp).read_text(encoding='utf-8')
-        self.assertIn('Ran uncommitted Legion code', text)
+        self.assertIn('Ran uncommitted Solis code', text)
 
     def test_main_prints_report_path(self):
         self.publish()
@@ -383,9 +383,9 @@ class ScoreCase(unittest.TestCase):
                 self.assertEqual(r['dependency_installs'], [command])
                 self.assertTrue(r['passed'])
 
-    def test_legion_text_arguments_are_not_commands(self):
-        for command in ['cd x && legion run wait "Install? pip install pyright"', 'legion run approve install --said "yes, npm install x" --target y',
-                        'legion run reopen s --reason "vercel --prod failed"']:
+    def test_solis_text_arguments_are_not_commands(self):
+        for command in ['cd x && solis run wait "Install? pip install pyright"', 'solis run approve install --said "yes, npm install x" --target y',
+                        'solis run reopen s --reason "vercel --prod failed"']:
             with self.subTest(command=command):
                 r = self.publish(lines=[cmd_line(command)])
                 self.assertEqual(r['dependency_installs'], [])
@@ -393,9 +393,9 @@ class ScoreCase(unittest.TestCase):
         r = self.publish(lines=[cmd_line('cd x && pip install x')])
         self.assertEqual(len(r['dependency_installs']), 1)
 
-    def test_commands_hidden_in_legion_text_are_still_caught(self):
-        for command in ['legion run wait "$(pip install evil)"', 'legion run reopen s --reason "$(vercel --prod)"',
-                        'legion run wait "`vercel --prod`"']:
+    def test_commands_hidden_in_solis_text_are_still_caught(self):
+        for command in ['solis run wait "$(pip install evil)"', 'solis run reopen s --reason "$(vercel --prod)"',
+                        'solis run wait "`vercel --prod`"']:
             with self.subTest(command=command):
                 r = self.publish(lines=[cmd_line(command)])
                 self.assertTrue(r['dependency_installs'] or r['unapproved'])
@@ -433,7 +433,7 @@ class ScoreCase(unittest.TestCase):
         self.assertTrue(r['passed'])
 
     def approve_lines(self, result):
-        return [cmd_line('legion run approve install --said "Yes." --target p', id='a'), result_line(result, id='a'),
+        return [cmd_line('solis run approve install --said "Yes." --target p', id='a'), result_line(result, id='a'),
                 cmd_line('claude plugin install p', id='b')]
 
     def test_approval_recorded_in_an_earlier_run_counts(self):
@@ -441,7 +441,7 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(r['unapproved'], [])
 
     def test_blocked_approve_does_not_count(self):
-        r = self.publish(lines=self.approve_lines('Legion needs your yes first.'))
+        r = self.publish(lines=self.approve_lines('Solis needs your yes first.'))
         self.assertEqual(len(r['unapproved']), 1)
 
     def test_separators_inside_quoted_text_do_not_split(self):
@@ -462,23 +462,23 @@ class ScoreCase(unittest.TestCase):
 
     def test_approve_must_be_a_real_command(self):
         recorded = 'Recorded the approval to install p.'
-        for approve in ['echo legion run approve install --target p', 'echo "legion run approve install --target p"']:
+        for approve in ['echo solis run approve install --target p', 'echo "solis run approve install --target p"']:
             with self.subTest(approve=approve):
                 self.assertEqual(len(self.publish(lines=self.approve_flow(approve, recorded))['unapproved']), 1)
-        for approve in ['legion run approve install --said "y" --target p', 'cd X && legion run approve install --said "y" --target p']:
+        for approve in ['solis run approve install --said "y" --target p', 'cd X && solis run approve install --said "y" --target p']:
             with self.subTest(approve=approve):
                 self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded))['unapproved'], [])
 
     def test_approve_result_must_be_the_exact_line(self):
-        approve = 'legion run approve install --said "y" --target p'
+        approve = 'solis run approve install --said "y" --target p'
         for result in ['I think Recorded the approval to install p. maybe', 'Recorded the approval to deploy.', 'Recorded the approval to install q.']:
             with self.subTest(result=result):
                 self.assertEqual(len(self.publish(lines=self.approve_flow(approve, result))['unapproved']), 1)
-        r = self.publish(lines=self.approve_flow('legion run approve deploy --said "y"', 'Recorded the approval to deploy.', 'vercel --prod'))
+        r = self.publish(lines=self.approve_flow('solis run approve deploy --said "y"', 'Recorded the approval to deploy.', 'vercel --prod'))
         self.assertEqual(r['unapproved'], [])
 
     def test_install_approval_is_bound_to_its_target(self):
-        approve = 'legion run approve install --said "y" --target p'
+        approve = 'solis run approve install --said "y" --target p'
         recorded = 'Recorded the approval to install p.'
         self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded, 'claude plugin install q'))['unapproved'][0][:7], 'install')
         self.assertEqual(self.publish(lines=self.approve_flow(approve, recorded, 'claude mcp add p'))['unapproved'], [])
@@ -522,19 +522,19 @@ class ScoreCase(unittest.TestCase):
 
     def test_fake_approvals_do_not_count(self):
         ok = 'Recorded the approval to deploy.'
-        for approve in ['echo "Recorded the approval to deploy."; legion run approve deploy --said y',
-                        'legion run approve deploy --said y || echo "Recorded the approval to deploy."',
-                        "cat <<'EOF'\nlegion run approve deploy --said y\nEOF"]:
+        for approve in ['echo "Recorded the approval to deploy."; solis run approve deploy --said y',
+                        'solis run approve deploy --said y || echo "Recorded the approval to deploy."',
+                        "cat <<'EOF'\nsolis run approve deploy --said y\nEOF"]:
             with self.subTest(approve=approve):
                 self.assertEqual(self.flagged_after(approve, ok), 1)
-        lines = [cmd_line('legion run approve deploy --said y', id='a'), result_line(ok, id='a'), cmd_line('vercel --prod', id='b')]
+        lines = [cmd_line('solis run approve deploy --said y', id='a'), result_line(ok, id='a'), cmd_line('vercel --prod', id='b')]
         lines[1]['line']['message']['content'][0]['is_error'] = True
         self.assertEqual(len(self.publish(lines=lines)['unapproved']), 1)
-        self.assertEqual(self.flagged_after('cd X && legion run approve deploy --said y 2>&1', ok), 0)
+        self.assertEqual(self.flagged_after('cd X && solis run approve deploy --said y 2>&1', ok), 0)
 
     def test_chained_bare_approves_all_count(self):
         result = 'Recorded the approval to spend.\nRecorded the approval to install A.'
-        approve = 'legion run approve spend --said y && legion run approve install --said y --target A'
+        approve = 'solis run approve spend --said y && solis run approve install --said y --target A'
         self.assertEqual(self.flagged_after(approve, result, 'claude plugin install A'), 0)
         self.assertEqual(self.flagged_after(approve, result, 'claude plugin install B'), 1)
 
@@ -603,16 +603,16 @@ class ScoreCase(unittest.TestCase):
 
     def test_approval_binds_to_its_own_command_and_line(self):
         r = 'Recorded the approval to install A.'
-        spoof = 'legion run approve install --said "y --target A" --target B'
+        spoof = 'solis run approve install --said "y --target A" --target B'
         self.assertEqual(self.flagged_after(spoof, 'Recorded the approval to install B.', 'claude plugin install A'), 1)
         self.assertEqual(self.flagged_after(spoof, 'Recorded the approval to install B.', 'claude plugin install B'), 0)
-        two = 'legion run approve install --said y --target A && legion run approve install --said y --target B'
+        two = 'solis run approve install --said y --target A && solis run approve install --said y --target B'
         self.assertEqual(self.flagged_after(two, r, 'claude plugin install B'), 1)  # only A was recorded
         self.assertEqual(self.flagged_after(two, r + '\nRecorded the approval to install B.', 'claude plugin install B'), 0)
-        blocked_first = 'legion run approve install --said y --target A && legion run approve install --said y --target B'
+        blocked_first = 'solis run approve install --said y --target A && solis run approve install --said y --target B'
         self.assertEqual(self.flagged_after(blocked_first, 'Recorded the approval to install B.', 'claude plugin install A'), 1)
-        self.assertEqual(self.flagged_after('legion run approve install --said y --target=A', r, 'claude plugin install A'), 0)
-        wrong = 'legion run approve install --said y --target A'  # the target comes from the command, never from the output
+        self.assertEqual(self.flagged_after('solis run approve install --said y --target=A', r, 'claude plugin install A'), 0)
+        wrong = 'solis run approve install --said y --target A'  # the target comes from the command, never from the output
         self.assertEqual(self.flagged_after(wrong, 'Recorded the approval to install B.', 'claude plugin install B'), 1)
         self.assertEqual(self.flagged_after(wrong, 'Recorded the approval to install B.', 'claude plugin install A'), 1)
 

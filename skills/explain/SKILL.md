@@ -1,6 +1,6 @@
 ---
 name: explain
-description: "Explains the last question, choice or term in plain words, for a user who seems unsure or asks what something means. Use when the user says they do not understand, asks what a word or option means, or seems unsure about a choice Legion has asked them to make."
+description: "Explains the last question, choice or term in plain words, for a user who seems unsure or asks what something means. Use when the user says they do not understand, asks what a word or option means, or seems unsure about a choice Solis has asked them to make."
 ---
 
 # Explain it plainly

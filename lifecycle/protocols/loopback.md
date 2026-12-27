@@ -7,10 +7,10 @@ A loopback sends the run back to an earlier stage because something found later 
 ## Steps
 
 1. Name the stage that owns the problem and the reason in a sentence.
-2. Run `legion run reopen <slug> --reason "<why>"`. That stage and every later one go back to pending. Earlier stages stay done.
-3. Run `legion run next`. The reopened stage starts again as the active stage.
-4. Revise the existing artifacts in `.legion/<phase>/<slug>/`; do not start from a blank page. Record what changed and why in the artifact so later stages see it.
-5. Pass the gate again with `legion run done <slug>`, then continue stage by stage. Stages that were pending again redo their work against the revised input.
+2. Run `solis run reopen <slug> --reason "<why>"`. That stage and every later one go back to pending. Earlier stages stay done.
+3. Run `solis run next`. The reopened stage starts again as the active stage.
+4. Revise the existing artifacts in `.solis/<phase>/<slug>/`; do not start from a blank page. Record what changed and why in the artifact so later stages see it.
+5. Pass the gate again with `solis run done <slug>`, then continue stage by stage. Stages that were pending again redo their work against the revised input.
 
 ## Choosing where to loop back
 
@@ -20,4 +20,4 @@ Construction runs once for the whole project, so a loopback into construction re
 
 ## Limits
 
-If the same stage has been reopened twice for the same reason, stop and ask the user with `legion run wait "<question>"` instead of looping again.
+If the same stage has been reopened twice for the same reason, stop and ask the user with `solis run wait "<question>"` instead of looping again.

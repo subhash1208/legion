@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).parent))
-from hookenv import hook_env, TEST_LEGION_HOME  # noqa: E402
+from hookenv import hook_env, TEST_SOLIS_HOME  # noqa: E402
 
 HOOK = ROOT / 'hooks' / 'secret-path-guard.py'
 BASH, PS = 'Bash', 'PowerShell'
@@ -44,21 +44,21 @@ ALLOW = (  # everyday calls: an upload check must not catch them
 )
 
 
-def decide(tool, command, project, legion_home):
+def decide(tool, command, project, solis_home):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': {'command': command}, 'cwd': str(project)}
-    env = hook_env(CLAUDE_PROJECT_DIR=str(project), LEGION_HOME=str(legion_home))
+    env = hook_env(CLAUDE_PROJECT_DIR=str(project), SOLIS_HOME=str(solis_home))
     r = subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(), capture_output=True,
                        timeout=60, env=env)
     if r.returncode == 0 and r.stdout == b'':
         return 'allow'
-    if r.returncode == 2 and b'Legion check:' in r.stderr:
+    if r.returncode == 2 and b'Solis check:' in r.stderr:
         return 'ask'
     return 'block' if r.returncode == 2 else f'error {r.returncode}'
 
 
 class UploadRules(unittest.TestCase):
     def run_now(self, tool, command):
-        return decide(tool, command, ROOT, TEST_LEGION_HOME)
+        return decide(tool, command, ROOT, TEST_SOLIS_HOME)
 
     def test_secrets_env_reads_and_live_keys_block(self):
         for tool, command in BLOCK:

@@ -81,18 +81,18 @@ class AgentsTest(unittest.TestCase):
         ours = {p.parent.name for p in (ROOT / 'skills').glob('*/SKILL.md')}
         self.assertIn('run-repo-tests', ours)
         refs = [s for role in ROLES for s in frontmatter(role)[0].get('skills', [])]
-        self.assertIn('legion:run-repo-tests', refs)
+        self.assertIn('solis:run-repo-tests', refs)
         for ref in refs:
             self.assertIn(':', ref, f'unqualified skill reference {ref}')
             if ref.split(':')[-1] in ours:
-                self.assertTrue(ref.startswith('legion:'), ref)
+                self.assertTrue(ref.startswith('solis:'), ref)
 
     def test_write_agents_follow_project_skills(self):
-        sentence = ("Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match "
+        sentence = ("Before writing or changing code, read the project's `.claude/skills/solis-*/SKILL.md` files that match "
                     "the files you touch, and follow them: house style for style, safety rules for safety.")
         for role in ('implementer', 'tester', 'architect'):
             self.assertIn(sentence, frontmatter(role)[1], role)
-        review = ("Check changes against the project's `.claude/skills/legion-*/SKILL.md` files that match the files "
+        review = ("Check changes against the project's `.claude/skills/solis-*/SKILL.md` files that match the files "
                   "changed: house style for style, safety rules for safety.")
         self.assertIn(review, frontmatter('reviewer')[1])
         self.assertNotIn(sentence, frontmatter('reviewer')[1])

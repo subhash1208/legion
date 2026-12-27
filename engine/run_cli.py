@@ -1,4 +1,4 @@
-"""`legion run`: the run state and the commands the lifecycle stage files call. Exit codes: 0 done, 1 refused,
+"""`solis run`: the run state and the commands the lifecycle stage files call. Exit codes: 0 done, 1 refused,
 2 bad input, 3 broken state. next, skip, wait, continue and reopen never mark a stage done."""
 import datetime, json, os, re, shutil, sys
 from pathlib import Path
@@ -11,11 +11,11 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 MAX_THEN = 2000
 BUSY = ('running', 'waiting', 'paused')
 HELPER_WAIT = 'a helper agent to report'
-NO_RUN = 'There is no run in progress. Start one with: legion run start --work-type NAME --request "TEXT"'
+NO_RUN = 'There is no run in progress. Start one with: solis run start --work-type NAME --request "TEXT"'
 
 
 def parser():
-    p = Quiet(prog='legion run', description='Drive the lifecycle run for this project.')
+    p = Quiet(prog='solis run', description='Drive the lifecycle run for this project.')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Quiet)
     s = sub.add_parser('start', help='begin a run')
     s.add_argument('--work-type', required=True)
@@ -34,7 +34,7 @@ def parser():
     w.add_argument('question', nargs='?', default='')
     w.add_argument('--helper', action='store_true', help='wait for a helper agent that runs in the background')
     sub.add_parser('continue', help='the user answered, carry on')
-    pa = sub.add_parser('pause', help='the user wants a break: stop the run until `legion run next`')
+    pa = sub.add_parser('pause', help='the user wants a break: stop the run until `solis run next`')
     pa.add_argument('--reason', default='')
     r = sub.add_parser('reopen', help='send finished work back to a stage')
     r.add_argument('slug')
@@ -64,7 +64,7 @@ def _counts(run):
 def start(project, args, root) -> int:
     types = graph.load_work_types(root)
     if args.work_type not in types:
-        print(f'I do not know the work type "{args.work_type}". Run `legion run work-types` to see them.')
+        print(f'I do not know the work type "{args.work_type}". Run `solis run work-types` to see them.')
         return 2
     if args.then is not None and args.work_type != 'setup':
         print('--then only goes with --work-type setup: it is the request to start once setup is done.')
@@ -77,16 +77,16 @@ def start(project, args, root) -> int:
     if not order:
         print(f'The work type "{args.work_type}" has no stages.')
         return 2
-    runs = project / '.legion' / 'runs'
+    runs = state.folder(project) / 'runs'
     old, raw = None, state.path(project)
     try:
         old = state.load(project)
     except state.StateError as exc:
         if not args.replace:
-            print(f'{exc} Start over with: legion run start --replace ...')
+            print(f'{exc} Start over with: solis run start --replace ...')
             return 3
     if old and old['status'] in BUSY and not args.replace:
-        print(f'A run is already {old["status"]} ({old.get("run_id")}). See it with: legion run status. '
+        print(f'A run is already {old["status"]} ({old.get("run_id")}). See it with: solis run status. '
               'To drop it and start again, add --replace.')
         return 1
     today = datetime.date.today().isoformat()
@@ -108,7 +108,7 @@ def start(project, args, root) -> int:
         'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
         'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None,
         'stuck_reason': None, 'started_at': state.now()})
-    print(f'Started a {args.work_type} run with {len(order)} stages. Next: legion run next')
+    print(f'Started a {args.work_type} run with {len(order)} stages. Next: solis run next')
     return 0
 
 
@@ -133,12 +133,13 @@ def _artifact_path(project, stages, artifact):
     """The project-relative path an artifact lives at, from the stage that produces it (None if no stage does)."""
     for s in stages.values():
         if artifact in s.produces or artifact in s.optional_produces:
-            return f'.legion/{s.phase}/{s.slug}/{graph.artifact_file(artifact)}'
+            return f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(artifact)}'
 
 
 def describe(project, run, slug, stages, root) -> dict:
     s = stages[slug]
-    produces = [{'artifact': a, 'path': f'.legion/{s.phase}/{s.slug}/{graph.artifact_file(a)}'} for a in s.produces]
+    produces = [{'artifact': a, 'path': f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(a)}'}
+                for a in s.produces]
     consumes = []
     for c in s.consumes:
         name = c.get('artifact') if isinstance(c, dict) else c
@@ -147,14 +148,14 @@ def describe(project, run, slug, stages, root) -> dict:
             consumes.append({'artifact': name, 'path': rel})
     lead = s.lead or 'conductor'
     return {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
-            'lead': lead if lead == 'conductor' else f'legion-{lead}', 'mode': s.mode, 'reviewer': s.reviewer,
+            'lead': lead if lead == 'conductor' else f'solis-{lead}', 'mode': s.mode, 'reviewer': s.reviewer,
             'reviewer_max_iterations': s.reviewer_max_iterations,
             'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
 
 
 def _stuck_line(run) -> str:
     return (f'The run is stuck: {run.get("stuck_reason") or "the reason was not recorded"}. '
-            'Tell the user what stopped, and when they say so run: legion run continue')
+            'Tell the user what stopped, and when they say so run: solis run continue')
 
 
 def next_stage(project, run, as_json, root) -> int:
@@ -162,10 +163,10 @@ def next_stage(project, run, as_json, root) -> int:
         print('The run is finished. Every stage is done.')
         return 0
     if run['status'] == 'waiting' and run['waiting_for'] == HELPER_WAIT:
-        print('The run is waiting for a helper agent to report. When it reports, run: legion run continue')
+        print('The run is waiting for a helper agent to report. When it reports, run: solis run continue')
         return 1
     if run['status'] == 'waiting':
-        print(f'The run is waiting for the user: {run["waiting_for"]}. After they answer, run: legion run continue')
+        print(f'The run is waiting for the user: {run["waiting_for"]}. After they answer, run: solis run continue')
         return 1
     if run['status'] == 'stuck':
         print(_stuck_line(run))
@@ -184,7 +185,7 @@ def next_stage(project, run, as_json, root) -> int:
             try:
                 setup.record_done(project, setup.kind_from_detection(project), run['run_id'])
             except OSError as exc:  # the run is done either way
-                print(f'Warning: could not record the setup in .legion/setup.yaml ({exc}).', file=sys.stderr)
+                print(f'Warning: could not record the setup in {state.folder_name(project)}/setup.yaml ({exc}).', file=sys.stderr)
         print('No stages are left. The run is finished.')
         return 0
     stage['status'], run['current'] = 'active', stage['slug']
@@ -230,7 +231,7 @@ def done(project, run, args, root, env) -> int:
         return 2
     if stage['status'] != 'active':
         print(f'The stage {args.slug} is {stage["status"]}, and only the active stage can be marked done. '
-              'Run: legion run next')
+              'Run: solis run next')
         return 1
     problems = gate.check(project, graph.load_stages(root)[args.slug], root)
     if problems:
@@ -242,15 +243,15 @@ def done(project, run, args, root, env) -> int:
     run.update(current=None, nudges=0)
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
         run.update(status='running', nudges=0, stuck_reason=None)
-    strict = (profile.read(paths.legion_home(env)) or {}).get('approvals') == 'strict'
+    strict = (profile.read(paths.solis_home(env)) or {}).get('approvals') == 'strict'
     if strict:
         run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
     state.save(project, run)
     if strict:
         print(f'The stage {args.slug} is done. The run is now waiting for the user: '
-              'ask them to say continue or what to change, then run: legion run continue')
+              'ask them to say continue or what to change, then run: solis run continue')
     else:
-        print(f'The stage {args.slug} is done. Next: legion run next')
+        print(f'The stage {args.slug} is done. Next: solis run next')
     return 0
 
 
@@ -261,17 +262,17 @@ def wait(project, run, question, helper=False) -> int:
     if helper:
         question = HELPER_WAIT
     elif not question:
-        print('Name the question for the user: legion run wait "<question>". For a helper agent: legion run wait --helper')
+        print('Name the question for the user: solis run wait "<question>". For a helper agent: solis run wait --helper')
         return 2
     run['status'], run['waiting_for'] = 'waiting', question
     state.save(project, run)
     if helper:
-        print('Waiting for a helper. End your turn now without a message to the user. When the helper reports, run: legion run continue')
+        print('Waiting for a helper. End your turn now without a message to the user. When the helper reports, run: solis run continue')
         return 0
     # said here, right before the reply is written: a rule in a stage file did not stop a long report around the question
     print('Waiting for the user. End your turn now. Reply with the question you just recorded and nothing else: no heading, '
           'recap, list or notes, unless the stage file tells you to show something with it. When they answer, run: '
-          'legion run continue')
+          'solis run continue')
     return 0
 
 
@@ -281,7 +282,7 @@ def pause(project, run, reason) -> int:
         return 1
     run.update(status='paused', paused={'reason': 'user', 'at': state.now(), **({'note': reason} if reason else {})})
     state.save(project, run)
-    print('Paused. When the user says to go on, run: legion run next')
+    print('Paused. When the user says to go on, run: solis run next')
     return 0
 
 
@@ -291,7 +292,7 @@ def resume(project, run) -> int:
         return 1
     run.update(status='running', waiting_for=None, nudges=0, paused=None, stuck_reason=None)
     state.save(project, run)
-    print('Carrying on. Next: legion run next')
+    print('Carrying on. Next: solis run next')
     return 0
 
 
@@ -313,7 +314,7 @@ def reopen(project, run, args) -> int:
     run['approvals'] = [a for a in run['approvals'] if not isinstance(a, dict) or a.get('stage') not in dropped]
     run.update(current=None, status='running', waiting_for=None, paused=None)
     state.save(project, run)
-    print(f'Sent the work back to {args.slug}. Next: legion run next')
+    print(f'Sent the work back to {args.slug}. Next: solis run next')
     return 0
 
 
@@ -412,10 +413,10 @@ def main(argv, *, env=None, root=None) -> int:
         if args.cmd == 'reopen':
             return reopen(project, run, args)
     except state.StateError as exc:
-        print(f'{exc} Start over with: legion run start --replace ...')
+        print(f'{exc} Start over with: solis run start --replace ...')
         return 3
     except (miniyaml.YamlError, OSError) as exc:
-        print(f'The lifecycle files could not be read ({exc}). Reinstall Legion.')
+        print(f'The lifecycle files could not be read ({exc}). Reinstall Solis.')
         return 3
     return 2
 

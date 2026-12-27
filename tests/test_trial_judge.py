@@ -20,7 +20,7 @@ class JudgeCase(unittest.TestCase):
         self.script = self.dir / 'steps.json'
         self.args_log = self.dir / 'args.log'
         patch = mock.patch.dict(os.environ, {
-            'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"', 'FAKE_TRIAL_SCRIPT': str(self.script),
+            'SOLIS_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"', 'FAKE_TRIAL_SCRIPT': str(self.script),
             'FAKE_TRIAL_ARGS': str(self.args_log)})
         patch.start()
         self.addCleanup(patch.stop)

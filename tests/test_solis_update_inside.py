@@ -1,12 +1,12 @@
-"""legion update run by Claude (B1) and the installer asking nothing there (B2). Fake runner and call; temp folders only."""
+"""solis update run by Claude (B1) and the installer asking nothing there (B2). Fake runner and call; temp folders only."""
 import io, json, subprocess, unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from installer import legion_cli, main
+from installer import solis_cli, main
 from installer.runner import Result, Runner
 from installer.steps import Outcome, Status, Step
-from test_legion_update import LIST, MARKET, MARKETS, UPDATE, Scripted, Update, on
+from test_solis_update import LIST, MARKET, MARKETS, UPDATE, Scripted, Update, on
 
 SOURCE = 'subhash1208/legion#main'
 INSIDE = ('CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION')
@@ -34,12 +34,12 @@ class InsideClaude(unittest.TestCase):
     def inside(self, listed=None, var='CLAUDECODE', force=False):
         with on('posix'):
             return self.update({MARKETS: markets() if listed is None else listed},
-                               env={var: '1', 'LEGION_HOME': str(self.home)}, stdin=io.StringIO(), force=force)
+                               env={var: '1', 'SOLIS_HOME': str(self.home)}, stdin=io.StringIO(), force=force)
 
     def assert_refused(self, listed, why):
         code, out, runner = self.inside(listed)
         self.assertEqual(code, 1)
-        self.assertEqual(out, f'Legion was not updated because {why}, so run legion update in your own terminal.\n')
+        self.assertEqual(out, f'Solis was not updated because {why}, so run solis update in your own terminal.\n')
         self.assertEqual([argv for argv, changes in runner.calls if changes], [])
         self.assertEqual(self.sent, [])
 
@@ -68,12 +68,12 @@ class InsideClaude(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_no_full_setup_is_refused(self):
-        self.assert_refused(None, 'the full Legion setup was not found on this computer')
+        self.assert_refused(None, 'the full Solis setup was not found on this computer')
 
     def test_unreadable_version_file_is_refused(self):
         self.ready()
         (self.home / 'app' / 'VERSION').write_bytes(b'\xff\xfe')
-        self.assert_refused(None, 'the full Legion setup was not found on this computer')
+        self.assert_refused(None, 'the full Solis setup was not found on this computer')
 
     def test_no_recorded_security_mode_is_refused(self):
         self.ready()
@@ -86,11 +86,11 @@ class InsideClaude(unittest.TestCase):
     def test_marketplace_that_is_not_the_released_source_is_refused(self):
         self.ready()
         cases = {'other repo': markets('someone/legion'), 'other ref': markets(ref='develop'), 'no ref': markets(ref=None),
-                 'local folder': markets('C:/src/legion', None), 'list failed': Result(1, '', 'boom'),
-                 'not json': Result(0, 'nope', ''), 'no legion entry': Result(0, '[]', '')}
+                 'local folder': markets('C:/src/solis', None), 'list failed': Result(1, '', 'boom'),
+                 'not json': Result(0, 'nope', ''), 'no solis entry': Result(0, '[]', '')}
         for name, listed in cases.items():
             with self.subTest(name):
-                self.assert_refused(listed, "Claude Code's legion marketplace could not be confirmed as Legion's released version")
+                self.assert_refused(listed, "Claude Code's legion marketplace could not be confirmed as Solis's released version")
 
     def test_url_form_of_the_released_source_passes(self):
         self.ready()
@@ -110,13 +110,13 @@ class InstallerAsksNothing(unittest.TestCase):
     def test_claude_variables_make_the_installer_non_interactive(self):
         for var in INSIDE:
             with self.subTest(var=var):
-                ui = self.ui_for({var: '', 'LEGION_HOME': 'unused'})
+                ui = self.ui_for({var: '', 'SOLIS_HOME': 'unused'})
                 self.assertFalse(ui.interactive)
                 self.assertFalse(ui.ask_yes_no('Install extra?', default=True))
                 self.assertIsNone(ui.choose('Mode?', [('automatic', 'x')]))
 
     def test_a_person_in_a_terminal_is_still_asked(self):
-        self.assertTrue(self.ui_for({'LEGION_HOME': 'unused'}).interactive)
+        self.assertTrue(self.ui_for({'SOLIS_HOME': 'unused'}).interactive)
 
 
 if __name__ == '__main__':

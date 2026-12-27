@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""SessionStart hook: injects the Legion core rules (a plugin cannot ship CLAUDE.md), the user's onboarding answers
-(name, how to address them, lite mode) and a nudge to run /legion:start when there are none, and keeps Legion's
+"""SessionStart hook: injects the Solis core rules (a plugin cannot ship CLAUDE.md), the user's onboarding answers
+(name, how to address them, lite mode) and a nudge to run /solis:start when there are none, and keeps Solis's
 routed agents in step with the plugin and the plan. Always exits 0."""
 from __future__ import annotations
 import json, os, sys
@@ -9,15 +9,15 @@ from pathlib import Path
 from _hooklib import add_context
 
 ROOT = Path(__file__).resolve().parents[1]
-NUDGE = 'Legion is not set up yet. When the user is ready, run the `/legion:start` skill (a short first-time setup).'
-LEGION_BASH = 'Run `legion` commands with the Bash tool.'
-BAD = ('The Legion profile could not be read. Offer to run `/legion:start` again, or `legion profile set ...` to '
+NUDGE = 'Solis is not set up yet. When the user is ready, run the `/solis:start` skill (a short first-time setup).'
+SOLIS_BASH = 'Run `solis` commands with the Bash tool.'
+BAD = ('The Solis profile could not be read. Offer to run `/solis:start` again, or `solis profile set ...` to '
        'rewrite it.')
-PLUGIN_ONLY = ('Only the Legion plugin is installed. The full setup adds safety rules to Claude\'s settings, a security mode '
-               'and the legion command in the user\'s own terminal. To add it, they run this in their own terminal: ')
-CLOUD = ("Legion's answers are not saved in this cloud session, so work with the defaults and do not offer `/legion:start` "
+PLUGIN_ONLY = ('Only the Solis plugin is installed. The full setup adds safety rules to Claude\'s settings, a security mode '
+               'and the solis command in the user\'s own terminal. To add it, they run this in their own terminal: ')
+CLOUD = ("Solis's answers are not saved in this cloud session, so work with the defaults and do not offer `/solis:start` "
          '(its answers would be lost when the session ends). If the user asks how to set it up, point them to docs/cloud.md '
-         'in the Legion repository: a setup script for their cloud environment.')
+         'in the Solis repository: a setup script for their cloud environment.')
 
 
 def installer_cmd() -> str:
@@ -31,26 +31,26 @@ def no_profile_context() -> list[str]:
     if os.environ.get('CLAUDE_CODE_REMOTE') == 'true':
         return [CLOUD]
     from installer import command
-    if command.legion_scripts(os.environ):
+    if command.solis_scripts(os.environ):
         return [NUDGE]
     return [NUDGE, CHECK + PLUGIN_ONLY + installer_cmd() + '.']
 
 
 def launcher_env(env) -> bool:
-    """Keep the `legion` function current in CLAUDE_ENV_FILE. The file is only appended to: other plugins write there too.
+    """Keep the `solis` function current in CLAUDE_ENV_FILE. The file is only appended to: other plugins write there too.
     True when Claude needs the function and the file is set, so the Bash hint is given only with a function."""
     sys.path.insert(0, str(ROOT))
     import shutil
     from installer import command
-    own, unset = "legion() { sh '", "unset -f legion"  # Legion's lines; a later one wins, so an old function is unset
-    shims = command.legion_scripts(env)
-    if shims and shutil.which('legion', path=env.get('PATH')):
+    own, unset = "solis() { sh '", "unset -f solis"  # Solis's lines; a later one wins, so an old function is unset
+    solis = next((p for p in command.solis_scripts(env) if p.name == 'solis'), None)  # the installer's sh shim
+    if solis and shutil.which('solis', path=env.get('PATH')):
         want = None  # the installer's command is on PATH: Claude finds it without a function
-    elif shims:
-        want = next((p for p in shims if p.name == 'legion'), None)  # the installer's sh shim
+    elif solis:
+        want = solis
     else:
-        want = ROOT / 'launcher' / 'legion'  # plugin only
-    line = f'legion() {{ sh {command.sh_quote(want.as_posix())} "$@"; }}' if want else None
+        want = ROOT / 'launcher' / 'solis'  # plugin only, or an old install that has only the legion shim
+    line = f'solis() {{ sh {command.sh_quote(want.as_posix())} "$@"; }}' if want else None
     target = env.get('CLAUDE_ENV_FILE')
     if not target:
         return False
@@ -68,8 +68,8 @@ def launcher_env(env) -> bool:
 def profile_context() -> list[str]:
     sys.path.insert(0, str(ROOT))
     from installer import profile, routing_apply
-    from installer.paths import claude_home, legion_home
-    home = legion_home(os.environ)
+    from installer.paths import claude_home, solis_home
+    home = solis_home(os.environ)
     data = profile.read(home)
     out = []
     if data is None:
@@ -87,7 +87,7 @@ def profile_context() -> list[str]:
     try:
         lines = routing_apply.apply(ROOT, claude_home(os.environ), home, plan)
     except Exception as exc:  # the identity lines above must survive a routing failure
-        lines = [f'Legion could not update its agents: {exc}']
+        lines = [f'Solis could not update its agents: {exc}']
     if lines:
         out.append('Tell the user in one short sentence: ' + ' '.join(lines))
     return out
@@ -105,28 +105,27 @@ def version_tuple(text: str | None) -> tuple[int, ...] | None:
 
 
 def updated_line(copy: str | None) -> str:
-    """The line for a Legion command copy older than the plugin. From 0.1.3 the copy knows `legion update`; older ones get the installer command."""
+    """The line for a Solis command copy older than the plugin. From 0.9.0 the copy knows `solis update`; older ones get the installer."""
     current = version_tuple(copy)
-    if current and current >= (0, 1, 3):
-        ask = 'they can ask you to update Legion, or ' if current >= (0, 8, 0) else ''  # older copies refuse inside Claude
-        return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
-                f'to finish the update, {ask}run legion update in their own terminal.')
-    return ('Legion was updated, but its legion command still runs the old version. Tell the user once, in plain words: '
+    if current and current >= (0, 9, 0):
+        return ('Solis was updated, but its solis command still runs the old version. Tell the user once, in plain words: '
+                'to finish the update, they can ask you to update Solis, or run solis update in their own terminal.')
+    return ('Legion was updated to Solis, but the move is not finished yet. Tell the user once, in plain words: '
             'to finish the update, run this in their own terminal: ' + installer_cmd())
 
 
 def update_context() -> list[str]:
-    """Lines on a newer Legion, missing helper plugins, and a Legion command copy older than the plugin (`claude plugin update` refreshes only the plugin)."""
+    """Lines on a newer Solis, missing helper plugins, and a Solis command copy older than the plugin (`claude plugin update` refreshes only the plugin)."""
     sys.path.insert(0, str(ROOT))
     from installer import companions, update_check
-    from installer.paths import claude_home, legion_home
-    out = [CHECK + line for line in update_check.check(ROOT, legion_home(os.environ), os.environ)
-           + companions.check(ROOT, claude_home(os.environ), legion_home(os.environ))]
-    if not (legion_home(os.environ) / 'app').is_dir():
+    from installer.paths import claude_home, solis_home
+    out = [CHECK + line for line in update_check.check(ROOT, solis_home(os.environ), os.environ)
+           + companions.check(ROOT, claude_home(os.environ), solis_home(os.environ))]
+    if not (solis_home(os.environ) / 'app').is_dir():
         return out
     plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
     try:
-        copy = (legion_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
+        copy = (solis_home(os.environ) / 'app' / 'VERSION').read_text(encoding='utf-8').strip()
     except OSError:  # a copy from before VERSION existed counts as older
         copy = None
     return ([updated_line(copy)] if copy != plugin else []) + out
@@ -139,7 +138,7 @@ def run_context(source) -> list[str]:
     try:
         run = state.load(project)
     except state.StateError:
-        return ["Legion's run file could not be read; run legion run status."]
+        return ["Solis's run file could not be read; run solis run status."]
     if not run or run['status'] not in ('running', 'waiting', 'paused', 'stuck'):
         return []
     if run['status'] == 'running' and source in ('startup', 'clear'):  # a new chat: the user decides when work goes on
@@ -150,11 +149,31 @@ def run_context(source) -> list[str]:
     words = {'running': 'running', 'waiting': 'waiting for a helper agent to report' if helper else 'waiting for the user',
              'paused': 'paused (usage limit or a break)', 'stuck': 'stuck (no progress after 3 tries)'}[run['status']]
     stage = f"stage {run['current']}" if run['current'] else 'between stages'
-    line = f"A Legion run is in progress here: {run['work_type']}, {stage} ({done}/{len(run['stages'])}), {words}."
+    line = f"A Solis run is in progress here: {run['work_type']}, {stage} ({done}/{len(run['stages'])}), {words}."
     if run['status'] == 'waiting' and run['waiting_for'] and not helper:
         line += f" The question: {run['waiting_for']}"
     step = 'continue' if run['status'] in ('waiting', 'stuck') else 'next'
-    return [line + f' When the user says continue, run `legion run {step}` and carry on with the /legion:run skill.']
+    return [line + f' When the user says continue, run `solis run {step}` and carry on with the /solis:run skill.']
+
+
+OLD_FOLDER = ('This project still uses the old folder name for now: read every .solis/ path as .legion/.')
+BOTH = ('This project has both a .solis and an old .legion folder. Solis uses {name}. '
+        'Move what you still need into it and delete the other.')
+
+
+def folder_context(source) -> list[str]:
+    """Renames an old .legion folder (not on compact) and says so; a project still on .legion keeps its old paths."""
+    sys.path.insert(0, str(ROOT))
+    from engine import move_project, state
+    project = os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd()
+    line = move_project.move(project, os.environ) if source != 'compact' else ''
+    out = [CHECK + line] if line else []
+    name = state.folder_name(project)
+    if state.both_folders(project):
+        out.append(CHECK + BOTH.format(name=name))
+    if name == state.OLD:
+        out.append(OLD_FOLDER)
+    return out
 
 
 try:
@@ -170,22 +189,27 @@ except Exception as exc:  # a broken install must not stop the session from star
     sys.stderr.write(f"[session-rules] {exc}\n")
 try:
     if text:
+        text += ''.join('\n' + part + '\n' for part in folder_context(source))
+except Exception as exc:  # the folder rename is a bonus; the rules above must survive
+    sys.stderr.write(f"[session-rules] {exc}\n")
+try:
+    if text:
         text += ''.join('\n' + part + '\n' for part in run_context(source))
 except Exception as exc:  # the run line is a bonus; the rules above must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
-legion_needed = False
+solis_needed = False
 try:
-    legion_needed = launcher_env(os.environ)
-except Exception as exc:  # the legion command is a bonus; the rules must survive
+    solis_needed = launcher_env(os.environ)
+except Exception as exc:  # the solis command is a bonus; the rules must survive
     sys.stderr.write(f"[session-rules] {exc}\n")
-if text and legion_needed:
-    text += '\n' + LEGION_BASH + '\n'
+if text and solis_needed:
+    text += '\n' + SOLIS_BASH + '\n'
 try:
     sys.path.insert(0, str(ROOT))
     import datetime
     from installer import projects
-    from installer.paths import legion_home
-    projects.record(legion_home(os.environ), os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd(), datetime.date.today().isoformat())
+    from installer.paths import solis_home
+    projects.record(solis_home(os.environ), os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd(), datetime.date.today().isoformat())
 except Exception:  # noting the folder is a bonus; it must never stop a chat
     pass
 if text:

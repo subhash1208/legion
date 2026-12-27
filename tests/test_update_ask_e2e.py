@@ -1,4 +1,4 @@
-"""A2/A3 through the real hook scripts: ask, answer (box or typed yes), pass, ask again. Temp home and LEGION_HOME only."""
+"""A2/A3 through the real hook scripts: ask, answer (box or typed yes), pass, ask again. Temp home and SOLIS_HOME only."""
 import datetime, json, os, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -11,7 +11,7 @@ import _askbox
 import _chat_yes
 from engine import asks
 
-UPDATE = 'legion update'
+UPDATE = 'solis update'
 
 
 class UpdateAsk(unittest.TestCase):
@@ -19,7 +19,7 @@ class UpdateAsk(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.home, self.project, user = self.tmp / 'legion', self.tmp / 'proj', self.tmp / 'user'
+        self.home, self.project, user = self.tmp / 'solis', self.tmp / 'proj', self.tmp / 'user'
         self.project.mkdir()
         user.mkdir()
         patcher = mock.patch.dict(os.environ, {'HOME': str(user), 'USERPROFILE': str(user)})
@@ -38,7 +38,7 @@ class UpdateAsk(unittest.TestCase):
     def ask_first(self, command=UPDATE):
         result = self.guard(command)
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn(b'This updates Legion on this computer', result.stderr)
+        self.assertIn(b'This updates Solis on this computer', result.stderr)
         record, = self.records()
         return record
 
@@ -49,10 +49,10 @@ class UpdateAsk(unittest.TestCase):
                    'cwd': str(self.project), 'session_id': 's1'}
         self.assertEqual(hook('ask-box', payload, self.home, self.project).returncode, 0)
 
-    def expire_token(self):
+    def expire_token(self, reason):
         old = (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=3)).isoformat()
         with mock.patch.object(asks, 'now_iso', return_value=old):
-            asks.make_once(self.home, self.key, UPDATE)
+            asks.make_once(self.home, self.key, UPDATE, reason)
 
     def test_question_offers_only_run_once_and_dont_run(self):
         record = self.ask_first()
@@ -61,17 +61,18 @@ class UpdateAsk(unittest.TestCase):
         self.assertEqual([o['label'] for o in question['options']], ['Run once', "Don't run"])
 
     def test_saved_rules_do_not_skip_the_question(self):
-        asks.save(self.home, 'all', '', '', exact=[UPDATE], patterns=['legion *', 'legion update *'])
-        asks.save(self.home, 'project', self.key, '', exact=[UPDATE], patterns=['legion *'])
+        asks.save(self.home, 'all', '', '', exact=[UPDATE], patterns=['solis *', 'solis update *'])
+        asks.save(self.home, 'project', self.key, '', exact=[UPDATE], patterns=['solis *'])
         self.ask_first()
 
     def test_run_once_passes_and_asks_again_after_the_token_expires(self):
-        self.answer(self.ask_first(), 'Run once')
+        record = self.ask_first()
+        self.answer(record, 'Run once')
         result = self.guard()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b'"permissionDecision": "allow"', result.stdout)
-        self.assertEqual(self.guard('legion update --force').returncode, 2)  # the token is for this call only
-        self.expire_token()
+        self.assertEqual(self.guard('solis update --force').returncode, 2)  # the token is for this call only
+        self.expire_token(record['reason'])
         self.assertEqual(self.guard().returncode, 2)
 
     def test_dont_run_and_a_forged_always_allow_save_nothing(self):
@@ -91,23 +92,23 @@ class UpdateAsk(unittest.TestCase):
         transcript = write(self.tmp / 'session.jsonl', entries)
         result = self.guard(transcript=transcript)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.expire_token()
+        self.expire_token(record['reason'])
         self.assertEqual(self.guard(transcript=transcript).returncode, 2)  # that yes is spent
 
     def test_an_approved_update_opens_nothing_else(self):
         self.answer(self.ask_first(), 'Run once')
-        for command in ('legion security automatic', f'{UPDATE}; legion security automatic', 'legion uninstall',
-                        f'{UPDATE} && legion uninstall', f'{UPDATE} && rm ~/.legion/python'):
+        for command in ('solis security automatic', f'{UPDATE}; solis security automatic', 'solis uninstall',
+                        f'{UPDATE} && solis uninstall', f'{UPDATE} && rm ~/.solis/python'):
             with self.subTest(command=command):
                 result = self.guard(command)
                 self.assertNotIn(b'"permissionDecision": "allow"', result.stdout)
-                if not command.endswith('legion uninstall'):  # the uninstall command refuses inside Claude itself
+                if not command.endswith('solis uninstall'):  # the uninstall command refuses inside Claude itself
                     self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_a_block_wins_over_the_update_question(self):
-        result = self.guard(f'{UPDATE} && rm ~/.legion/python')
+        result = self.guard(f'{UPDATE} && rm ~/.solis/python')
         self.assertEqual(result.returncode, 2)
-        self.assertNotIn(b'This updates Legion', result.stderr)
+        self.assertNotIn(b'This updates Solis', result.stderr)
         self.assertEqual(self.records(), [])
 
 

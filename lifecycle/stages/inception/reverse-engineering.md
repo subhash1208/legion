@@ -33,26 +33,26 @@ scopes:
   - express
   - setup
 inputs: The existing codebase
-outputs: "business-overview.md, architecture.md, code-structure.md, api-documentation.md, component-inventory.md, technology-stack.md, dependencies.md, code-quality-assessment.md, reverse-engineering-timestamp.md under .legion/inception/reverse-engineering/"
+outputs: "business-overview.md, architecture.md, code-structure.md, api-documentation.md, component-inventory.md, technology-stack.md, dependencies.md, code-quality-assessment.md, reverse-engineering-timestamp.md under .solis/inception/reverse-engineering/"
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 4bd7cb12954157fe9c00e0e8785f93c9415b9981 -->
 # Reverse Engineering
 
-Lead: `implementer`, supported by `architect`. This stage runs inline: the conductor dispatches `legion-implementer` and `legion-architect` itself. Analyze an existing codebase and write down what it does, how it is built, and how healthy it is, so later stages design changes that fit it. The scan only reads the code. It runs none of the project's tests, builds or programs unless the user asked for that.
+Lead: `implementer`, supported by `architect`. This stage runs inline: the conductor dispatches `solis-implementer` and `solis-architect` itself. Analyze an existing codebase and write down what it does, how it is built, and how healthy it is, so later stages design changes that fit it. The scan only reads the code. It runs none of the project's tests, builds or programs unless the user asked for that.
 
 ## Steps
 
 ### Step 1: Check Conditions
 
-Reverse engineering applies only to existing code. If the project is new (no existing code to analyze), run `legion run skip reverse-engineering --reason "new project, no existing code"` and stop. If the user said this is existing code, do not skip.
+Reverse engineering applies only to existing code. If the project is new (no existing code to analyze), run `solis run skip reverse-engineering --reason "new project, no existing code"` and stop. If the user said this is existing code, do not skip.
 
-Artifacts for this stage live under `.legion/inception/reverse-engineering/`. If it already holds a scan from an earlier run, check whether the code changed since (compare the commit recorded in `reverse-engineering-timestamp.md` with the current one, and look at the paths the scope block says were analyzed). If nothing relevant changed and the earlier scan covers the area this work touches, reuse it and finish with a one-line note. Otherwise rescan: a full rescan replaces all nine artifacts; a focused scan of this work's area merges into them, keeping earlier prose outside that area.
+Artifacts for this stage live under `.solis/inception/reverse-engineering/`. If it already holds a scan from an earlier run, check whether the code changed since (compare the commit recorded in `reverse-engineering-timestamp.md` with the current one, and look at the paths the scope block says were analyzed). If nothing relevant changed and the earlier scan covers the area this work touches, reuse it and finish with a one-line note. Otherwise rescan: a full rescan replaces all nine artifacts; a focused scan of this work's area merges into them, keeping earlier prose outside that area.
 
 ### Step 2: Code Scan
 
-The conductor dispatches `legion-implementer` to scan the codebase, with the repository root, what this work is about, the breadth (the whole repository or a named area), and the depth the plan uses (Minimal, Standard or Comprehensive). Let it find the source itself.
+The conductor dispatches `solis-implementer` to scan the codebase, with the repository root, what this work is about, the breadth (the whole repository or a named area), and the depth the plan uses (Minimal, Standard or Comprehensive). Let it find the source itself.
 
 It looks at:
 - All packages and modules, and their purposes
@@ -63,13 +63,13 @@ It looks at:
 - Code quality indicators (linting, CI/CD, documentation)
 - Technical debt signals
 
-Tell it to scan only what people wrote: read the repository's `.gitignore` files, leave out what they ignore, and skip build outputs, dependency folders, and IDE and tool caches without opening them (for example .NET `bin/` and `obj/` beside a project file). Legion's own files are not the project's code either: skip the `.legion/` directory and Legion's agent and hook files under `.claude/`. The "What to Skip" section of `lifecycle/knowledge/implementer/code-analysis-guide.md` lists the rest and how to tell when one of those names holds hand-written code.
+Tell it to scan only what people wrote: read the repository's `.gitignore` files, leave out what they ignore, and skip build outputs, dependency folders, and IDE and tool caches without opening them (for example .NET `bin/` and `obj/` beside a project file). Solis's own files are not the project's code either: skip the `.solis/` directory and Solis's agent and hook files under `.claude/`. The "What to Skip" section of `lifecycle/knowledge/implementer/code-analysis-guide.md` lists the rest and how to tell when one of those names holds hand-written code.
 
-The implementer writes its structured results to `.legion/inception/reverse-engineering/developer-scan.md`, following the Developer Code Scan template in `lifecycle/knowledge/implementer/re-artifacts.md`. The file must contain `## Developer Code Scan Results`, `### Scan Coverage` and `## Handoff Summary`. Its Scan Coverage section lists what was analyzed deeply, what was skimmed, and what was left unopened. Check the file exists and has these sections before the next step.
+The implementer writes its structured results to `.solis/inception/reverse-engineering/developer-scan.md`, following the Developer Code Scan template in `lifecycle/knowledge/implementer/re-artifacts.md`. The file must contain `## Developer Code Scan Results`, `### Scan Coverage` and `## Handoff Summary`. Its Scan Coverage section lists what was analyzed deeply, what was skimmed, and what was left unopened. Check the file exists and has these sections before the next step.
 
 ### Step 3: Synthesis
 
-The conductor dispatches `legion-architect` to synthesize the scan into nine artifacts under `.legion/inception/reverse-engineering/`. It reads the scan file and the template `lifecycle/knowledge/implementer/re-artifacts.md`, and follows the same skip rules when it checks the source. If you work alone, the implementer scan and this step are done by the conductor itself.
+The conductor dispatches `solis-architect` to synthesize the scan into nine artifacts under `.solis/inception/reverse-engineering/`. It reads the scan file and the template `lifecycle/knowledge/implementer/re-artifacts.md`, and follows the same skip rules when it checks the source. If you work alone, the implementer scan and this step are done by the conductor itself.
 
 **Evidence rules.** Existing documents (README, CLAUDE.md, comments, old design notes) are claims to check against the code, not facts. In the artifacts, mark each claim about behaviour as verified (you read the code) or unverified (taken from a document or inferred), and give a file and line for each main flow you trace. Name configuration and environment variables only by name; never open secret files.
 
@@ -95,4 +95,4 @@ Re-read the nine artifacts against the scan once, and fix any section that is mi
 
 ### Last Step: Finish
 
-Show the user a plain summary of what the scan found in their code: what the system does, its main parts, and anything worrying (including any narrower coverage from Step 3). Then run `legion run done reverse-engineering`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a plain summary of what the scan found in their code: what the system does, its main parts, and anything worrying (including any narrower coverage from Step 3). Then run `solis run done reverse-engineering`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

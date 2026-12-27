@@ -6,11 +6,11 @@ Stages with a `reviewer` field get an independent review of their output before 
 
 ## Steps
 
-1. When the lead has written the stage's artifacts, the conductor dispatches the stage's reviewer (`legion-<reviewer>`) with the paths of those artifacts, the stage file, and the files the stage consumed. The reviewer works read-only and writes nothing.
+1. When the lead has written the stage's artifacts, the conductor dispatches the stage's reviewer (`solis-<reviewer>`) with the paths of those artifacts, the stage file, and the files the stage consumed. The reviewer works read-only and writes nothing.
 2. The reviewer judges the work as someone who did not make it: is it complete, consistent with its inputs, implementable without guessing? Domain checks are in `lifecycle/knowledge/<reviewer>/reviewing.md` where one exists.
 3. The reviewer returns a verdict (READY or NOT-READY; the code reviewer uses GREEN, RED or BLOCKED) and findings, each with severity, location, what is wrong, and what to change.
 4. For NOT-READY, RED or BLOCKED, the conductor has the lead fix every Critical finding and every Important one that is clearly right, then dispatches the reviewer again with the earlier findings. For a finding you disagree with, write the reason in the artifact and say so to the reviewer.
-5. Repeat up to `reviewer_max_iterations` reviews in total. After the last one, stop reviewing. Fix what you can, list the unfixed findings in the stage summary, and move on to `legion run done <slug>`.
+5. Repeat up to `reviewer_max_iterations` reviews in total. After the last one, stop reviewing. Fix what you can, list the unfixed findings in the stage summary, and move on to `solis run done <slug>`.
 
 ## Severity
 
@@ -26,4 +26,4 @@ READY means zero Critical and zero Important; the code reviewer's GREEN follows 
 
 - The reviewer never edits artifacts, tests, or code.
 - A later review checks the earlier findings first (fixed or still open), then looks for new ones.
-- Review findings are not a replacement for the engine gate: `legion run done` still must pass.
+- Review findings are not a replacement for the engine gate: `solis run done` still must pass.

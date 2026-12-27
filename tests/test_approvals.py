@@ -1,4 +1,4 @@
-import datetime, os, sys, unittest
+import datetime, os, shutil, sys, tempfile, unittest
 
 from engine import approvals
 
@@ -238,7 +238,7 @@ class Classify(unittest.TestCase):
                     approvals.kinds('Bash', {'command': command})
                     approvals.install_targets(command)
                     took = min(took, time.perf_counter() - start)
-                print(f'{name}: {took:.3f}s', file=sys.stderr) if os.environ.get('LEGION_TIMING') else None
+                print(f'{name}: {took:.3f}s', file=sys.stderr) if os.environ.get('SOLIS_TIMING') else None
                 self.assertLess(took, 2.0)  # ~0.35 s worst here; room for slow CI machines. The bug this guards was 5-22 s
         self.assertEqual(approvals.kinds('Bash', {'command': 'a ' * 60000}), set(approvals.KINDS))
         self.assertEqual(approvals.install_targets('a ' * 60000), [None])
@@ -668,10 +668,10 @@ class Classify(unittest.TestCase):
         self.assertEqual(approvals.classify('Monitor', {'command': 'terraform apply'}), 'deploy')
         self.assertIsNone(approvals.classify('Monitor', {'command': 'tail -f x'}))
 
-    def test_legion_run_is_not_classified_but_its_neighbours_are(self):
-        self.assertIsNone(sh('legion run approve deploy --said "terraform apply"'))
-        self.assertIsNone(sh('legion run status'))
-        self.assertEqual(sh('legion run status && terraform apply'), 'deploy')
+    def test_solis_run_is_not_classified_but_its_neighbours_are(self):
+        self.assertIsNone(sh('solis run approve deploy --said "terraform apply"'))
+        self.assertIsNone(sh('solis run status'))
+        self.assertEqual(sh('solis run status && terraform apply'), 'deploy')
         self.assertEqual(approvals.kinds('Bash', {'command': 'terraform apply; terraform destroy'}), {'deploy', 'irreversible'})
 
     def test_mcp(self):
@@ -698,11 +698,62 @@ class Said(unittest.TestCase):
         import tempfile, shutil
         base = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, base, ignore_errors=True)
-        env = {'LEGION_HOME': base + '/home'}
+        env = {'SOLIS_HOME': base + '/home'}
         approvals.record_words(base, 'yes, deploy it for "$5" a month', env)
         self.assertIsNone(approvals.said_problem(base, 'yes, deploy it for 5 a month', env))
         self.assertIsNone(approvals.said_problem(base, 'yes, deploy it for "$5" a month', env))
         self.assertEqual(approvals.said_problem(base, 'yes, deploy it for 6 a month', env), approvals.NOT_FOUND)
+
+
+class SaidSentences(unittest.TestCase):
+    """A quote of one sentence is judged by that sentence; a later hold sentence in the same prompt refuses it with WAIT."""
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.env = {'SOLIS_HOME': self.base + '/home'}
+
+    def said(self, prompts, want):
+        for text in prompts: approvals.record_words(self.base, text, self.env)
+        return approvals.said_problem(self.base, want, self.env)
+
+    def test_one_sentence_of_a_longer_message_is_accepted(self):
+        message = 'Yes, merge PR 46. Then publish the v0.8.1 release page. The rename still waits for its own yes.'
+        self.assertIsNone(self.said([message], 'Then publish the v0.8.1 release page'))
+
+    def test_yes_followed_by_a_hold_sentence_is_refused_with_wait(self):
+        for prompt in ('Yes, publish it. Wait, not yet.', "Yes, publish it. Actually, don't.", 'Yes, publish it. No, hold on.',
+                       'Yes, publish it\nstop', 'Yes, publish it. Don\u2019t.'):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.said([prompt], 'Yes, publish it'), approvals.WAIT)
+
+    def test_hold_sentence_before_the_yes_does_not_refuse(self):
+        self.assertIsNone(self.said(["Don't merge. Yes, publish it."], 'Yes, publish it'))
+
+    def test_newest_matching_prompt_decides_both_ways_round(self):
+        self.assertIsNone(self.said(['Yes, publish it. Wait, not yet.', 'Yes, publish it.'], 'Yes, publish it'))
+        self.assertEqual(self.said(['Yes, publish it.', 'Yes, publish it. Wait, not yet.'], 'Yes, publish it'), approvals.WAIT)
+
+    def test_later_sentence_that_only_contains_a_hold_word_does_not_refuse(self):
+        self.assertIsNone(self.said(['Yes, merge PR 46. The rename still waits for its own yes. It is not urgent.'],
+                                    'Yes, merge PR 46'))
+        self.assertIsNone(self.said(['Yes, publish it. The rename is not urgent.'], 'Yes, publish it'))
+
+    def test_whole_message_with_a_wait_sentence_still_gives_wait(self):
+        self.assertEqual(self.said(['Yes, publish it. Wait, not yet.'], 'Yes, publish it. Wait, not yet.'), approvals.WAIT)
+
+    def test_quote_matching_no_prompt_is_not_found(self):
+        self.assertEqual(self.said(['Yes, publish it.'], 'Yes, delete it'), approvals.NOT_FOUND)
+
+    def test_later_message_that_opens_with_a_hold_word_takes_the_yes_back(self):
+        self.assertEqual(self.said(['Yes, publish it.', 'Wait, not yet.'], 'Yes, publish it'), approvals.WAIT)
+        self.assertEqual(self.said(['Yes, publish it.', 'But actually, no.'], 'Yes, publish it'), approvals.WAIT)
+
+    def test_a_clear_yes_after_the_hold_counts_again(self):
+        self.assertIsNone(self.said(['Yes, publish it.', 'Wait, not yet.', 'Yes, publish it.'], 'Yes, publish it'))
+
+    def test_later_unrelated_message_does_not_take_the_yes_back(self):
+        self.assertIsNone(self.said(['Yes, publish it.', 'Thanks, the docs look good.'], 'Yes, publish it'))
 
 
 class Allowed(unittest.TestCase):

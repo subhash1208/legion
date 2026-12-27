@@ -2,7 +2,7 @@
 <!-- import-hash: 6de35cf1bb9df5041305d79969c3afb3888cbe50 -->
 # Branching Strategies
 
-A menu of common branching strategies, what they look like, and when to use them. `legion-pipeline-deploy` uses it to match the team's stated way of working (from `.legion/memory/` project notes or the user's answer) to one strategy, then writes the pipeline and branch rules to fit. See also `cicd-patterns.md` for the CI-flow context.
+A menu of common branching strategies, what they look like, and when to use them. `solis-pipeline-deploy` uses it to match the team's stated way of working (from `.solis/memory/` project notes or the user's answer) to one strategy, then writes the pipeline and branch rules to fit. See also `cicd-patterns.md` for the CI-flow context.
 
 ---
 

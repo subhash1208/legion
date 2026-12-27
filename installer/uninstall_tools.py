@@ -34,8 +34,8 @@ def runs_under_mise(env: Mapping[str, str]) -> bool:
 
 
 def _tool(name: str, argv: list[str] | None, *, after: bool = False) -> list[list[str]] | str:
-    if argv is None: return f'Remove {name} by hand: Legion does not know how it was installed.'
-    if after: return f'Run this after Legion finishes (it uses that Python right now): {" ".join(argv)}'
+    if argv is None: return f'Remove {name} by hand: Solis does not know how it was installed.'
+    if after: return f'Run this after Solis finishes (it uses that Python right now): {" ".join(argv)}'
     return [argv]
 
 

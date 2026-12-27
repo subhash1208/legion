@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TRIALS = ROOT / 'trials' / 'projects'
 PROJECTS = ('api', 'webapp', 'bugfix', 'refactor')
 
-RUN_PREFIX = '/legion:run '
+RUN_PREFIX = '/solis:run '
 README_RULE = ('The README must have a "## Run" section with one command that starts it (using the PORT '
                'environment variable if it serves anything) and a "## Test" section with one command that '
                'runs all tests.')

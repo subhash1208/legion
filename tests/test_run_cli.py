@@ -3,7 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from engine import graph, run_cli, state
-from installer import legion_cli
+from installer import solis_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,11 +99,11 @@ class RunCli(unittest.TestCase):
         self.start()
         code, out, _ = self.start()
         self.assertEqual(code, 1)
-        self.assertIn('legion run status', out)
+        self.assertIn('solis run status', out)
         old_id = state.load(self.project)['run_id']
         code, _, _ = self.run_('start', '--work-type', 'poc', '--request', 'x', '--replace')
         self.assertEqual(code, 0)
-        self.assertTrue((self.project / '.legion' / 'runs' / f'{old_id}.yaml').exists())
+        self.assertTrue((self.project / '.solis' / 'runs' / f'{old_id}.yaml').exists())
         self.assertEqual(state.load(self.project)['work_type'], 'poc')
         self.assertNotEqual(state.load(self.project)['run_id'], old_id)
 
@@ -114,7 +114,7 @@ class RunCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(Path(info['file']).is_absolute() and Path(info['file']).exists())
         self.assertTrue(Path(info['plugin_root']).is_absolute())
-        self.assertTrue(info['lead'] == 'conductor' or info['lead'].startswith('legion-'))
+        self.assertTrue(info['lead'] == 'conductor' or info['lead'].startswith('solis-'))
         self.assertTrue((Path(info['plugin_root']) / 'lifecycle').is_dir())
         self.run_('next')
         st = self.statuses()
@@ -295,15 +295,15 @@ class RunCli(unittest.TestCase):
     def test_start_archive_name_is_safe(self):
         self.edit_state(run_id='../x')
         self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
-        runs = self.project / '.legion' / 'runs'
-        self.assertFalse((self.project / '.legion' / 'x.yaml').exists())
+        runs = self.project / '.solis' / 'runs'
+        self.assertFalse((self.project / '.solis' / 'x.yaml').exists())
         self.assertEqual(len(list(runs.iterdir())), 1)
         self.assertTrue(next(runs.iterdir()).name.startswith('broken-'))
 
     def test_archive_never_overwrites(self):
         self.start()
         run_id = state.load(self.project)['run_id']
-        runs = self.project / '.legion' / 'runs'
+        runs = self.project / '.solis' / 'runs'
         runs.mkdir(parents=True)
         (runs / f'{run_id}.yaml').write_text('keep', encoding='utf-8')
         self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
@@ -336,7 +336,7 @@ class RunCli(unittest.TestCase):
         code, out, _ = self.run_('wait', '--helper')
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), 'Waiting for a helper. End your turn now without a message to the user. '
-                                      'When the helper reports, run: legion run continue')
+                                      'When the helper reports, run: solis run continue')
         run = state.load(self.project)
         self.assertEqual((run['status'], run['waiting_for']), ('waiting', 'a helper agent to report'))
         self.assertIn('a helper agent to report', self.run_('next')[1])
@@ -358,7 +358,7 @@ class RunCli(unittest.TestCase):
         run.update(status='stuck', stuck_reason='no progress at stage requirements-analysis after 3 tries')
         state.save(self.project, run)
         line = ('The run is stuck: no progress at stage requirements-analysis after 3 tries. Tell the user what stopped, '
-                'and when they say so run: legion run continue')
+                'and when they say so run: solis run continue')
         code, out, _ = self.run_('next')
         self.assertEqual((code, out.strip()), (1, line))
         self.assertIn(line, self.run_('status')[1])
@@ -417,15 +417,15 @@ class RunCli(unittest.TestCase):
         self.assertEqual(self.run_('start', '--work-type', 'feature', '--request=-fix')[0], 0)
         self.assertEqual(state.load(self.project)['request'], '-fix')
 
-    def test_legion_run_from_cli(self):
+    def test_solis_run_from_cli(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = legion_cli.main(['run', 'status'], env=self.env)
+            code = solis_cli.main(['run', 'status'], env=self.env)
         self.assertEqual(code, 0)
         self.assertIn('no run in progress', out.getvalue())
         out = io.StringIO()
         with redirect_stdout(out):
-            code = legion_cli.main(['run', 'start', '--work-type', 'poc', '--request', 'r'], env=self.env)
+            code = solis_cli.main(['run', 'start', '--work-type', 'poc', '--request', 'r'], env=self.env)
         self.assertEqual(code, 0)
         self.assertEqual(state.load(self.project)['work_type'], 'poc')
 

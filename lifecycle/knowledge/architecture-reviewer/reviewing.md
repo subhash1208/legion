@@ -65,7 +65,7 @@ Use this format:
 ## Review
 
 **Verdict:** READY | NOT-READY
-**Reviewer:** legion-architecture-reviewer
+**Reviewer:** solis-architecture-reviewer
 **Iteration:** [1, 2, etc.]
 
 ### Earlier findings
@@ -77,9 +77,9 @@ Use this format:
 
 | Severity | Location | Finding | Required action |
 |---|---|---|---|
-| Critical | .legion/inception/domain-design/components.md > component CMP-003 dependencies | CMP-003 depends on CMP-001 which depends on CMP-003, creating a cycle | Break the cycle, for example by extracting the shared concern into a new component |
-| Important | .legion/construction/functional-design/entities.md > entity ENT-005 | ENT-005 references entity "Payment", which is not defined | Define Payment in the owning artifact or reference the correct upstream entity |
-| Suggestion | .legion/construction/nfr-design/performance-design.md > Caching layer cost | No cost estimate exists for the caching layer | Add a cost estimate or record it as an explicit assumption with an owner |
+| Critical | .solis/inception/domain-design/components.md > component CMP-003 dependencies | CMP-003 depends on CMP-001 which depends on CMP-003, creating a cycle | Break the cycle, for example by extracting the shared concern into a new component |
+| Important | .solis/construction/functional-design/entities.md > entity ENT-005 | ENT-005 references entity "Payment", which is not defined | Define Payment in the owning artifact or reference the correct upstream entity |
+| Suggestion | .solis/construction/nfr-design/performance-design.md > Caching layer cost | No cost estimate exists for the caching layer | Add a cost estimate or record it as an explicit assumption with an owner |
 
 ### Validation Tool Results
 

@@ -38,8 +38,8 @@ scopes:
   - mvp
   - classic
   - workshop
-inputs: .legion/inception/requirements-analysis/requirements.md, .legion/inception/user-stories/stories.md (if produced), RE artifacts (if brownfield)
-outputs: components.md (fenced ```yaml component catalogue plus a human-readable mermaid diagram and summary table), decisions.md (Architecture Decision Records), and traceability.json — all under .legion/inception/domain-design/
+inputs: .solis/inception/requirements-analysis/requirements.md, .solis/inception/user-stories/stories.md (if produced), RE artifacts (if brownfield)
+outputs: components.md (fenced ```yaml component catalogue plus a human-readable mermaid diagram and summary table), decisions.md (Architecture Decision Records), and traceability.json — all under .solis/inception/domain-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -54,17 +54,17 @@ This stage does not decide deployment topology (monolith, microservices, serverl
 
 ### Step 0: Does This Stage Apply?
 
-If the change only modifies existing components: then run `legion run skip domain-design --reason "<plain reason>"` and stop. Otherwise continue.
+If the change only modifies existing components: then run `solis run skip domain-design --reason "<plain reason>"` and stop. Otherwise continue.
 
 ### Step 1: Load Prior Context
 
-- `.legion/inception/requirements-analysis/requirements.md`
-- `.legion/inception/user-stories/stories.md` (if produced)
-- If brownfield: the reverse-engineering artifacts under `.legion/inception/reverse-engineering/`, especially `architecture.md`, `component-inventory.md` and `dependencies.md`
+- `.solis/inception/requirements-analysis/requirements.md`
+- `.solis/inception/user-stories/stories.md` (if produced)
+- If brownfield: the reverse-engineering artifacts under `.solis/inception/reverse-engineering/`, especially `architecture.md`, `component-inventory.md` and `dependencies.md`
 
 ### Step 2: Settle the Design Points
 
-Write `.legion/inception/domain-design/domain-design-questions.md`. For each point below, record the answer the inputs support, and mark anything you had to assume. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+Write `.solis/inception/domain-design/domain-design-questions.md`. For each point below, record the answer the inputs support, and mark anything you had to assume. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 - Component boundary decisions (what is a distinct building block, and why)
 - Entity ownership (each entity has exactly one owning component; ambiguity is a design smell)
@@ -73,11 +73,11 @@ Write `.legion/inception/domain-design/domain-design-questions.md`. For each poi
 - How new components fit with existing ones (brownfield)
 - UI component structure (if user-facing, informed by the design perspective)
 
-Scan for vague wording and contradictions, and resolve them before moving on. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. The stage decides for itself; only a security choice the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
+Scan for vague wording and contradictions, and resolve them before moving on. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. The stage decides for itself; only a security choice the inputs cannot settle goes to the user, through `solis run wait "<question>"`.
 
 ### Step 3: Write the Component Catalogue
 
-Write `.legion/inception/domain-design/components.md`. This single file carries a machine-readable catalogue and a human-readable view.
+Write `.solis/inception/domain-design/components.md`. This single file carries a machine-readable catalogue and a human-readable view.
 
 **Entity depth.** Capture entities at the ownership-and-shape level only: which component owns each entity, its identifier, its attribute names, and any cross-component references. Do not specify data types, validation, allowed values or cardinality here; the full schema belongs to Functional Design (`entities.md`). Every entity has exactly one owning component. Resolve ambiguous ownership before finishing.
 
@@ -136,7 +136,7 @@ Pick the recommended option and record it with an **Alternatives Rejected** note
 
 ### Step 4: Record Architecture Decisions
 
-Write `.legion/inception/domain-design/decisions.md`, the durable log of Architecture Decision Records. Record one ADR for every significant design choice made here: component-boundary decompositions, entity-ownership calls, cross-component interaction styles, and any deliberate dependency cycle. Each ADR has:
+Write `.solis/inception/domain-design/decisions.md`, the durable log of Architecture Decision Records. Record one ADR for every significant design choice made here: component-boundary decompositions, entity-ownership calls, cross-component interaction styles, and any deliberate dependency cycle. Each ADR has:
 
 - **ADR-NNN: short title**
   - **Context**: the forces and constraints that made a decision necessary
@@ -148,7 +148,7 @@ Number them in order (`ADR-001`, `ADR-002`, ...). If no significant decision was
 
 ### Step 5: Record Traceability
 
-Write `.legion/inception/domain-design/traceability.json`. List every upstream ID: every `USx.y` when `stories.md` exists, otherwise every `FR` ID that Requirements Analysis recorded (a requirement with sub-requirements is traced through its `FR{n}.{m}` IDs). Map each to the component or entity in `components.md` that realizes it. Those are the only identifiers this stage defines (method- and API-level targets come later, in Contract Design and Functional Design). An ID that no component realizes gets a `GAP` row; fix every `GAP` before finishing, or explain it.
+Write `.solis/inception/domain-design/traceability.json`. List every upstream ID: every `USx.y` when `stories.md` exists, otherwise every `FR` ID that Requirements Analysis recorded (a requirement with sub-requirements is traced through its `FR{n}.{m}` IDs). Map each to the component or entity in `components.md` that realizes it. Those are the only identifiers this stage defines (method- and API-level targets come later, in Contract Design and Functional Design). An ID that no component realizes gets a `GAP` row; fix every `GAP` before finishing, or explain it.
 
 ```json
 {
@@ -163,8 +163,8 @@ Write `.legion/inception/domain-design/traceability.json`. List every upstream I
 
 ### Step 6: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the catalogue, the ADRs and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the catalogue, the ADRs and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: how many components, the key boundary decisions, and a pointer to `decisions.md`. Then run `legion run done domain-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own. If Units Generation was skipped but the design needs it, say so in the summary and run `legion run next` to see the plan.
+Show the user a one-line summary: how many components, the key boundary decisions, and a pointer to `decisions.md`. Then run `solis run done domain-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own. If Units Generation was skipped but the design needs it, say so in the summary and run `solis run next` to see the plan.

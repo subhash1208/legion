@@ -205,6 +205,7 @@ class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = TempDir(dir=ROOT / 'tests', prefix='_hooks_')
+        cls.addClassCleanup(cls.tmp.cleanup)  # also runs when the set-up below fails, so no _hooks_ folder is left
         cls.dir = Path(cls.tmp.name)
         for name in ('notes.md', 'other.txt', 'src/a.py', 'node_modules/x', 'dist/x', 'a/b'):
             (cls.dir / name).parent.mkdir(parents=True, exist_ok=True)
@@ -217,16 +218,12 @@ class Base(unittest.TestCase):
             subprocess.run(git + args, check=True, capture_output=True)
         (repo / 'tracked.txt').write_text('2')
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
-
     def run_hook(self, hook, stdin, **env):
         if not isinstance(stdin, str):
             stdin = json.dumps(stdin)
         return subprocess.run([sys.executable, '-B', str(HOOKS / f'{hook}.py')], input=stdin.encode(),
                               capture_output=True, timeout=60,
-                              env={**os.environ, 'CLAUDE_PROJECT_DIR': str(self.dir), 'LEGION_HOME': str(self.dir / 'legion-home'), **env})
+                              env={**os.environ, 'CLAUDE_PROJECT_DIR': str(self.dir), 'SOLIS_HOME': str(self.dir / 'solis-home'), **env})
 
     def call(self, hook, call):
         name, tool_input = call
@@ -240,11 +237,11 @@ class Base(unittest.TestCase):
         if expected == 'block':
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertTrue(result.stderr.strip())
-            self.assertNotIn(b'Legion check:', result.stderr)  # a hard block, not an ask
+            self.assertNotIn(b'Solis check:', result.stderr)  # a hard block, not an ask
             self.assertEqual(result.stdout, b'')
-        elif expected == 'ask':  # an ask is a block that tells Claude to call the ask box (Legion check:)
+        elif expected == 'ask':  # an ask is a block that tells Claude to call the ask box (Solis check:)
             self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn(b'Legion check:', result.stderr)
+            self.assertIn(b'Solis check:', result.stderr)
             self.assertEqual(result.stdout, b'')
         else:
             self.assertEqual(result.returncode, 0, result.stderr)

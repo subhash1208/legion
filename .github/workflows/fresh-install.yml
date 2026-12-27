@@ -21,12 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Temporary Claude and Legion folders
+      - name: Temporary Claude and Solis folders
         shell: bash
         run: |
           # the runner context is not available in job-level env, so set these here
           echo "CLAUDE_CONFIG_DIR=$RUNNER_TEMP/claude" >> "$GITHUB_ENV"
-          echo "LEGION_HOME=$RUNNER_TEMP/legion" >> "$GITHUB_ENV"
+          echo "SOLIS_HOME=$RUNNER_TEMP/solis" >> "$GITHUB_ENV"
 
       - name: First install (macOS, Linux)
         if: runner.os != 'Windows'

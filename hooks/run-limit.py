@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""StopFailure hook (matcher rate_limit): a usage limit pauses a running Legion run. Output is ignored by Claude Code;
+"""StopFailure hook (matcher rate_limit): a usage limit pauses a running Solis run. Output is ignored by Claude Code;
 never crashes."""
 import os
 import sys

@@ -1,23 +1,25 @@
-"""Remembered answers to Legion's asks, kept in LEGION_HOME: the pending questions, the one-time tokens and the saved rules."""
+"""Remembered answers to Solis's asks, kept in SOLIS_HOME: the pending questions, the one-time tokens and the saved rules."""
 import datetime
 import hashlib
 import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 
 from installer import paths
 from installer.floor import write_atomic
 
 ONCE_MINUTES = 2  # a "Run once" answer covers every guard for this long, so a guard pair does not ask twice
+ALSO_MINUTES = 30  # a yes is still listed as held for the other checks of its call this long (a slow answer on a phone)
 PENDING_DAYS = 1
-ASK_FILE = re.compile(r"[0-9a-f]{4}\.json")  # a pending ask's record; the once-tokens have other names and are never swept
+ASK_FILE = re.compile(r"[0-9a-f]{4}\.json")  # a pending ask's record; the once-tokens have other names (see other_once)
 SESSION_DAYS = 7
 
 
-def legion_home(env=None):
-    return paths.legion_home(os.environ if env is None else env)
+def solis_home(env=None):
+    return paths.solis_home(os.environ if env is None else env)
 
 
 def project_key(project):
@@ -169,8 +171,8 @@ def describe_rules(home, project_path, project):
     return "\n".join([f"This project ({project_path}):", *(numbered[:here] or ["  none"]),
                       "All projects:", *(numbered[here:] or ["  none"]),
                       f"Sessions: {sessions} with saved rules",
-                      "To clear one: legion security forget <number or rule>. All of this project's: legion security forget. "
-                      "Everything: legion security forget --all."])
+                      "To clear one: solis security forget <number or rule>. All of this project's: solis security forget. "
+                      "Everything: solis security forget --all."])
 
 
 def pending_path(home, pid):
@@ -210,12 +212,13 @@ def fresh_pending(home, project, session, tool, target):
     same = (project, session, tool, target)
     found = []
     for path in folder.glob("*.json"):
+        if not ASK_FILE.fullmatch(path.name):
+            continue
         r = _read_json(path)
         if r is None:
             continue
         if not fresh(r.get("created"), days=PENDING_DAYS):
-            if ASK_FILE.fullmatch(path.name):
-                drop_pending(home, path.stem)
+            drop_pending(home, path.stem)
         elif not r.get("used") and (r.get("project"), r.get("session"), r.get("tool"), r.get("target")) == same:
             found.append(r)
     return found
@@ -233,13 +236,14 @@ def spend_pending(home, pid):
     A missing record counts as spent: the other guard of the same call used this yes a moment ago. False when neither
     delete nor mark works, and the yes must not approve."""
     path = pending_path(home, pid)
-    try:
-        path.unlink()
-        return True
-    except FileNotFoundError:
-        return True
-    except OSError:
-        pass
+    for _ in range(10):
+        try:
+            path.unlink()
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:  # Windows: a parallel guard is reading or deleting the record at this moment
+            time.sleep(0.02)
     data = _read_json(path)
     if data is None or data.get("used"):
         return False
@@ -250,29 +254,51 @@ def spend_pending(home, pid):
     return True
 
 
-def once_path(home, project, target):
-    digest = hashlib.sha256(json.dumps([project, target], ensure_ascii=False).encode("utf-8")).hexdigest()
+def once_path(home, project, target, reason):
+    """The once-token of one check's question (its reason) for a call: a token never answers another check's question."""
+    digest = hashlib.sha256(json.dumps([project, target, reason], ensure_ascii=False).encode("utf-8")).hexdigest()
     return home / "asks" / f"once-{digest}.json"
 
 
-def make_once(home, project, target):
-    write_atomic(once_path(home, project, target), json.dumps({"created": now_iso()}))
+def call_key(project, target):
+    """What a once-token keeps of its call: a hash, since a command can hold a password and the token outlives the question."""
+    return hashlib.sha256(json.dumps([project, target], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def drop_once(home, project, target):
+def make_once(home, project, target, reason):
+    path = once_path(home, project, target, reason)
+    text = json.dumps({"created": now_iso(), "call": call_key(project, target), "reason": reason})
+    for left in range(9, -1, -1):
+        try:
+            return write_atomic(path, text)
+        except PermissionError:  # Windows: a parallel guard is writing or reading the same token at this moment
+            if not left:
+                raise
+            time.sleep(0.02)
+
+
+def drop_once(home, project, target, reason):
     """Remove the once-token of a yes that could not be spent. Any error but a missing token raises, so the call stays blocked."""
     try:
-        once_path(home, project, target).unlink()
+        once_path(home, project, target, reason).unlink()
     except FileNotFoundError:
         pass
 
 
-def take_once(home, project, target):
-    """True when a once-token for this call is still fresh (it is not used up, so every guard can pass within the window). Expired tokens are removed."""
-    path = once_path(home, project, target)
+def take_once(home, project, target, reason):
+    """True when a once-token for this call and reason is still fresh. Not used up, so every guard of the call can pass within
+    the window; expired tokens are removed."""
+    path = once_path(home, project, target, reason)
     if not path.exists():
         return False
-    data = _read_json(path) or {}
+    data = _read_json(path)
+    for _ in range(5):
+        if data is not None:
+            break
+        time.sleep(0.02)  # Windows: a parallel guard is writing the token at this moment
+        data = _read_json(path)
+    if data is None:  # unreadable: no yes, but nothing to remove either
+        return False
     if fresh(data.get("created"), minutes=ONCE_MINUTES):
         return True
     try:
@@ -280,3 +306,24 @@ def take_once(home, project, target):
     except OSError:
         pass
     return False
+
+
+def other_once(home, project, target, reason):
+    """The reasons of the other checks with a fresh once-token for this call (a token without a reason, from an older version,
+    does not count). Tokens too old to matter are removed on the way."""
+    folder = home / "asks"
+    if not folder.is_dir():
+        return []
+    found, call = set(), call_key(project, target)
+    for path in folder.glob("once-*.json"):
+        data = _read_json(path)
+        if data is None:  # being written by a parallel guard, perhaps
+            continue
+        if not fresh(data.get("created"), minutes=ALSO_MINUTES):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        elif data.get("call") == call and isinstance(data.get("reason"), str) and data["reason"] != reason:
+            found.add(data["reason"])
+    return sorted(found)

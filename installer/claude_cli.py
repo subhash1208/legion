@@ -1,7 +1,6 @@
 """The only place that knows the claude command line. Reads never raise; changes return a Result."""
 from __future__ import annotations
 import json
-from pathlib import Path
 
 from .runner import Result, Runner
 
@@ -45,16 +44,6 @@ class ClaudeCli:
         except (ValueError, KeyError, TypeError):
             return {}
 
-    @staticmethod
-    def offers(folder: str, plugin: str) -> bool:
-        """True when the marketplace.json in folder lists the plugin; anything unreadable counts as no."""
-        if not folder: return False
-        try:
-            data = json.loads((Path(folder) / '.claude-plugin' / 'marketplace.json').read_text(encoding='utf-8'))
-            return any(p['name'] == plugin for p in data['plugins'])
-        except (OSError, ValueError, KeyError, TypeError):
-            return False
-
     def marketplace_add(self, source: str) -> Result:
         return self.run.run(['claude', 'plugin', 'marketplace', 'add', source, '--scope', 'user'], changes=True)
 
@@ -71,6 +60,9 @@ class ClaudeCli:
 
     def plugin_install(self, plugin_id: str) -> Result:
         return self.run.run(['claude', 'plugin', 'install', plugin_id, '--scope', 'user'], changes=True)
+
+    def plugin_update(self, plugin_id: str) -> Result:
+        return self.run.run(['claude', 'plugin', 'update', plugin_id], changes=True)
 
     def mcp_exists(self, name: str) -> bool:
         # verified 2026-12-03 on claude 2.1.334: `claude mcp get <unknown>` exits 1, so the exit code is enough

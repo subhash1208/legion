@@ -3,7 +3,7 @@
 
 Settings hold the permission rules, so any write could loosen them, however harmlessly it is worded.
 The plugin files hold this guard, so writing them could switch it off. The chat records (.jsonl) hold what the user typed,
-which Legion trusts to approve a check, so a session cannot write them either.
+which Solis trusts to approve a check, so a session cannot write them either.
 """
 import fnmatch
 import functools
@@ -16,16 +16,17 @@ import shlex
 import sys
 import unicodedata
 
-from _hooklib import CLI_NAME, PROGRAMS, TOO_COMPLEX, Ask, AskOnce, run_guard, shell_command, too_complex
+from _hooklib import CLI_NAME, PROGRAMS, SHORT_COMMAND, TOO_COMPLEX, Ask, AskOnce, run_guard, shell_command, too_complex
 
 SETTINGS = r"(?<![\w.-])\.claude[\\/]settings(?:\.[\w-]+)?\.json(?![\w-]|\.+[\w-])"
 SETTINGS_NAME = r"settings(?:\.[\w-]+)?\.json"
 PLUGINS = r"\.claude[\\/]+plugins\b"
-LEGION_VAR = r"\$\{?(?:env:)?LEGION_HOME\b|%LEGION_HOME%"  # Legion's folder by a variable that expands to it
-LEGION_BARE = r"\bLEGION_HOME\b"  # the name alone: a search pattern or a prose mention, asked rather than blocked
-LEGION_NAME_ASK = ("This command names LEGION_HOME, the setting for Legion's private folder. "
+SOLIS_VAR = r"\$\{?(?:env:)?(?:SOLIS|LEGION)_HOME\b|%(?:SOLIS|LEGION)_HOME%"  # Solis's folder by a variable that expands to it
+SOLIS_BARE = r"\b(?:SOLIS|LEGION)_HOME\b"  # the name alone: a search pattern or a prose mention, asked rather than blocked
+SOLIS_NAME_ASK = ("This command names SOLIS_HOME, the setting for Solis's private folder. "
                    "Allow it only if it does not change files in that folder.")
-LEGION_NAME = r"(?<![\w.-])\.legion(?![\w.-])"  # ...and by its default name (a project has a .legion folder too)
+SOLIS_NAME = r"(?<![\w.-])\.(?:legion|solis)(?![\w.-])"  # ...and by its default name, old or new (a project has such a folder too)
+FOLDER_NAMES = (".solis", ".legion")
 CAT = re.compile(r"(?:\S*[\\/])?cat(?:\.exe)?$", re.I)  # cat, /bin/cat, cat.exe
 LITERAL = " ~[{?*}](),=;&|<>"  # inside quotes these are plain characters; mask_quoted writes them as private-use characters
 GLOB_CHARS = "*?[~"  # quoted in Bash (and Monitor) they are literal; PowerShell's cmdlets still glob them and expand a quoted ~
@@ -61,12 +62,12 @@ CD_WORD = (r"(?:^|[;&|(\n{])[^\S\n]*(?:cd|pushd|push-location|chdir|set-location
            r"(\"[^\"]*\"|'[^']*'|[^\s;&|<>()\"']+)")
 MAX_CDS = 20  # each folder is resolved for every name, so a command with more is not followed
 MAX_SHIM_PLACES = 200  # folders times words to resolve; above it the command is asked about
-SHIM_ASK = ("This command may change Legion's terminal command (the legion file in ~/.local/bin). "
+SHIM_ASK = ("This command may change Solis's terminal command (the solis file in ~/.local/bin). "
             "Allow it only if it does not.")
-GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Legion's settings. "
+GLOB_MESSAGE = ("A wildcard path in or above your home folder could reach Claude's or Solis's settings. "
                 "Name the files explicitly.")
-HOME_ASK_MESSAGE = ("This command changes folders and names .legion, so Legion cannot tell whether it means this project's "
-                    ".legion notes or your private Legion folder. Run Legion commands from the project folder, without cd.")
+HOME_ASK_MESSAGE = ("This command changes folders and names .solis, so Solis cannot tell whether it means this project's "
+                    ".solis notes or your private Solis folder. Run Solis commands from the project folder, without cd.")
 # Only readers that can neither write a file nor run another program (so no git, rg --pre, less, or
 # PowerShell cmdlets that take script blocks). The Read tool covers everything else.
 READERS = {"cat", "type", "head", "tail", "grep", "egrep", "findstr", "ls", "dir", "wc", "diff", "jq", "echo",
@@ -137,13 +138,13 @@ RISKY = r"\\['\"]|(?:^|(?<=[\s;&|(]))#|\r|[\u2018-\u201e]"  # a # starts a comme
 LISTINGS = {tuple(s.split()) for s in ("claude plugin list", "claude plugin marketplace list", "claude mcp list", "claude --version",
                                        "mise ls", "mise which", "mise --version", "which", "where", "command -v")}
 FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-MESSAGE = ("Settings are changed only through 'legion security' in your own terminal. To read these files, use the Read tool, "
+MESSAGE = ("Settings are changed only through 'solis security' in your own terminal. To read these files, use the Read tool, "
            "or a shell line made only of plain readers (cat, ls, grep, find).")
-PLUGIN_MESSAGE = ("The Legion plugin's own files (its guards) cannot be changed from a session. "
+PLUGIN_MESSAGE = ("The Solis plugin's own files (its guards) cannot be changed from a session. "
                   "To read them, use the Read tool.")
-TRANSCRIPT_MESSAGE = ("These files are Claude Code's own record of the chat. Legion uses them to check what you typed, "
+TRANSCRIPT_MESSAGE = ("These files are Claude Code's own record of the chat. Solis uses them to check what you typed, "
                       "so a session cannot write them. To read them, use the Read tool.")
-TRANSCRIPT_ASK = ("This command may change Claude Code's record of the chat (a .jsonl file in projects). Legion uses that "
+TRANSCRIPT_ASK = ("This command may change Claude Code's record of the chat (a .jsonl file in projects). Solis uses that "
                   "record to check what you typed, so allow it only if it does not change those files.")
 TRANSCRIPT_SHELL = re.compile(r"(?:\.claude|CLAUDE_CONFIG_DIR[}%]?)[\\/]+projects\b", re.I)  # the record's folder, by name or variable
 CLAUDE_NAME = re.compile(r"(?:^|[\\/])\.claude(?:$|[\\/])|CLAUDE_CONFIG_DIR", re.I)  # a cd target that names Claude's folder, unexpanded
@@ -168,23 +169,37 @@ def real(path):
     return os.path.realpath(path if os.name == "nt" else path.replace(chr(92), "/"))
 
 
-def legion_homes(cwd):
-    """Legion's folder (the Python pin the launcher trusts, the security record, the MCP install, the memory file)."""
-    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))))
+def folder_spellings(cwd, name):
+    """A folder as written and resolved, in protected()'s spelling: ~ and variables expanded, relative to cwd."""
+    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(name))))
     return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, real(home))}
 
 
-def glob_reaches_legion(token, cwd):
-    """True when a glob such as ~/.le*/python could expand into Legion's folder without naming it."""
+@functools.lru_cache(maxsize=8)  # protected() asks for every word; a hook is one process per call
+def solis_homes(cwd):
+    """Solis's folders as written and resolved: SOLIS_HOME and LEGION_HOME when set, and always ~/.solis and ~/.legion (an update keeps both)."""
+    names = [os.environ[v] for v in ("SOLIS_HOME", "LEGION_HOME") if os.environ.get(v)] + ["~/.solis", "~/.legion"]
+    return frozenset(h for name in names for h in folder_spellings(cwd, name))
+
+
+@functools.lru_cache(maxsize=8)  # resolving is slow and protected() asks for every word; a hook is one process per call
+def bin_folders(cwd):
+    """The folders of the terminal command as written and resolved: SOLIS_BIN and LEGION_BIN when set, and ~/.local/bin."""
+    names = [os.environ[v] for v in ("SOLIS_BIN", "LEGION_BIN") if os.environ.get(v)] + ["~/.local/bin"]
+    return frozenset(h for name in names for h in folder_spellings(cwd, name))
+
+
+def glob_reaches_solis(token, cwd):
+    """True when a glob such as ~/.le*/python could expand into Solis's folder without naming it."""
     segs = token.replace("[^", "[!").replace("/", "\\").casefold().split("\\")  # bash [^x] is fnmatch's [!x]
-    # a segment that matches the folder name (.le*, .l?gion, [.]legion); a bare * skips dot names in sh
-    if any(re.search(GLOB, s) and s != "*" and fnmatch.fnmatchcase(".legion", s) for s in segs):
+    # a segment that matches a folder name (.le*, .s?lis, [.]solis); a bare * skips dot names in sh
+    if any(re.search(GLOB, s) and s != "*" and any(fnmatch.fnmatchcase(name, s) for name in FOLDER_NAMES) for s in segs):
         return True
     # leading segments that match the folder's path (~/*/python; PowerShell's * does match dot names)
     # PowerShell on Unix writes ~\x too, which only a / spelling expands there
     pattern = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(token.replace("\\", "/")))).replace("/", "\\").casefold().split("\\")
     return any(len(pattern) >= len(h.split("\\")) and all(map(fnmatch.fnmatchcase, h.split("\\"), pattern))
-               for h in legion_homes(cwd))
+               for h in solis_homes(cwd))
 
 
 DOTDOT = r'\.\.|'
@@ -206,11 +221,12 @@ def without_heredocs(command):
     def strip(m):
         receiver = re.split(r"[;|&()\n]", m.string[:m.start()])[-1].split()  # the command segment that holds this <<
         return m.group(1) if receiver and CAT.match(receiver[0]) and "|" not in m.group(1) else m.group(0)
-    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n[ \t]*\3[ \t]*(?=\n|$)", strip, command, flags=re.S)
+    # the text may be empty, so the first end word counts even right below the first line
+    return re.sub(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n)(?:.*?\n)??[ \t]*\3[ \t]*(?=\n|$)", strip, command, flags=re.S)
 
 
 def at_or_above_home(cwd):
-    """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.legion."""
+    """True when cwd is the home folder or one of its parents, so a relative path can reach ~/.solis."""
     def spellings(path):  # as written and resolved: either side may use an 8.3 short name or a link
         path = ntpath.normpath(path)
         return {p.replace("/", "\\").casefold().rstrip("\\") for p in (path, real(path))}
@@ -228,7 +244,7 @@ def home_glob(token):
     """True for a wildcard path anchored at home, a variable or an absolute path that lies in or above home."""
     if not re.search(GLOB, token): return False
     if re.match(r"[~$%]", token) or "$" in token or "%" in token: return True
-    if not re.match(r"[\\/]|[a-z]:", token, re.I): return False  # relative: glob_reaches_legion covers it
+    if not re.match(r"[\\/]|[a-z]:", token, re.I): return False  # relative: glob_reaches_solis covers it
     home = ntpath.normpath(os.path.expanduser("~")).replace("/", "\\").casefold().split("\\")
     pattern = ntpath.normpath(windows_name(token)).replace("/", "\\").casefold().split("\\")
     return all(map(fnmatch.fnmatchcase, home[:len(pattern)], pattern))  # in home, or a parent glob that could be
@@ -255,10 +271,9 @@ def protected(path, cwd):
     lexical = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(path).replace("\\", "/"))))
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     root = root and ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root))).casefold().rstrip("\\") + "\\"
-    homes = legion_homes(cwd)
-    # the user's terminal `legion` command: the one that may loosen security
-    bins = [os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")]
-    shims = {ntpath.normpath(os.path.join(b, n)).replace("/", "\\").casefold() for b in bins for n in PROGRAMS}
+    homes = solis_homes(cwd)
+    # the user's terminal `solis` command: the one that may loosen security
+    shims = {f"{b}\\{n}".casefold() for b in bin_folders(cwd) for n in PROGRAMS}
     # realpath also sees through links, junctions and 8.3 short names of parts that exist.
     for full in dict.fromkeys((lexical, real(lexical))):
         full = full.replace("/", "\\").casefold()
@@ -280,8 +295,7 @@ def git_bash_drive(path):
 
 def claude_folders(cwd):
     """The Claude config folder (CLAUDE_CONFIG_DIR, else ~/.claude) as written and resolved, in protected()'s spelling."""
-    home = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(windows_name(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"))))
-    return {h.replace("/", "\\").casefold().rstrip("\\") for h in (home, real(home))}
+    return folder_spellings(cwd, os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
 
 
 def inside_claude(folder, cwd):
@@ -328,7 +342,7 @@ def transcript_shell(command, cwd):
 def pin_cd(command, cwd):
     """([folders], command) to judge: a command that leads with one cd to a literal absolute folder and `&&` is judged against
     that folder and the payload cwd, and the cd is dropped from the scan only when both are ordinary folders (not home or
-    above, a Legion home, .claude, the plugin or the legion shim). Anything else keeps today's strict reading: a cd that does
+    above, a Solis home, .claude, the plugin or the solis shim). Anything else keeps today's strict reading: a cd that does
     not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
     m = re.match(CD_LEAD, command, re.I)
     # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
@@ -353,9 +367,8 @@ def pin_cd(command, cwd):
     else:
         return [cwd], command
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    bins = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
-    lexical = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(p))) for p in (root, bins) if p}
-    others = {o.replace("/", "\\").casefold().rstrip("\\") for o in lexical | set(map(real, lexical))} | legion_homes(cwd)
+    lexical = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root)))} if root else set()
+    others = {o.replace("/", "\\").casefold().rstrip("\\") for o in lexical | set(map(real, lexical))} | bin_folders(cwd) | solis_homes(cwd)
 
     def ordinary(path):
         for full in dict.fromkeys((path, real(path))):
@@ -387,18 +400,78 @@ def unmask(text):
     return text.translate({MASK + i: c for i, c in enumerate(LITERAL)})
 
 
+# file names piped into something that deletes, moves or overwrites them, or runs a command for each
+PIPED_CHANGE = r"\|\s*(?:remove-item|ri|rmdir|rm|rd|del|erase|move-item|mi|move|mv|rename-item|rni|set-content|clear-content|xargs|foreach-object|foreach|%)(?![\w.-])"
+FIND_TESTS = {"-name": "name", "-iname": "name", "-path": "path", "-ipath": "path", "-wholename": "path", "-iwholename": "path",
+              "-regex": "regex", "-iregex": "regex"}  # find's tests that pick files by name, by path or by regex
+
+
+def could_match(kind, value, prefixes):
+    """True when a find test of this kind could select one of the command's files (a variable or a bad regex: could)."""
+    if re.search(r"[$%`]", value):
+        return True
+    v = value.casefold()
+    if kind == "name":
+        return any(fnmatch.fnmatchcase(p, v) for p in PROGRAMS)
+    names = [f"{pre}/{p}" for pre in prefixes for p in PROGRAMS]
+    if kind == "path":
+        return any(fnmatch.fnmatchcase(n, v.replace("\\", "/")) for n in names)
+    try:
+        return any(re.search(v, n) for n in names)
+    except re.error:
+        return True
+
+
+def find_args(segment):
+    """The arguments of the find a segment runs (behind keywords, sudo, env, command, a path or bash -c), else None."""
+    words = segment.split()
+    while words and _word(words[0]).lower() in BEFORE_PROGRAM:
+        words = words[1:]
+    words = _skip_wrappers(words)
+    if not words:
+        return None
+    if _base(words[0]) in SHELLS:  # bash -c "find ..."
+        k = next((k for k, w in enumerate(words) if re.fullmatch(r"-[a-z]*c", _word(w))), None)
+        return None if k is None else find_args(" ".join(words[k + 1:]))
+    return [_word(w) for w in words[1:]] if _base(words[0]) == "find" else None
+
+
+def find_reaches_bin(text, base, bins, place):
+    """True when a find that can write starts at a bin folder, or above one, and one of its tests could select the command."""
+    for segment in re.split(r"[;&|\n()`]", unmask(text)):  # the quoted text is masked: its spaces are not separators
+        args = find_args(segment)
+        if args is None or not writes_or_runs(["find", *(a.casefold() for a in args)], ["find", *args]):
+            continue
+        i = 0  # find's global options come first
+        while i < len(args) and re.fullmatch(r"-[HLP]|-O\d*|-D", args[i]):
+            i += 2 if args[i] == "-D" else 1
+        j = i
+        while j < len(args) and not re.match(r"[-(!,]", args[j]):
+            j += 1
+        starts = args[i:j] or ["."]
+        tests = [(FIND_TESTS[a.casefold()], unmask(args[k + 1])) for k, a in enumerate(args[i:-1], i) if a.casefold() in FIND_TESTS]
+        prefixes = [b.replace("\\", "/") for b in bins] + [".", "/x"] + [s.replace("\\", "/").rstrip("/").casefold() for s in starts]
+        for start in starts:
+            here = place(base, start)
+            spelled = {p.replace("/", "\\").casefold().rstrip("\\") for p in (here, real(here))}
+            exact = bool(spelled & bins) or bool(re.search(r"[$%`*?\[]", start))  # an unreadable start could be the bin folder
+            above = any(b.startswith(s + "\\") for b in bins for s in spelled)
+            if exact and not tests or (exact or above) and any(could_match(kind, value, prefixes) for kind, value in tests):
+                return True
+    return False
+
+
 def shim_reason(masked, cwd):
     """A block when a command names the terminal command's file through a home variable or a cd into its folder, an Ask when
     the name or the folder cannot be read. Plain readers are let through by shell_reason."""
     text, home_vars = re.subn(HOME_VARS, "~", masked, flags=re.I)
     text = re.sub(SPECIAL_PARAM, "", text)
-    if not re.search(rf"{CLI_NAME}|[$%*?\[`]", text, re.I):
+    piped = re.search(PIPED_CHANGE, text, re.I)
+    if not piped and not re.search(rf"{CLI_NAME}|[$%*?\[`]|\bfind\b", text, re.I):
         return None
     # a bare name in command position is looked up on PATH, not a file of the current folder
     text = re.sub(rf"((?:^|[;&|\n])[^\S\n]*){CLI_NAME}(?:\.cmd)?(?=\s|$)", r"\1", text, flags=re.I)
-    bin_dir = os.environ.get("LEGION_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
-    bin_dir = ntpath.normpath(ntpath.join(cwd, os.path.expanduser(bin_dir)))
-    bins = {p.replace("/", "\\").casefold().rstrip("\\") for p in (bin_dir, real(bin_dir))}
+    bins = bin_folders(cwd)
 
     def place(folder, path):
         path = windows_name(git_bash_drive(unmask(path))).replace("\\", "/")
@@ -418,6 +491,8 @@ def shim_reason(masked, cwd):
             unreadable = unreadable or "bin" in target.casefold() or len(folders) > MAX_CDS
         else:
             folders.append(place(folders[-1], target))
+    if re.search(BARE_CD, text, re.I):
+        folders.append(os.path.expanduser("~"))  # a cd with no argument goes home
     folders = list(dict.fromkeys(folders))
     if weight(folders) > MAX_SHIM_PLACES:
         return AskOnce(SHIM_ASK)
@@ -425,18 +500,20 @@ def shim_reason(masked, cwd):
     moved = home_vars or inside or len(folders) > 1  # otherwise protected() already judges every path word
     ask, named, wild = None, set(), set()  # named, wild: the folders of the words that need resolving
     # also with Bash escapes dropped (le\gion)
-    words = re.split(r"[\s;&|<>(){}=,]+", text) + re.split(r"[\s;&|<>(){}=,]+", re.sub(r"\\(.)", r"\1", text))
-    for word in dict.fromkeys(words):
+    words = list(dict.fromkeys(re.split(r"[\s;&|<>(){}=,]+", text) + re.split(r"[\s;&|<>(){}=,]+", re.sub(r"\\(.)", r"\1", text))))
+    programs = False  # a word names the command (its last part is solis or legion, with or without .cmd)
+    for word in words:
         head, slash, tail = word.replace("\\", "/").rpartition("/")
         head = head or slash or "."
         unsure = re.search(r"[$%`*?\[]", head)
         name = windows_name(tail).casefold()
         if re.fullmatch(rf"{CLI_NAME}(?:\.cmd)?", name):
+            programs = True
             if inside and head == ".":
                 return MESSAGE
             if moved and not unsure:
                 named.add(head)
-            if unsure and re.search(r"\.local/+bin|LEGION_BIN", head, re.I) or unreadable and head == ".":
+            if unsure and re.search(r"\.local/+bin|(?:SOLIS|LEGION)_BIN", head, re.I) or unreadable and head == ".":
                 ask = Ask(SHIM_ASK)
         elif inside and re.search(r"[$%`*?\[]", name) and not word.startswith("-") and (
                 re.search(r"[$%`]", name) or any(fnmatch.fnmatchcase(p, name) for p in PROGRAMS)):
@@ -444,11 +521,24 @@ def shim_reason(masked, cwd):
                 ask = Ask(SHIM_ASK)
             else:
                 wild.add(head)
+        plain = unmask(name).strip("\"'")  # -like "solis*" or cp x/*: a wildcard that fits the command names it too
+        # (a lone * without a folder is usually a $(..) that the scan turned into one)
+        programs = programs or re.search(r"[*?\[]", plain) and (slash or re.search(r"[a-z]", plain)) and any(
+            fnmatch.fnmatchcase(p, plain) for p in PROGRAMS)
     if weight(folders) * weight(named | wild) > MAX_SHIM_PLACES:
         return AskOnce(SHIM_ASK)  # too many to resolve within the hook's time limit
     if any(in_bins(place(f, head)) for head in named for f in folders):
         return MESSAGE
     if any(in_bins(place(f, head)) for head in wild for f in folders):
+        ask = Ask(SHIM_ASK)
+    # a copy into the bin folder: a word that is the folder itself, with a word that names the command (cp /tmp/solis ~/.local/bin/);
+    # or its files piped into something that changes them (Get-ChildItem ~/.local/bin | Remove-Item)
+    # (after a cd the folder may be a bare word, cd ~/.local && cp x bin; a word with a : inside is a list such as PATH, not a folder)
+    bare = {b.rsplit("\\", 1)[-1] for b in bins} if len(folders) > 1 else set()
+    if (programs or piped) and any(in_bins(place(folders[-1], w)) for w in words
+                                   if (re.search(r"[\\/~]", w) or w.casefold() in bare) and ":" not in w[2:]):
+        ask = Ask(SHIM_ASK)
+    if re.search(r"\bfind\b", text, re.I) and find_reaches_bin(text, folders[-1], bins, place):
         ask = Ask(SHIM_ASK)
     return ask
 
@@ -456,25 +546,25 @@ def shim_reason(masked, cwd):
 def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder.
     globs: (text, masked) for the wildcard checks, with grep patterns blanked."""
-    # shortcut: $LEGION_HOME by name, globs and expansions are caught; a variable spliced into a name
-    # (v=.le; cp x ~/${v}gion/python) or a copy of $LEGION_HOME is not, since catching it blocks every write
+    # shortcut: $SOLIS_HOME by name, globs and expansions are caught; a variable spliced into a name
+    # (v=.le; cp x ~/${v}gion/python builds .legion) or a copy of $SOLIS_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
     flat = text.replace("\\", "")  # bash escapes: .le\gion is .legion (Windows paths are checked unflattened too)
-    # The bare name `.legion` counts only where it could mean ~/.legion: the command moves to or names home, or cwd is home or
+    # The bare name `.solis` counts only where it could mean ~/.solis: the command moves to or names home, or cwd is home or
     # above it. Otherwise it is the project's own folder, and a path under it is judged by where it resolves (protected() below).
     # (a heredoc body is text written to a file: a home name or a cd word in it is prose, so the home checks skip it)
     body_free = without_heredocs(text)
     could_be_home = (re.search(HOME_CD, text, re.I) or re.search(HOME_CD, flat, re.I) or re.search(home_ref(), body_free, re.I)
                      or at_or_above_home(cwd))
-    hard = SETTINGS + "|" + LEGION_VAR
+    hard = SETTINGS + "|" + SOLIS_VAR
     if re.search(hard, text, re.I) or re.search(hard, flat, re.I) or MESSAGE in (
             protected("settings.json", cwd), protected("x", cwd)):
         return MESSAGE
     # unsure, so ask: the bare name only matched because the command could be home; a resolved path is judged below
     # (a name spelled with escapes, .le\gion, is an evasion and stays a block)
     soft = None
-    if re.search(LEGION_BARE, text, re.I) or re.search(LEGION_BARE, flat, re.I):
-        soft = Ask(LEGION_NAME_ASK)  # a later block still wins: block reasons are returned directly
+    if re.search(SOLIS_BARE, text, re.I) or re.search(SOLIS_BARE, flat, re.I):
+        soft = Ask(SOLIS_NAME_ASK)  # a later block still wins: block reasons are returned directly
     masked = text if masked is None else masked  # the same text with quoted spaces masked (see mask_quoted)
     shim = shim_reason(masked, cwd)
     if shim and not isinstance(shim, Ask):
@@ -494,9 +584,9 @@ def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
     text_rel = unmask(re.sub(ABS, lambda m: m.group(0) if literal_mask or re.search(r"[$%`{*?\[]|^[\\/]{2}", m.group(0)) or ":" in m.group(0)[2:] else " ",
                              masked, flags=re.I))  # (a commit message is blanked in check() first)
     flat_rel = text_rel.replace(chr(92), "")
-    if could_be_home and (re.search(LEGION_NAME, flat_rel, re.I) or re.search(LEGION_NAME, text_rel, re.I)):
+    if could_be_home and (re.search(SOLIS_NAME, flat_rel, re.I) or re.search(SOLIS_NAME, text_rel, re.I)):
         # only a command with no real mention of home (a cd to a path or a .. step) is unsure; naming home keeps the block
-        if not re.search(LEGION_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
+        if not re.search(SOLIS_NAME, text_rel, re.I) or at_or_above_home(cwd) or any(
                 re.search(BARE_CD, t, re.I) or re.search(home_ref(True), t, re.I)
                 for t in (body_free, body_free.replace(chr(92), ""))):
             # (a cd with no argument is home for certain; an escaped letter, Us\ers, still names home)
@@ -508,11 +598,11 @@ def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
                                          glob_words(glob_text) + glob_words(glob_text.replace("\\", "")))
     if globbed and (re.search(HOME_CD, text, re.I) or any(home_glob(t) for t in globbed)):
         soft = soft or Ask(GLOB_MESSAGE)
-    if any(glob_reaches_legion(t, cwd) for t in globbed + glob_words(glob_masked.replace("\\", ""))):
+    if any(glob_reaches_solis(t, cwd) for t in globbed + glob_words(glob_masked.replace("\\", ""))):
         return MESSAGE
     if re.search(PLUGINS, text, re.I) or protected("x", cwd) == PLUGIN_MESSAGE:
         return PLUGIN_MESSAGE
-    # an escaped spelling (C:/Us\ers/me/.legion/python) is the same path once Bash drops the backslashes
+    # an escaped spelling (C:/Us\ers/me/.solis/python) is the same path once Bash drops the backslashes
     # (a quoted path with spaces is one word, so it is judged whole)
     abs_words = [unmask(t) for t in re.findall(ABS, masked, re.I)]
     flat_paths = [unmask(t) for t in re.findall(ABS, masked.replace(chr(92), ""), re.I)]
@@ -524,7 +614,7 @@ def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
         words += [m.group(1) + ":" + m.group(2) for m in (re.fullmatch(r"/([a-z])(/.*)", t, re.I) for t in words) if m]
     for token in dict.fromkeys(words):  # each word once: resolving a path is the slow part of a long command
         bare = not re.search(r"[\\/]", token)
-        if (not bare or token.casefold() == ".legion") and (reason := protected(token, cwd)):  # a bare .legion can be a custom home
+        if (not bare or token.casefold() in FOLDER_NAMES) and (reason := protected(token, cwd)):  # a bare folder name can be a custom home
             return reason
         if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
             return MESSAGE  # a glob or variable under .claude could expand to a settings file
@@ -786,7 +876,7 @@ def text_pattern(word, command):
         return False
     text = command[word[0][1] + 1:word[0][2] - 1]  # the real text: the scanned copy has $(..) masked
     flat = text.replace("\\", "")
-    return not (re.search(r"\$[({\w?$!@*#-]|`|HOME|USERPROFILE", text) or re.search(r"~|\.legion|\.claude", flat, re.I)
+    return not (re.search(r"\$[({\w?$!@*#-]|`|HOME|USERPROFILE", text) or re.search(r"~|\.(?:solis|legion)|\.claude", flat, re.I)
                 or re.search(FOLDERISH, text, re.I) or re.search(home_ref(True), text, re.I))
 
 
@@ -821,8 +911,9 @@ def without_patterns(command):
     """command with each grep pattern replaced by '', for the wildcard checks."""
     if not re.search(r"grep|\brg\b", command, re.I):
         return command
-    # $(..) is masked at the same length, since split_words bails on parentheses
-    commands = split_words(re.sub(r"\$\([^()\"'`]*\)", lambda m: "_" * len(m[0]), command))
+    # $(..) and harmless redirects (2>&1) are masked at the same length, since split_words bails on parentheses and >&
+    commands = split_words(re.sub(SAFE_REDIRECT, lambda m: " " * len(m[0]),
+                                  re.sub(r"\$\([^()\"'`]*\)", lambda m: "_" * len(m[0]), command), flags=re.I))
     spans = [(w[0][1], w[0][2]) for words in commands or [] for w in pattern_words(words) if text_pattern(w, command)]
     for start, end in sorted(spans, reverse=True):
         command = command[:start] + "''" + command[end:]
@@ -949,20 +1040,21 @@ def scan_text(command, cwd, bash=True):
     return reason
 
 
-# G3: `legion security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).
-LEGION_SECURITY = rf"(?:\b{CLI_NAME}(?:\.cmd)?|\blegion_cli)\s+security\s+(automatic|sandboxed|manual)\b"
+# G3: `solis security <mode>` from Claude only when it tightens; the CLI refuses as well (it sees no terminal).
+SOLIS_SECURITY = rf"(?:\b{CLI_NAME}(?:\.cmd)?|\b{CLI_NAME}_cli)\s+security\s+(automatic|sandboxed|manual)\b"
 RANK = {"automatic": 0, "sandboxed": 1, "manual": 2}
-SECURITY_MESSAGE = "Loosening security is done only by you, in your own terminal: legion security <mode>."
-SECURITY_ASK_MESSAGE = ("This command mentions legion security with a part Legion cannot read ($, `, {, % or brackets), "
-                        "so it cannot tell whether it loosens security. Allow it only if it does not change Legion's security mode.")
+SECURITY_MESSAGE = "Loosening security is done only by you, in your own terminal: solis security <mode>."
+SECURITY_ASK_MESSAGE = ("This command mentions solis security with a part Solis cannot read ($, `, {, % or brackets), "
+                        "so it cannot tell whether it loosens security. Allow it only if it does not change Solis's security mode.")
 
 
 def security_reason(command):
-    home = os.path.expanduser(windows_name(os.environ.get("LEGION_HOME") or "~/.legion"))
     try:
-        with open(os.path.join(home, "security.json"), encoding="utf-8-sig") as f:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from installer.paths import solis_home
+        with open(os.path.join(solis_home(os.environ), "security.json"), encoding="utf-8-sig") as f:
             current = json.load(f).get("mode")
-    except (OSError, ValueError, AttributeError):
+    except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
         current = None
     floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
     flat = re.sub(r"[\"'`\\]", "", command)  # quotes, escapes
@@ -972,10 +1064,10 @@ def security_reason(command):
     # $? is only a number, so it is ignored when no `security` is given a mode or anything else, by the line or by xargs
     bare = not re.search(r"\b(?:xargs|parallel)\b", flat, re.I) and all(
         re.compile(r"[ \t]*(?:$|[;&|\n])").match(flat, m.end()) for m in words)
-    if re.search(rf"\b{CLI_NAME}(?:\.cmd)?\b|\blegion_cli\b", flat, re.I) and words and \
+    if re.search(rf"\b{CLI_NAME}(?:\.cmd)?\b|\b{CLI_NAME}_cli\b", flat, re.I) and words and \
             re.search(r"[$`{%]|\(", command.replace("$?", "") if bare else command):
         return Ask(SECURITY_ASK_MESSAGE)
-    for target in re.findall(LEGION_SECURITY, flat, re.I):
+    for target in re.findall(SOLIS_SECURITY, flat, re.I):
         if RANK[target.lower()] < floor:
             return SECURITY_MESSAGE
     return None
@@ -991,9 +1083,9 @@ WRAPPERS = tuple(ARG_WRAPPER_OPTIONS)
 PLAIN_WRAPPERS = ("exec", "command", "nohup", "time", "&")
 LOOSER_MODES = ("automatic", "sandboxed")
 UNREADABLE_CHARS = "$`%{"
-LOOSER_MESSAGE = ("This command runs Legion's installer with automatic or sandboxed mode, which loosens security. "
+LOOSER_MESSAGE = ("This command runs Solis's installer with automatic or sandboxed mode, which loosens security. "
                   "Claude cannot loosen security: only you can, in your own terminal.")
-UNREADABLE_MESSAGE = ("This command runs Legion's installer with a safety mode Legion cannot read ($, `, %, { or quotes "
+UNREADABLE_MESSAGE = ("This command runs Solis's installer with a safety mode Solis cannot read ($, `, %, { or quotes "
                       "around it), so it cannot tell whether it loosens security. Run it in your own terminal.")
 
 
@@ -1067,12 +1159,12 @@ def installer_reason(command):
     return None
 
 
-# A3: `legion update` downloads and runs code, so each run is asked and no saved rule answers it.
-UPDATE_MESSAGE = ("This updates Legion on this computer. It downloads the newest released version from Legion's GitHub page "
-                  "and runs its installer, which may also install newer versions of tools Legion needs, such as Python or "
+# A3: `solis update` downloads and runs code, so each run is asked and no saved rule answers it.
+UPDATE_MESSAGE = ("This updates Solis on this computer. It downloads the newest released version from Solis's GitHub page "
+                  "and runs its installer, which may also install newer versions of tools Solis needs, such as Python or "
                   "Node. Your security mode stays as it is")
 # the fallback for what the word reading misses (eval, xargs, Start-Process, start, a script path)
-UPDATE_TEXT = rf"(?<![\w-])(?:{CLI_NAME}(?:\.cmd|\.exe)?|legion_cli(?:\.py)?)[\s,]+(?:-\w+[\s,@(]+)*update(?![\w.-])"
+UPDATE_TEXT = rf"(?<![\w-])(?:{CLI_NAME}(?:\.cmd|\.exe)?|{CLI_NAME}_cli(?:\.py)?)[\s,]+(?:-\w+[\s,@(]+)*update(?![\w.-])"
 BEFORE_PROGRAM = ("then", "do", "else", "elif", "if", "while", "until", "!", "{")
 SINGLE_OR_DOUBLE = r"\"(?:\\.|[^\"\\])*\"|'[^']*'"
 SUBSTITUTED = r"\$\(([^()]*)\)|`([^`]*)`|\(([^()]*)\)"  # $(..), backticks, plain parentheses; each innermost
@@ -1087,13 +1179,13 @@ PIPED_TO_SHELL = (r"\|&?\s*(?:(?:sudo|env|nohup)\s+)?(?:[^\s|;&\"']*[\\/])?"
 
 
 def names_update(text):
-    """True when the text, quotes and escapes dropped, holds `legion update`."""
+    """True when the text, quotes and escapes dropped, holds `solis update`."""
     bare = re.sub(r"[\"'`]", "", text)
     return any(re.search(UPDATE_TEXT, t, re.I) for t in (bare.replace("\\", ""), bare.replace("\\", "/")))
 
 
 def update_reason(command):
-    """AskOnce when a command runs `legion update`; a mention of it is silent."""
+    """AskOnce when a command runs `solis update`; a mention of it is silent."""
     if not re.search(CLI_NAME, re.sub(r"[\"'`\\\r\n]", "", command), re.I):
         return None  # every reading below needs the name, so most commands cost nothing here
     # each nested shell string is read again in up to four readings per level, so the cost multiplies with the depth
@@ -1149,7 +1241,7 @@ def _update_run(command):
             continue  # the string the shell runs was judged above
         args = [re.split(r"[<>]", _word(w))[0].rstrip(")") for w in words[1:]]
         if re.fullmatch(r"python[\d.]*|py", base):
-            k = next((k for k in range(len(args) - 1) if args[k:k + 2] == ["-m", "installer.legion_cli"]), None)
+            k = next((k for k in range(len(args) - 1) if args[k] == "-m" and args[k + 1] in ("installer.solis_cli", "installer.legion_cli")), None)
             args = [] if k is None else args[k + 2:]
         elif base not in PROGRAMS:
             args = []
@@ -1178,24 +1270,35 @@ def named_block(command, cwd):
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     if re.search(PLUGINS, flat, re.I) or root and ntpath.normpath(root).casefold() in slashed:
         return PLUGIN_MESSAGE
-    named = re.search(LEGION_NAME, flat, re.I)
+    named = re.search(SOLIS_NAME, flat, re.I)
     words = re.findall(r"[^\s;&|<>()=,]+", flat)
     if any(re.search(r"[\\/]", w) and (re.search(DEVNAME, w, re.I) or os.name == "nt" and re.match(
             r"/proc/(?:sys|cygdrive)(?:/|$)", w, re.I)) for w in words) or named and re.search(BARE_CD, flat, re.I):
         return MESSAGE
-    # settings files, Legion's folder, its terminal command, a wildcard under .claude, a device path
+    # settings files, Solis's folder, its terminal command, a wildcard under .claude, a device path
     spelled = r"\.claude\.?(?:[\\/]{1,9}\.){0,4}[\\/]{1,9}settings(?:\.[\w-]{1,30})?\.json(?![\w-])"  # .claude/./ and \"
-    written = "|".join((SETTINGS, spelled, LEGION_VAR, rf"\.local[\\/]+bin[\\/]+{CLI_NAME}(?:\.cmd)?(?![\w.-])",
+    written = "|".join((SETTINGS, spelled, SOLIS_VAR, rf"\.local[\\/]+bin[\\/]+{CLI_NAME}(?:\.cmd)?(?![\w.-])",
                         r"\.claude[\\/][^\s;&|]{0,80}[*?\[$%]", r"[\\/]{2}[?.][\\/]|[\\/]\?\?[\\/]"))
     by_name = (named and re.search(home_ref(True), flat, re.I)
                or ".claude" in slashed and re.search(rf"(?<![\w.\\/-]){SETTINGS_NAME}(?![\w-])", flat, re.I))
-    if re.search(written, flat, re.I) or by_name or any(h in slashed for h in legion_homes(cwd)):
+    if re.search(written, flat, re.I) or by_name or any(h in slashed for h in solis_homes(cwd)):
         return MESSAGE
-    # and the working folder: inside a protected folder only a plain reader passes, and .legion at or above home is Legion's
+    # and the working folder: inside a protected folder only a plain reader passes, and .solis at or above home is Solis's
     here = pick([protected("settings.json", cwd), protected("x", cwd)])
     if here and not read_only(command):
         return here
     return MESSAGE if named and at_or_above_home(cwd) else None
+
+
+SCRIPT_ASK = ("This command writes a file whose text names Claude's or Solis's settings, and may run that file, so Solis cannot tell "
+              "what happens to them. Check the text before you allow it")
+
+
+def file_writes():
+    """engine.shell_words, which tells the text a command only writes to a file from the commands the shell runs."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from engine import shell_words
+    return shell_words
 
 
 def check(tool, args, data):
@@ -1206,6 +1309,8 @@ def check(tool, args, data):
             raise ValueError("file tool call without a path")
         return protected(path, cwd) or transcript_write(path, cwd)
     command = shell_command(tool, args)
+    if tool == "Bash" and "<<" in command:  # a command that only writes text to a file: the file's name is judged, not the text
+        command = file_writes().without_written_text(command)
     if too_complex(command, MAX_COMMAND, separators=MAX_SEPARATORS):
         found = pick([named_block(command, cwd), security_reason(command)])
         if found is None or isinstance(found, Ask):
@@ -1213,8 +1318,19 @@ def check(tool, args, data):
             found = pick([found, update, AskOnce(TOO_COMPLEX)])
         return found
     command = without_messages(command, tool=tool)
-    found = pick([security_reason(command), installer_reason(command), shell_reason(command, cwd, tool != "PowerShell"),
-                  transcript_shell(command, cwd)])
+
+    def judge(text):
+        return pick([security_reason(text), installer_reason(text), shell_reason(text, cwd, tool != "PowerShell"),
+                     transcript_shell(text, cwd)])
+    found = judge(command)
+    # only the text of a file it writes first is stopped, and the Write tool may write the same text: ask (a long one stays blocked,
+    # since a second reading takes as long as the first)
+    if found and not isinstance(found, Ask) and tool == "Bash" and "<<" in command and len(command) <= SHORT_COMMAND:
+        written = file_writes().written_text(command)
+        if written:  # the write lines and what follows are judged apart, or a later end word would make commands look like text
+            lines = written[0][:len(written[0]) - len(written[1])]
+            if isinstance(pick([judge(lines), judge(written[1])]) or Ask(""), Ask):
+                found = AskOnce(SCRIPT_ASK)
     if found is None or isinstance(found, Ask):  # last, and only without a block: a slow reading here can never lose one
         found = pick([found, update_reason(command)])
     return found

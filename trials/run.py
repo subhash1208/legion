@@ -1,4 +1,4 @@
-"""Drive one whole trial: real claude with Legion in a fresh folder, a Haiku 'simulated user' answering its questions.
+"""Drive one whole trial: real claude with Solis in a fresh folder, a Haiku 'simulated user' answering its questions.
 The project folder is kept after a trial (the scorer runs its tests there); the plugin copy is deleted.
 Usage: python -m trials.run [--preflight] [name ...]   (no names = all four projects)
 checks.md is the scorer's and is never read here, so it cannot leak into the trial."""
@@ -8,14 +8,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from engine import state as legion_state  # noqa: E402
+from engine import state as solis_state  # noqa: E402
 from trials import claude  # noqa: E402
 from trials.common import RESULTS, done_count  # noqa: E402
 
 PROJECTS = ROOT / 'trials' / 'projects'
 TURN_MAX_S = 1800
 RESUME_WINDOW = 5
-PREFLIGHT_PROMPT = 'Run the command legion run status and reply with only what it printed.'
+PREFLIGHT_PROMPT = 'Run the command solis run status and reply with only what it printed.'
 # insulate git from the user's own config: hooks, signing, line endings, templates
 GIT = ['git', '-c', 'user.name=trial', '-c', 'user.email=trial', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false',
        '-c', f'core.hooksPath={os.devnull}', '-c', 'core.autocrlf=false', '-c', 'init.templateDir=']
@@ -33,7 +33,7 @@ SKIP = ('trials', 'tests')
 
 def _plugin_copy(root: Path, src: Path = ROOT) -> Path:
     """The plugin as its working tree is (tracked and untracked, not ignored), minus trials/ and tests/:
-    the trial claude must not be able to read checks.md. copy2 keeps the executable bit of launcher/legion."""
+    the trial claude must not be able to read checks.md. copy2 keeps the executable bit of launcher/solis."""
     dest = root / 'plugin'
     for rel in _git(src, 'ls-files', '-co', '--exclude-standard', '-z', raw=True).split(chr(0)):
         if rel and rel.split('/')[0] not in SKIP and (src / rel).is_file():
@@ -54,7 +54,7 @@ def _words_logged(home: Path, needle: str | None = None) -> bool:
 
 def _load(folder):
     try:
-        return legion_state.load(folder)
+        return solis_state.load(folder)
     except Exception:  # a broken or half-written state counts as not started
         return None
 
@@ -71,7 +71,7 @@ def _two_stages_done(folder, run_key):
 
 def _make_folder(name, seed: Path | None) -> tuple[Path, Path]:
     """Returns (project folder, trial root)."""
-    base = Path(tempfile.gettempdir()) / 'legion-trials'
+    base = Path(tempfile.gettempdir()) / 'solis-trials'
     base.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix=f'{datetime.datetime.now():%Y%m%d-%H%M%S}-{name}-', dir=base))
     folder = root / 'project'
@@ -90,12 +90,12 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
     prompt = (src / 'prompt.md').read_text(encoding='utf-8')
     persona = (src / 'persona.md').read_text(encoding='utf-8')
     folder, troot = _make_folder(name, src / 'seed')
-    home, plugin = troot / 'legion-home', _plugin_copy(troot)
-    env = {**os.environ, 'LEGION_HOME': str(home)}
+    home, plugin = troot / 'solis-home', _plugin_copy(troot)
+    env = {**os.environ, 'SOLIS_HOME': str(home)}
     out = Path(results_root) / name
     out.mkdir(parents=True, exist_ok=True)
     now = lambda: datetime.datetime.now().astimezone().isoformat(timespec='seconds')  # noqa: E731
-    meta = {'project': name, 'folder': str(folder), 'plugin_dir': str(plugin), 'plugin_dirty': _dirty(), 'legion_home': str(home),
+    meta = {'project': name, 'folder': str(folder), 'plugin_dir': str(plugin), 'plugin_dirty': _dirty(), 'solis_home': str(home),
             'seed_commit': _git(folder, 'rev-parse', 'HEAD'), 'started': now(), 'ended': None, 'end_reason': None,
             'resume': {'tried': False, 'ok': None, 'why': ''}, 'turns': 0, 'cost_usd': 0.0, 'duration_s': 0.0}
     questions, resume = [], meta['resume']
@@ -166,7 +166,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                     resume['tried'] = True
                     check = {'at': meta['turns'] + 1, 'base': count,
                              'stages': [x['slug'] for x in state['stages'] if x['status'] == 'done']}
-                    session, send = None, 'continue my Legion run'
+                    session, send = None, 'continue my Solis run'
                 else:
                     answer = claude.reply_as_user(persona, turn.text)
                     questions.append({'turn': meta['turns'], 'waiting_for': state.get('waiting_for') if status == 'waiting' else None,
@@ -176,7 +176,7 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
                         resume['tried'] = True
                         check = {'at': meta['turns'] + 1, 'base': count,
                                  'stages': [x['slug'] for x in state['stages'] if x['status'] == 'done']}
-                        session, send = None, f'continue my Legion run. {answer}'
+                        session, send = None, f'continue my Solis run. {answer}'
     except Exception as e:  # keep what the trial recorded, whatever broke
         reason, meta['exception'] = 'error', repr(e)
     finally:
@@ -184,24 +184,24 @@ def run_trial(name: str, results_root: Path, *, cap_s: int = 5400, no_progress: 
             resume.update(ok=False, why=f'the trial ended ({reason}) before the new session finished a stage')
         meta.update(ended=now(), end_reason=reason or 'error', duration_s=round(time.monotonic() - start, 1))
         (out / 'questions.json').write_text(json.dumps(questions, indent=2), encoding='utf-8')
-        if legion_state.path(folder).exists():
-            shutil.copyfile(legion_state.path(folder), out / 'state.yaml')
+        if solis_state.path(folder).exists():
+            shutil.copyfile(solis_state.path(folder), out / 'state.yaml')
         (out / 'meta.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
         shutil.rmtree(plugin, ignore_errors=True)
     return out
 
 
 def preflight(results_root: Path) -> tuple[bool, str]:
-    """One turn in a temp folder: claude runs, finds `legion`, and the user-words hook fires."""
-    with tempfile.TemporaryDirectory(prefix='legion-preflight-') as d:
-        home = Path(d) / 'legion-home'
+    """One turn in a temp folder: claude runs, finds `solis`, and the user-words hook fires."""
+    with tempfile.TemporaryDirectory(prefix='solis-preflight-') as d:
+        home = Path(d) / 'solis-home'
         work = Path(d) / 'project'
         work.mkdir()
-        turn = claude.run_turn(work, PREFLIGHT_PROMPT, env={**os.environ, 'LEGION_HOME': str(home)}, plugin_dir=_plugin_copy(Path(d)), timeout_s=300)
+        turn = claude.run_turn(work, PREFLIGHT_PROMPT, env={**os.environ, 'SOLIS_HOME': str(home)}, plugin_dir=_plugin_copy(Path(d)), timeout_s=300)
         if turn.is_error:
             return False, f'the turn failed: {turn.text}'
         if 'not found' in turn.text or 'not recognized' in turn.text:
-            return False, f'legion is not on the PATH: {turn.text}'
+            return False, f'solis is not on the PATH: {turn.text}'
         if not _words_logged(home, PREFLIGHT_PROMPT):
             return False, 'the user-words hook did not log the prompt'
         return True, 'ok'

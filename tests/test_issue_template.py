@@ -21,13 +21,13 @@ class BugReportForm(unittest.TestCase):
     def test_form_has_a_name_and_a_description(self):
         self.assertTrue(self.form['name'] and self.form['description'])
 
-    def test_asks_for_legion_claude_code_and_system_versions_as_required(self):
+    def test_asks_for_solis_claude_code_and_system_versions_as_required(self):
         fields = self.fields()
-        for key in ('legion-version', 'claude-code-version', 'system'):
+        for key in ('solis-version', 'claude-code-version', 'system'):
             with self.subTest(field=key):
                 self.assertIn(key, fields)
                 self.assertTrue(fields[key]['validations']['required'])
-        self.assertIn('legion --version', fields['legion-version']['attributes']['description'])
+        self.assertIn('solis --version', fields['solis-version']['attributes']['description'])
 
     def test_says_not_to_paste_secrets(self):
         notice = next(item for item in self.form['body'] if item['type'] == 'markdown')

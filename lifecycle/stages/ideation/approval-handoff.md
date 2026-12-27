@@ -42,7 +42,7 @@ scopes:
   - enterprise
   - feature
 inputs: All Ideation phase artifacts (intent, market research, feasibility, scope, team, mockups)
-outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md, phase-check-ideation.md under .legion/ideation/<slug>/
+outputs: initiative-brief.md, decision-log.md, approval-handoff-questions.md, phase-check-ideation.md under .solis/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -56,16 +56,16 @@ Lead: `product`. Pull everything decided in ideation into one brief the user can
 ### Step 1: Load Prior Context
 
 Read the ideation artifacts that exist:
-- Intent statement and stakeholder map from `.legion/ideation/intent-capture/`
-- Market research from `.legion/ideation/market-research/` (if it ran)
-- Feasibility assessment, constraint register and RAID log from `.legion/ideation/feasibility/` (if it ran)
-- Scope document and intent backlog from `.legion/ideation/scope-definition/`
-- Team assessment from `.legion/ideation/team-formation/` (if it ran)
-- Wireframes and user flow from `.legion/ideation/rough-mockups/` (if it ran)
+- Intent statement and stakeholder map from `.solis/ideation/intent-capture/`
+- Market research from `.solis/ideation/market-research/` (if it ran)
+- Feasibility assessment, constraint register and RAID log from `.solis/ideation/feasibility/` (if it ran)
+- Scope document and intent backlog from `.solis/ideation/scope-definition/`
+- Team assessment from `.solis/ideation/team-formation/` (if it ran)
+- Wireframes and user flow from `.solis/ideation/rough-mockups/` (if it ran)
 
 ### Step 2: Check the Handoff Questions Yourself
 
-Write `.legion/ideation/approval-handoff/approval-handoff-questions.md`. For each question below, answer it from the artifacts and give the evidence. Where the answer is "no" or "unknown", say so plainly; that goes into the brief as a risk.
+Write `.solis/ideation/approval-handoff/approval-handoff-questions.md`. For each question below, answer it from the artifacts and give the evidence. Where the answer is "no" or "unknown", say so plainly; that goes into the brief as a risk.
 - Do the intent and the scope agree?
 - Is every critical risk named, with a mitigation?
 - Is there a budget or resource commitment on record?
@@ -73,11 +73,11 @@ Write `.legion/ideation/approval-handoff/approval-handoff-questions.md`. For eac
 - Does the market research support going ahead?
 - Is the team or the capacity in place?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. If the budget is unknown and the user has not stated one, that is a budget question: ask it.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `solis run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. If the budget is unknown and the user has not stated one, that is a budget question: ask it.
 
 ### Step 3: Compile the Initiative Brief
 
-Write `.legion/ideation/approval-handoff/initiative-brief.md`, a one-pager with:
+Write `.solis/ideation/approval-handoff/initiative-brief.md`, a one-pager with:
 - Intent and problem statement
 - Market validation summary
 - Feasibility and risk highlights
@@ -86,15 +86,15 @@ Write `.legion/ideation/approval-handoff/initiative-brief.md`, a one-pager with:
 - Team plan
 - Go or no-go recommendation, with the reason
 
-Write `.legion/ideation/approval-handoff/decision-log.md`: every decision made during ideation, with who made it (the user or a stage assumption) and why.
+Write `.solis/ideation/approval-handoff/decision-log.md`: every decision made during ideation, with who made it (the user or a stage assumption) and why.
 
 ### Step 4: Check the Handoff
 
 Check that the chain holds together before inception starts:
 - Intent, scope and intent backlog are consistent
 - Every in-scope item has feasibility backing, or a stated assumption
-- Write the result to `.legion/ideation/approval-handoff/phase-check-ideation.md`
+- Write the result to `.solis/ideation/approval-handoff/phase-check-ideation.md`
 
 ### Last Step: Finish
 
-Show the user a one-line summary of what was decided. Then run `legion run done approval-handoff`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary of what was decided. Then run `solis run done approval-handoff`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

@@ -16,10 +16,10 @@ class Temp(unittest.TestCase):
 
 
 class FloorRemoveTest(Temp):
-    def test_legion_backup_suffix_is_fixed(self):
-        self.assertEqual(floor.LEGION_BACKUP, '.legion-backup')
+    def test_solis_backup_suffix_is_fixed(self):
+        self.assertEqual(floor.SOLIS_BACKUP, '.solis-backup')
 
-    def test_unmerge_floor_removes_legion_rules_and_drops_emptied_containers(self):
+    def test_unmerge_floor_removes_solis_rules_and_drops_emptied_containers(self):
         merged, added = floor.merge_floor({}, RULES)
         self.assertEqual(floor.unmerge_floor(merged, RULES), ({}, added))
         self.assertEqual(added, RULES)
@@ -104,7 +104,7 @@ class SecurityRestoreTest(Temp):
 class PluginsRemoveTest(Temp):
     REPO = 'subhash1208/legion'
 
-    def test_unmerge_auto_update_removes_legion_and_keeps_other_marketplaces(self):
+    def test_unmerge_auto_update_removes_solis_and_keeps_other_marketplaces(self):
         before = {'extraKnownMarketplaces': {'other': {'source': {'source': 'github', 'repo': 'a/b'}}}}
         merged, _ = plugins.merge_auto_update(before, self.REPO)
         self.assertEqual(plugins.unmerge_auto_update(merged), (before, True))
@@ -146,71 +146,71 @@ class RoutingRemoveTest(Temp):
         self.assertEqual(routing_apply.unset_main_model(s, {}), (s, False))
         self.assertEqual(routing_apply.unset_main_model({'model': 'opus'}, self.REC), ({}, True))
 
-    def test_legion_agents_lists_marked_legion_files_only(self):
+    def test_solis_agents_lists_marked_solis_files_only(self):
         agents = self.tmp / 'agents'
         agents.mkdir()
         marked = f'---\nname: x\n{routing_apply.MARKER} v1 -->\n'
-        for name in ('legion-implementer.md', 'legion-reviewer.md'):
+        for name in ('solis-implementer.md', 'solis-reviewer.md'):
             (agents / name).write_text(marked, encoding='utf-8')
-        (agents / 'legion-notes.md').write_text('my own notes\n', encoding='utf-8')
+        (agents / 'solis-notes.md').write_text('my own notes\n', encoding='utf-8')
         (agents / 'other.md').write_text(marked, encoding='utf-8')
-        (agents / 'legion-old.txt').write_text(marked, encoding='utf-8')
-        (agents / 'legion-dir.md').mkdir()
-        self.assertEqual(routing_apply.legion_agents(agents),
-                         [agents / 'legion-implementer.md', agents / 'legion-reviewer.md'])
+        (agents / 'solis-old.txt').write_text(marked, encoding='utf-8')
+        (agents / 'solis-dir.md').mkdir()
+        self.assertEqual(routing_apply.solis_agents(agents),
+                         [agents / 'solis-implementer.md', agents / 'solis-reviewer.md'])
 
-    def test_legion_agents_missing_folder_is_empty(self):
-        self.assertEqual(routing_apply.legion_agents(self.tmp / 'nope'), [])
+    def test_solis_agents_missing_folder_is_empty(self):
+        self.assertEqual(routing_apply.solis_agents(self.tmp / 'nope'), [])
 
 
 class CommandRemoveTest(Temp):
-    MARKED = f'#!/bin/sh\n# {command.SCRIPT_MARK}, written by the Legion installer.\n'
+    MARKED = f'#!/bin/sh\n# {command.SCRIPT_MARKS[0]}, written by the Solis installer.\n'
 
     def env(self):
-        return {'LEGION_BIN': str(self.tmp / 'bin')}
+        return {'SOLIS_BIN': str(self.tmp / 'bin')}
 
-    def test_legion_scripts_lists_both_marked_shims(self):
+    def test_solis_scripts_lists_both_marked_shims(self):
         bins = self.tmp / 'bin'
         bins.mkdir()
-        (bins / 'legion').write_text(self.MARKED)
-        (bins / 'legion.cmd').write_text(f'rem {command.SCRIPT_MARK}\r\n')
-        self.assertEqual(command.legion_scripts(self.env()), [bins / 'legion', bins / 'legion.cmd'])
+        (bins / 'solis').write_text(self.MARKED)
+        (bins / 'solis.cmd').write_text(f'rem {command.SCRIPT_MARKS[0]}\r\n')
+        self.assertEqual(command.solis_scripts(self.env()), [bins / 'solis', bins / 'solis.cmd'])
 
-    def test_legion_scripts_skips_users_own_legion_without_marker(self):
+    def test_solis_scripts_skips_users_own_solis_without_marker(self):
         bins = self.tmp / 'bin'
         bins.mkdir()
-        (bins / 'legion').write_text('#!/bin/sh\necho mine\n')
-        (bins / 'legion.cmd').write_text(f'rem {command.SCRIPT_MARK}\r\n')
-        self.assertEqual(command.legion_scripts(self.env()), [bins / 'legion.cmd'])
+        (bins / 'solis').write_text('#!/bin/sh\necho mine\n')
+        (bins / 'solis.cmd').write_text(f'rem {command.SCRIPT_MARKS[0]}\r\n')
+        self.assertEqual(command.solis_scripts(self.env()), [bins / 'solis.cmd'])
 
-    def test_legion_scripts_ignores_other_names_and_folders(self):
+    def test_solis_scripts_ignores_other_names_and_folders(self):
         bins = self.tmp / 'bin'
         bins.mkdir()
-        (bins / 'legion.bak').write_text(self.MARKED)
-        (bins / 'legion').mkdir()
-        self.assertEqual(command.legion_scripts(self.env()), [])
+        (bins / 'solis.bak').write_text(self.MARKED)
+        (bins / 'solis').mkdir()
+        self.assertEqual(command.solis_scripts(self.env()), [])
 
-    def test_legion_scripts_missing_bin_folder_is_empty(self):
-        self.assertEqual(command.legion_scripts(self.env()), [])
+    def test_solis_scripts_missing_bin_folder_is_empty(self):
+        self.assertEqual(command.solis_scripts(self.env()), [])
 
 
 class ProjectsRemoveTest(Temp):
-    def test_legion_skills_lists_legion_skill_folders_only(self):
+    def test_solis_skills_lists_solis_skill_folders_only(self):
         skills = self.tmp / '.claude' / 'skills'
-        for name in ('legion-reviewer', 'legion-implementer', 'other'):
+        for name in ('solis-reviewer', 'solis-implementer', 'other'):
             (skills / name).mkdir(parents=True, exist_ok=True)
-        for name in ('legion-reviewer', 'legion-implementer'):
-            (skills / name / 'SKILL.md').write_text('<!-- legion-skill: generated by /legion:setup-project on 2026-12-21; edit freely, rerun keeps your edits -->\n')
-        (skills / 'legion-notes.md').write_text('x')
-        (self.tmp / '.legion' / 'run').mkdir(parents=True)
-        self.assertEqual(projects.legion_skills(self.tmp), [skills / 'legion-implementer', skills / 'legion-reviewer'])
+        for name in ('solis-reviewer', 'solis-implementer'):
+            (skills / name / 'SKILL.md').write_text('<!-- solis-skill: generated by /solis:setup-project on 2026-12-21; edit freely, rerun keeps your edits -->\n')
+        (skills / 'solis-notes.md').write_text('x')
+        (self.tmp / '.solis' / 'run').mkdir(parents=True)
+        self.assertEqual(projects.solis_skills(self.tmp), [skills / 'solis-implementer', skills / 'solis-reviewer'])
 
-    def test_legion_skills_never_lists_project_run_folder(self):
-        (self.tmp / '.legion' / '.claude' / 'skills' / 'legion-a').mkdir(parents=True)
-        self.assertEqual(projects.legion_skills(self.tmp), [])
+    def test_solis_skills_never_lists_project_run_folder(self):
+        (self.tmp / '.solis' / '.claude' / 'skills' / 'solis-a').mkdir(parents=True)
+        self.assertEqual(projects.solis_skills(self.tmp), [])
 
-    def test_legion_skills_no_skills_folder_is_empty(self):
-        self.assertEqual(projects.legion_skills(self.tmp), [])
+    def test_solis_skills_no_skills_folder_is_empty(self):
+        self.assertEqual(projects.solis_skills(self.tmp), [])
 
 
 class RoundTripTest(Temp):

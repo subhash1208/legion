@@ -8,7 +8,7 @@ Each stage is one markdown file at `lifecycle/stages/<phase>/<slug>.md`: a front
 
 | Field | Meaning |
 |---|---|
-| `slug` | Unique stage id; also the folder name `.legion/<phase>/<slug>/` and the argument to `legion run done` |
+| `slug` | Unique stage id; also the folder name `.solis/<phase>/<slug>/` and the argument to `solis run done` |
 | `phase` | initialization, ideation, inception, construction, or operation |
 | `execution` | `ALWAYS` or `CONDITIONAL` |
 | `condition` | Plain-English rule for when a CONDITIONAL stage runs |
@@ -21,7 +21,7 @@ Each stage is one markdown file at `lifecycle/stages/<phase>/<slug>.md`: a front
 | `summary_confirmation` | Informational: the engine does not read it. Under approvals=strict the run stops after every stage |
 | `reviewer` | Role that reviews the output; omit for no review |
 | `reviewer_max_iterations` | Most reviews to run before moving on |
-| `produces` | Artifacts the stage must write; `legion run done` requires them |
+| `produces` | Artifacts the stage must write; `solis run done` requires them |
 | `optional_produces` | Artifacts written only when relevant |
 | `consumes` | Artifacts read from earlier stages, each with `required: true/false` |
 | `requires_stage` | Stages that must come before this one when both are in the plan |
@@ -30,11 +30,11 @@ Each stage is one markdown file at `lifecycle/stages/<phase>/<slug>.md`: a front
 
 ## Body
 
-Write for the lead: a short purpose, the steps, what each artifact contains, how to handle assumptions (decide and write them down; only ask the user about the problem, budget, stack approval, or security choices), and the closing step: `legion run done <slug>`.
+Write for the lead: a short purpose, the steps, what each artifact contains, how to handle assumptions (decide and write them down; only ask the user about the problem, budget, stack approval, or security choices), and the closing step: `solis run done <slug>`.
 
 ## Rules
 
 - A `produces` name with a template under `lifecycle/templates/<name>.md` must have its `##` headings; the gate checks those headings. Most names have no template; for those the gate checks the file is non-empty, has no placeholder words and no unclosed code block.
 - Roles must exist in `agent-templates/` (or be `conductor`).
 - A subagent-mode lead never dispatches other agents; the conductor does.
-- Never name a command that `legion run` does not have.
+- Never name a command that `solis run` does not have.

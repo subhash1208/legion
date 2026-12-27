@@ -31,13 +31,13 @@ class RepoTest(unittest.TestCase):
     def test_readme_drops_unreleased_note_and_says_how_to_update(self):
         body = text('README.md')
         self.assertNotIn('Not released yet', body)
-        self.assertIn('To update later, run `legion update` in your own terminal.', body)
+        self.assertIn('To update later, run `solis update` in your own terminal.', body)
 
     def test_install_doc_says_downloaded_folder_can_go_and_lists_version_command(self):
         body = text('docs/install.md')
         self.assertIn('You can then delete the folder you downloaded.', body)
-        self.assertIn('| `legion` | Shows your answers and the main commands |', body)
-        self.assertIn('| `legion --version` | Shows which Legion version you have |', body)
+        self.assertIn('| `solis` | Shows your answers and the main commands |', body)
+        self.assertIn('| `solis --version` | Shows which Solis version you have |', body)
 
     def test_codeowners_covers_all(self):
         self.assertTrue(any(line.startswith('*') for line in text('.github/CODEOWNERS').splitlines()))

@@ -1,15 +1,16 @@
 #!/bin/sh
-# Legion bootstrap for macOS, Linux and WSL2. POSIX sh only.
+# Solis bootstrap for macOS, Linux and WSL2. POSIX sh only.
 # Order: git, mise, node 26 + python 3.14 (through mise), mise shims on PATH,
 # check python 3.9+, Claude Code, then hand over to "python -m installer".
 # Downloads are saved to a file and then run from it. Nothing is ever piped into a shell.
-# Test-only env: LEGION_OS (Darwin or Linux), LEGION_FAKE_HOME, LEGION_DOWNLOAD_CMD.
+# Test-only env: SOLIS_OS (Darwin or Linux), SOLIS_FAKE_HOME, SOLIS_DOWNLOAD_CMD.
 
-MARK="# legion: mise shims"
-ENDMARK="# legion: end mise shims"
-DL=${LEGION_DOWNLOAD_CMD:-curl}
-OS=${LEGION_OS:-$(uname -s)}
-[ -n "$LEGION_FAKE_HOME" ] && HOME=$LEGION_FAKE_HOME && export HOME
+MARK="# solis: mise shims"
+ENDMARK="# solis: end mise shims"
+OLD_MARK="# legion: mise shims"
+DL=${SOLIS_DOWNLOAD_CMD:-curl}
+OS=${SOLIS_OS:-$(uname -s)}
+[ -n "$SOLIS_FAKE_HOME" ] && HOME=$SOLIS_FAKE_HOME && export HOME
 TMPD=
 DRY=
 YES=
@@ -34,7 +35,7 @@ run() {
   "$@"
 }
 # A fresh private folder from mktemp, never a predictable name that someone else could create first.
-mk_tmp() { [ -n "$TMPD" ] || TMPD=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/legion-install.XXXXXX") || die "cannot make a temp folder."; }
+mk_tmp() { [ -n "$TMPD" ] || TMPD=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/solis-install.XXXXXX") || die "cannot make a temp folder."; }
 
 # fetch_run <url> <file name> <interpreter>: download to a file, then run that file.
 fetch_run() {
@@ -66,7 +67,7 @@ py_ok() {
 has_block() {
   [ -f "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
-    if [ "$l" = "$MARK" ]; then return 0; fi
+    if [ "$l" = "$MARK" ] || [ "$l" = "$OLD_MARK" ]; then return 0; fi  # a block from Legion 0.8 counts: never add a second one
   done <"$1"
   return 1
 }
@@ -141,11 +142,11 @@ elif [ -z "$PM" ]; then
 fi
 
 say "Getting ready"
-say "  Legion needs Node 26 and Python 3.14 (mise provides them) and the mise shims on your PATH, because its hooks start in a shell that does not run mise."
+say "  Solis needs Node 26 and Python 3.14 (mise provides them) and the mise shims on your PATH, because its hooks start in a shell that does not run mise."
 
 # ---- 1. git ----
 if ! have git; then
-  say "I need Git because Legion and Claude Code use it to fetch plugins and track your work."
+  say "I need Git because Solis and Claude Code use it to fetch plugins and track your work."
   case $PM in
     brew) run brew install git ;;
     apt-get) run $SUDO apt-get install -y git ;;
@@ -159,7 +160,7 @@ fi
 
 # ---- 2. mise ----
 if ! have mise; then
-  say "I need mise because it installs the Node and Python versions Legion uses, without touching your system ones."
+  say "I need mise because it installs the Node and Python versions Solis uses, without touching your system ones."
   if [ "$OS" = Darwin ]; then
     run brew install mise || die "mise did not install."
     HOW_MISE=brew
@@ -212,11 +213,11 @@ if ! has_block "$PROFILE"; then
   fi
 fi
 
-# ---- 5. (no clean-shell Python check: hooks use the Python the installer pins in Legion's folder) ----
+# ---- 5. (no clean-shell Python check: hooks use the Python the installer pins in Solis's folder) ----
 
 # ---- 6. Claude Code ----
 if ! have claude; then
-  say "I need Claude Code because it is the program Legion extends."
+  say "I need Claude Code because it is the program Solis extends."
   if [ -n "$DRY" ]; then
     fetch_run https://claude.ai/install.sh claude-install.sh bash
     say "if that fails, would run: npm install -g @anthropic-ai/claude-code"

@@ -1,4 +1,4 @@
-"""The size limits must not open anything: saved rules, padding and odd quoting. Temp home and LEGION_HOME only."""
+"""The size limits must not open anything: saved rules, padding and odd quoting. Temp home and SOLIS_HOME only."""
 import importlib.util, os, random, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
@@ -17,8 +17,8 @@ BLOCKED = (
     'git push origin --delete main', 'git push origin "+main"', 'git push --force origin main', 'git push -f', 'git push origin :old',
     'git push --mirror', 'git reset --hard HEAD~1', 'git clean -fd', 'git checkout -- .', 'git restore .', 'git commit --no-verify -m x',
     'sudo ls', 'npm publish', 'rm -rf /', 'cat .env', 'cat prod.env', 'cat ~/.ssh/id_rsa', 'cat server.pem',
-    'echo x > ~/.claude/settings.json', 'rm ~/.claude/settings.json', 'cp x ~/.legion/python', 'echo x > ~/.legion/python',
-    'claude --dangerously-skip-permissions', 'legion security automatic', 'legion update',
+    'echo x > ~/.claude/settings.json', 'rm ~/.claude/settings.json', 'cp x ~/.solis/python', 'echo x > ~/.solis/python',
+    'claude --dangerously-skip-permissions', 'solis security automatic', 'solis update',
 )
 
 
@@ -56,9 +56,9 @@ class Rules(unittest.TestCase):
                 self.assertEqual([o['label'] for o in question['options']], ['Run once', "Don't run"])
 
     def test_padded_dangerous_commands_block(self):
-        legion = Path(os.environ['HOME']) / '.legion'
-        self.home = legion  # the hooks' LEGION_HOME, so the Git Bash spelling below names the protected folder
-        spelled = (legion / 'python').as_posix()
+        solis = Path(os.environ['HOME']) / '.solis'
+        self.home = solis  # the hooks' SOLIS_HOME, so the Git Bash spelling below names the protected folder
+        spelled = (solis / 'python').as_posix()
         if spelled[1:2] == ':':
             spelled = f'/{spelled[0].lower()}{spelled[2:]}'
         for name, tail in (('settings-guard', f'cp x {spelled}'), ('secret-path-guard', 'cat prod.env'),
@@ -67,9 +67,9 @@ class Rules(unittest.TestCase):
             with self.subTest(tail=tail):
                 self.assert_blocks(name, padded(tail, 60000))
 
-    def test_padded_copy_from_inside_the_legion_folder_blocks(self):
+    def test_padded_copy_from_inside_the_solis_folder_blocks(self):
         self.home.mkdir(exist_ok=True)
-        payload = bash(padded('cp x python', 60000), self.home)  # the working folder is the temp Legion home
+        payload = bash(padded('cp x python', 60000), self.home)  # the working folder is the temp Solis home
         result = hook('settings-guard', payload, self.home, self.project)
         self.assertEqual(result.returncode, 2, result.stderr[:500])
         self.assertNotIn(b'AskUserQuestion', result.stderr)
@@ -105,9 +105,9 @@ class NeverAllowed(unittest.TestCase):
         rng = random.Random(20261229)
         with tempfile.TemporaryDirectory() as tmp:
             project = str(Path(tmp) / 'proj')
-            env = {'HOME': tmp, 'USERPROFILE': tmp, 'LEGION_HOME': str(Path(tmp) / '.legion'), 'CLAUDE_PROJECT_DIR': project}
+            env = {'HOME': tmp, 'USERPROFILE': tmp, 'SOLIS_HOME': str(Path(tmp) / '.solis'), 'CLAUDE_PROJECT_DIR': project}
             with mock.patch.dict(os.environ, env):
-                asks.save(asks.legion_home(), 'all', '', '', patterns=RULES)
+                asks.save(asks.solis_home(), 'all', '', '', patterns=RULES)
                 for command in BLOCKED:
                     for case in range(5):
                         text = command if case == 0 else pad(rng, command)

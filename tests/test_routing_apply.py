@@ -10,10 +10,10 @@ OLD, NEW = 'claude-sonnet-5-5', 'claude-sonnet-5-6'
 class RoutingApply(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.plugin, self.claude, self.legion = tmp / 'plugin', tmp / 'claude', tmp / 'legion'
+        self.plugin, self.claude, self.solis = tmp / 'plugin', tmp / 'claude', tmp / 'solis'
         (self.plugin / 'agent-templates').mkdir(parents=True)
         (self.plugin / '.claude-plugin').mkdir()
-        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "legion", "version": "0.1.0"}')
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "solis", "version": "0.1.0"}')
         for n in ('implementer', 'reviewer'):
             (self.plugin / 'agent-templates' / f'{n}.md').write_text(AGENT.format(n=n), encoding='utf-8')
 
@@ -24,24 +24,24 @@ class RoutingApply(unittest.TestCase):
         return json.loads((self.claude / 'settings.json').read_text(encoding='utf-8'))
 
     def set_version(self, version):
-        (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'legion', 'version': version}), encoding='utf-8')
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'solis', 'version': version}), encoding='utf-8')
 
     def apply(self, plan='max'):
-        return ra.apply(self.plugin, self.claude, self.legion, plan)
+        return ra.apply(self.plugin, self.claude, self.solis, plan)
 
     def test_writes_routed_copies(self):
         self.apply('max')
-        text = self.agent('legion-reviewer')
-        self.assertIn('name: legion-reviewer\n', text)
+        text = self.agent('solis-reviewer')
+        self.assertIn('name: solis-reviewer\n', text)
         self.assertIn('model: claude-opus-5-6\n', text)
         self.assertIn('effort: high\n', text)
         self.assertIn('tools: Read\n', text)
         _, body = text.split('\n---\n', 1)
         self.assertTrue(body.startswith(ra.MARKER) and 'plan=max' in body.splitlines()[0], body)
         self.assertTrue(body.endswith('\n\nBody of reviewer.\n'))
-        self.assertIn('model: claude-sonnet-5-6\n', self.agent('legion-implementer'))
+        self.assertIn('model: claude-sonnet-5-6\n', self.agent('solis-implementer'))
         self.apply('pro')
-        self.assertIn('model: claude-haiku-5-5\n', self.agent('legion-implementer'))
+        self.assertIn('model: claude-haiku-5-5\n', self.agent('solis-implementer'))
 
     def test_role_groups(self):
         roles = Path(__file__).resolve().parents[1] / 'routing' / 'roles.json'
@@ -50,37 +50,37 @@ class RoutingApply(unittest.TestCase):
         for n in ('product', 'product-lead'):
             (self.plugin / 'agent-templates' / f'{n}.md').write_text(AGENT.format(n=n), encoding='utf-8')
         self.apply('max')
-        self.assertIn('model: claude-sonnet-5-6\neffort: high\n', self.agent('legion-product'))
-        self.assertIn('model: claude-opus-5-6\neffort: high\n', self.agent('legion-product-lead'))
+        self.assertIn('model: claude-sonnet-5-6\neffort: high\n', self.agent('solis-product'))
+        self.assertIn('model: claude-opus-5-6\neffort: high\n', self.agent('solis-product-lead'))
 
     def test_leaves_users_own_agent(self):
         (self.claude / 'agents').mkdir(parents=True)
-        (self.claude / 'agents' / 'legion-reviewer.md').write_text('mine', encoding='utf-8')
+        (self.claude / 'agents' / 'solis-reviewer.md').write_text('mine', encoding='utf-8')
         (self.claude / 'agents' / 'reviewer.md').write_text('also mine', encoding='utf-8')
         lines = self.apply()
-        self.assertEqual(self.agent('legion-reviewer'), 'mine')
+        self.assertEqual(self.agent('solis-reviewer'), 'mine')
         self.assertEqual(self.agent('reviewer'), 'also mine')
-        self.assertTrue(any('legion-reviewer' in l and 'left it as it is' in l for l in lines), lines)
+        self.assertTrue(any('solis-reviewer' in l and 'left it as it is' in l for l in lines), lines)
 
     def test_removes_stale_routed_copy_and_repairs_edits(self):
         self.apply()
-        stale = self.claude / 'agents' / 'legion-old.md'
-        stale.write_text(self.agent('legion-reviewer').replace('source=reviewer', 'source=old'), encoding='utf-8')
-        mine = self.claude / 'agents' / 'legion-keep.md'
+        stale = self.claude / 'agents' / 'solis-old.md'
+        stale.write_text(self.agent('solis-reviewer').replace('source=reviewer', 'source=old'), encoding='utf-8')
+        mine = self.claude / 'agents' / 'solis-keep.md'
         mine.write_text('no marker', encoding='utf-8')
-        edited = self.claude / 'agents' / 'legion-reviewer.md'
+        edited = self.claude / 'agents' / 'solis-reviewer.md'
         edited.write_text(edited.read_text(encoding='utf-8').replace('tools: Read', 'tools: Read, Edit'), encoding='utf-8')
         self.apply()
         self.assertFalse(stale.exists())
         self.assertTrue(mine.exists())
-        self.assertIn('tools: Read\n', self.agent('legion-reviewer'))
+        self.assertIn('tools: Read\n', self.agent('solis-reviewer'))
 
     def test_main_model(self):
         self.apply('max')
         s = self.settings()
         self.assertEqual(s['model'], 'claude-opus-5-6')
         self.assertEqual(s['modelSettings']['claude-opus-5-6']['effortLevel'], 'medium')
-        self.apply('pro')  # Legion wrote it last time, so a plan change updates it
+        self.apply('pro')  # Solis wrote it last time, so a plan change updates it
         s = self.settings()
         self.assertEqual(s['model'], 'claude-sonnet-5-6')
         self.assertEqual(s['modelSettings']['claude-sonnet-5-6']['effortLevel'], 'high')
@@ -96,19 +96,19 @@ class RoutingApply(unittest.TestCase):
         self.apply('max')
         s = self.settings()
         self.assertEqual((s['theme'], s['permissions']), ('dark', {'deny': ['X']}))
-        self.assertTrue((self.claude / 'settings.json.legion-backup').exists())
+        self.assertTrue((self.claude / 'settings.json.solis-backup').exists())
 
     def test_settings_backup_recorded_for_uninstall(self):
         self.claude.mkdir()
         (self.claude / 'settings.json').write_text('{"theme": "dark"}', encoding='utf-8')
         self.apply('max')
         self.apply('pro')
-        rec = json.loads((self.legion / 'installed.json').read_text(encoding='utf-8'))
-        self.assertEqual(rec['backup'], [str(self.claude / 'settings.json.legion-backup')])
+        rec = json.loads((self.solis / 'installed.json').read_text(encoding='utf-8'))
+        self.assertEqual(rec['backup'], [str(self.claude / 'settings.json.solis-backup')])
 
     def test_no_settings_file_records_no_backup(self):
         self.apply('max')
-        rec = json.loads((self.legion / 'installed.json').read_text(encoding='utf-8')) if (self.legion / 'installed.json').exists() else {}
+        rec = json.loads((self.solis / 'installed.json').read_text(encoding='utf-8')) if (self.solis / 'installed.json').exists() else {}
         self.assertNotIn('backup', rec)
 
     def test_invalid_settings_left_alone(self):
@@ -117,35 +117,35 @@ class RoutingApply(unittest.TestCase):
         lines = self.apply('max')
         self.assertEqual((self.claude / 'settings.json').read_text(encoding='utf-8'), '{bad')
         self.assertTrue(any('not valid JSON' in l for l in lines), lines)
-        self.assertTrue((self.claude / 'agents' / 'legion-reviewer.md').exists())
+        self.assertTrue((self.claude / 'agents' / 'solis-reviewer.md').exists())
 
     def test_kept_lines_said_once(self):
         (self.claude / 'agents').mkdir(parents=True)
-        (self.claude / 'agents' / 'legion-reviewer.md').write_text('mine', encoding='utf-8')
+        (self.claude / 'agents' / 'solis-reviewer.md').write_text('mine', encoding='utf-8')
         (self.claude / 'settings.json').write_text('{"model": "opus"}', encoding='utf-8')
         self.assertEqual(len([l for l in self.apply() if 'left it as it is' in l or 'opus yourself' in l]), 2)
         self.assertEqual(self.apply(), [])  # nothing new to say at the next session start
-        (self.claude / 'agents' / 'legion-reviewer.md').unlink()
+        (self.claude / 'agents' / 'solis-reviewer.md').unlink()
         self.assertTrue(self.apply())  # the situation changed, so it speaks again
 
     def test_update_line_after_plugin_update(self):
         first = self.apply('max')
-        self.assertEqual(first[0], 'Legion set up its helper agents for your Max plan.')
+        self.assertEqual(first[0], 'Solis set up its helper agents for your Max plan.')
         (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'More.\n', encoding='utf-8')
         second = self.apply('max')
-        self.assertEqual(second[0], 'Legion refreshed its helper agents for your Max plan.')
+        self.assertEqual(second[0], 'Solis refreshed its helper agents for your Max plan.')
 
     def test_older_plugin_leaves_newer_agents(self):
         self.set_version('0.1.1')
         self.apply()
-        self.assertIn('version=0.1.1', self.agent('legion-reviewer'))
+        self.assertIn('version=0.1.1', self.agent('solis-reviewer'))
         agents = self.claude / 'agents'
-        files = {p: p.read_bytes() for p in agents.glob('legion-*.md')}
+        files = {p: p.read_bytes() for p in agents.glob('solis-*.md')}
         settings = (self.claude / 'settings.json').read_bytes()
         self.set_version('0.1.0')
         (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Older.\n', encoding='utf-8')
         self.assertEqual(self.apply(), [ra.OLDER])
-        self.assertEqual({p: p.read_bytes() for p in agents.glob('legion-*.md')}, files)
+        self.assertEqual({p: p.read_bytes() for p in agents.glob('solis-*.md')}, files)
         self.assertEqual((self.claude / 'settings.json').read_bytes(), settings)
         self.assertEqual(self.apply(), [])
 
@@ -155,18 +155,18 @@ class RoutingApply(unittest.TestCase):
         self.set_version('0.1.1')
         (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Newer.\n', encoding='utf-8')
         lines = self.apply()
-        self.assertIn('version=0.1.1', self.agent('legion-reviewer'))
-        self.assertIn('Newer.', self.agent('legion-reviewer'))
-        self.assertIn('Legion refreshed its helper agents', lines[0])
+        self.assertIn('version=0.1.1', self.agent('solis-reviewer'))
+        self.assertIn('Newer.', self.agent('solis-reviewer'))
+        self.assertIn('Solis refreshed its helper agents', lines[0])
         self.assertNotIn(ra.OLDER, lines)
 
     def test_unknown_version_does_not_block(self):
-        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "legion"}', encoding='utf-8')
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "solis"}', encoding='utf-8')
         self.apply()
-        self.assertIn('version=unknown', self.agent('legion-reviewer'))
+        self.assertIn('version=unknown', self.agent('solis-reviewer'))
         (self.plugin / 'agent-templates' / 'reviewer.md').write_text(AGENT.format(n='reviewer') + 'Unknown.\n', encoding='utf-8')
         lines = self.apply()
-        self.assertIn('Unknown.', self.agent('legion-reviewer'))
+        self.assertIn('Unknown.', self.agent('solis-reviewer'))
         self.assertNotIn(ra.OLDER, lines)
 
     def test_parse_orders_versions_numerically(self):
@@ -175,22 +175,22 @@ class RoutingApply(unittest.TestCase):
 
     def test_unreadable_agent_file_does_not_crash(self):
         (self.claude / 'agents').mkdir(parents=True)
-        (self.claude / 'agents' / 'legion-reviewer.md').write_bytes(bytes([255, 254]) + b' not utf-8')
+        (self.claude / 'agents' / 'solis-reviewer.md').write_bytes(bytes([255, 254]) + b' not utf-8')
         lines = self.apply()
-        self.assertTrue(any('legion-reviewer' in l and 'left it as it is' in l for l in lines), lines)
+        self.assertTrue(any('solis-reviewer' in l and 'left it as it is' in l for l in lines), lines)
 
     def test_idempotent(self):
         self.assertTrue(self.apply('max'))
-        files = list((self.claude / 'agents').glob('*.md')) + [self.claude / 'settings.json', self.legion / 'applied.json']
+        files = list((self.claude / 'agents').glob('*.md')) + [self.claude / 'settings.json', self.solis / 'applied.json']
         before = {f: f.stat().st_mtime_ns for f in files}
         time.sleep(0.05)
         self.assertEqual(self.apply('max'), [])
         self.assertEqual(before, {f: f.stat().st_mtime_ns for f in files})
 
     def upgrade_from_55(self, settings):
-        # Settings and record as an earlier Legion left them on the pro plan: sonnet-5-5 at high.
-        self.legion.mkdir(parents=True, exist_ok=True)
-        (self.legion / 'applied.json').write_text(json.dumps({'plan': 'pro', 'version': '0.1.0', 'main_model': OLD, 'main_effort': 'high'}), encoding='utf-8')
+        # Settings and record as an earlier Solis left them on the pro plan: sonnet-5-5 at high.
+        self.solis.mkdir(parents=True, exist_ok=True)
+        (self.solis / 'applied.json').write_text(json.dumps({'plan': 'pro', 'version': '0.1.0', 'main_model': OLD, 'main_effort': 'high'}), encoding='utf-8')
         self.claude.mkdir(parents=True, exist_ok=True)
         (self.claude / 'settings.json').write_text(json.dumps(settings), encoding='utf-8')
 
@@ -221,7 +221,7 @@ class RoutingApply(unittest.TestCase):
     def test_unset_main_model_after_upgrade_leaves_nothing(self):
         self.upgrade_from_55({'model': OLD, 'modelSettings': {OLD: {'effortLevel': 'high'}}})
         self.apply('pro')
-        record = json.loads((self.legion / 'applied.json').read_text(encoding='utf-8'))
+        record = json.loads((self.solis / 'applied.json').read_text(encoding='utf-8'))
         out, removed = ra.unset_main_model(self.settings(), record)
         self.assertTrue(removed)
         self.assertNotIn('model', out)
@@ -230,7 +230,7 @@ class RoutingApply(unittest.TestCase):
     def test_upgrade_apply_twice_changes_nothing_second_time(self):
         self.upgrade_from_55({'model': OLD, 'modelSettings': {OLD: {'effortLevel': 'high'}}})
         self.apply('pro')
-        files = [self.claude / 'settings.json', self.legion / 'applied.json'] + list((self.claude / 'agents').glob('*.md'))
+        files = [self.claude / 'settings.json', self.solis / 'applied.json'] + list((self.claude / 'agents').glob('*.md'))
         before = {f: f.read_bytes() for f in files}
         self.assertEqual(self.apply('pro'), [])
         self.assertEqual({f: f.read_bytes() for f in files}, before)

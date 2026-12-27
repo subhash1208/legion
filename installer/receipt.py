@@ -1,4 +1,4 @@
-"""The record of what Legion installed (installed.json in LEGION_HOME), so uninstall removes exactly that."""
+"""The record of what Solis installed (installed.json in SOLIS_HOME), so uninstall removes exactly that."""
 from __future__ import annotations
 import json, logging
 from pathlib import Path

@@ -3,7 +3,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from installer import legion_cli, security
+from installer import solis_cli, security
 
 
 class Tty(io.StringIO):
@@ -11,27 +11,27 @@ class Tty(io.StringIO):
         return True
 
 
-REAL_CONFIRM = legion_cli.confirm  # setUp replaces it for the other tests
+REAL_CONFIRM = solis_cli.confirm  # setUp replaces it for the other tests
 CLAUDE = {'CLAUDE_CODE_CHILD_SESSION': '1', 'CLAUDECODE': '1'}
 
 
-class LegionSecurity(unittest.TestCase):
+class SolisSecurity(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.home, self.claude, self.project = tmp / 'legion', tmp / 'claude', tmp / 'proj'
+        self.home, self.claude, self.project = tmp / 'solis', tmp / 'claude', tmp / 'proj'
         self.project.mkdir()
         self.kind = mock.patch.object(security, 'detect_kind', return_value='linux')
         self.kind.start()
         self.addCleanup(self.kind.stop)
-        self.yes = mock.patch.object(legion_cli, 'confirm', return_value=True)  # the person types yes
+        self.yes = mock.patch.object(solis_cli, 'confirm', return_value=True)  # the person types yes
         self.yes.start()
         self.addCleanup(self.yes.stop)
 
     def cli(self, *argv, env=None, stdin=None):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = legion_cli.main(list(argv), stdin=stdin or Tty(),
-                                   env={'LEGION_HOME': str(self.home), 'CLAUDE_CONFIG_DIR': str(self.claude), **(env or {})})
+            code = solis_cli.main(list(argv), stdin=stdin or Tty(),
+                                   env={'SOLIS_HOME': str(self.home), 'CLAUDE_CONFIG_DIR': str(self.claude), **(env or {})})
         return code, out.getvalue()
 
     def settings(self, path=None):
@@ -45,7 +45,7 @@ class LegionSecurity(unittest.TestCase):
         code, out = self.cli('security', 'automatic', env=CLAUDE)
         self.assertEqual(code, 3)
         self.assertIn('your own terminal', out)
-        self.assertIn('legion security automatic', out)
+        self.assertIn('solis security automatic', out)
         self.assertEqual(self.record()['mode'], 'manual')
         self.assertFalse((self.claude / 'settings.json').exists())
         # no terminal also counts as Claude, even without the variables
@@ -74,12 +74,12 @@ class LegionSecurity(unittest.TestCase):
         self.assertEqual((self.record()['mode'], self.record()['by']), ('automatic', 'terminal'))
 
     def test_fake_record_cannot_unlock_loosening(self):
-        # Claude points LEGION_HOME at a record that claims automatic; the real settings say manual
+        # Claude points SOLIS_HOME at a record that claims automatic; the real settings say manual
         self.claude.mkdir()
         (self.claude / 'settings.json').write_text('{"permissions": {"defaultMode": "default"}}', encoding='utf-8')
         fake = Path(tempfile.mkdtemp())
         security.write_record(fake, 'automatic')
-        code, _ = self.cli('security', 'automatic', env={**CLAUDE, 'LEGION_HOME': str(fake)})
+        code, _ = self.cli('security', 'automatic', env={**CLAUDE, 'SOLIS_HOME': str(fake)})
         self.assertEqual(code, 3)
         self.assertEqual(self.settings()['permissions']['defaultMode'], 'default')
 
@@ -99,11 +99,11 @@ class LegionSecurity(unittest.TestCase):
 
     def test_terminal_loosening_needs_typed_yes(self):
         security.write_record(self.home, 'manual')
-        with mock.patch.object(legion_cli, 'confirm', return_value=False):
+        with mock.patch.object(solis_cli, 'confirm', return_value=False):
             code, out = self.cli('security', 'automatic')
         self.assertEqual(code, 3)
         self.assertEqual(self.record()['mode'], 'manual')
-        with mock.patch.object(legion_cli, 'confirm', return_value=False) as asked:
+        with mock.patch.object(solis_cli, 'confirm', return_value=False) as asked:
             self.assertEqual(self.cli('security', 'manual')[0], 0)  # tightening needs no confirmation
             asked.assert_not_called()
 

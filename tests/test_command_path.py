@@ -14,12 +14,12 @@ class PathMessage(unittest.TestCase):
     def setUp(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        self.legion, self.bin, self.claude = t / 'legion', t / 'bin dir', t / 'claude'
-        self.legion.mkdir()
-        (self.legion / 'python').write_text(Path(sys.executable).as_posix() + '\n', encoding='utf-8')
+        self.solis, self.bin, self.claude = t / 'solis', t / 'bin dir', t / 'claude'
+        self.solis.mkdir()
+        (self.solis / 'python').write_text(Path(sys.executable).as_posix() + '\n', encoding='utf-8')
 
     def message(self, path):
-        env = {'LEGION_HOME': str(self.legion), 'LEGION_BIN': str(self.bin), 'CLAUDE_CONFIG_DIR': str(self.claude), 'PATH': path}
+        env = {'SOLIS_HOME': str(self.solis), 'SOLIS_BIN': str(self.bin), 'CLAUDE_CONFIG_DIR': str(self.claude), 'PATH': path}
         ui = Ui(True, False, out=lambda s: None, read=lambda q: '')
         outcome = command.step_command(Context(ui, DryRunner(), env, Options(assume_yes=True, dry_run=False)))
         self.assertEqual(outcome.status, Status.DONE, outcome.message)
@@ -27,22 +27,22 @@ class PathMessage(unittest.TestCase):
 
     def test_folder_missing_from_path_names_the_fix_for_the_user_and_claude(self):
         text = self.message(os.path.dirname(sys.executable))
-        self.assertIn(f'Run {self.bin / "legion"} in a terminal.', text)
+        self.assertIn(f'Run {self.bin / "solis"} in a terminal.', text)
         self.assertIn('That folder is not on your PATH', text)  # the user's own terminal is what the fix is for
         if os.name == 'nt':
             self.assertIn('add it to your user Path in Windows Settings', text)
         else:
             self.assertIn(f'add `export PATH="{self.bin}:$PATH"` to your shell profile', text)
 
-    def test_folder_on_path_says_type_legion(self):
+    def test_folder_on_path_says_type_solis(self):
         text = self.message(os.pathsep.join([str(self.bin), os.path.dirname(sys.executable)]))
-        self.assertIn('Type `legion` in a new terminal', text)
+        self.assertIn('Type `solis` in a new terminal', text)
         self.assertNotIn('needs it there too', text)
 
 
 class ShimQuoting(unittest.TestCase):
     def exec_words(self, app, python):
-        text = command.shims(Path(app), python)['legion']
+        text = command.shims(Path(app), python)['solis']
         line = next(ln for ln in text.splitlines() if ' exec ' in ln)
         try:
             return shlex.split(line)  # the sh reading of the shim's exec line

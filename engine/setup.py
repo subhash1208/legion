@@ -1,4 +1,4 @@
-"""The setup record: <project>/.legion/setup.yaml. What Legion set up for this project and what the user answered."""
+"""The setup record: <project>/.solis/setup.yaml. What Solis set up for this project and what the user answered."""
 from __future__ import annotations
 import os, re
 from pathlib import Path
@@ -11,14 +11,17 @@ FIELDS = {'schema', 'kind', 'set_up_at', 'answer', 'offered', 'skills', 'set_up_
 CODE_SUFFIXES = {'.js', '.ts', '.jsx', '.tsx', '.py', '.java', '.go', '.rs', '.rb', '.cs', '.cpp', '.c', '.kt',
                  '.swift', '.php', '.sh', '.ps1', '.tf', '.hcl', '.bicep', '.h', '.hpp', '.cc', '.scala', '.dart',
                  '.ex', '.exs', '.vue', '.svelte', '.mjs', '.cjs', '.sql'}
-SKIP_DIRS = {'.git', '.legion', '.claude', 'node_modules', 'dist', 'build', '.next', 'target', 'vendor',
+SKIP_DIRS = {'.git', '.solis', '.legion', '.claude', 'node_modules', 'dist', 'build', '.next', 'target', 'vendor',
              '__pycache__', '.venv', 'venv', 'docs'}
 MAX_DEPTH = 8
-DETECTION = Path('.legion/initialization/workspace-detection/workspace-detection.md')
 
 
 def path(project) -> Path:
-    return Path(project) / '.legion' / 'setup.yaml'
+    return state.folder(project) / 'setup.yaml'
+
+
+def detection(project) -> Path:
+    return state.folder(project) / 'initialization/workspace-detection/workspace-detection.md'
 
 
 def load(project) -> dict:
@@ -54,7 +57,7 @@ def has_code(project) -> bool:
 
 
 def kind_from_detection(project) -> str | None:
-    p = Path(project) / DETECTION
+    p = detection(project)
     try:
         lines = [l.strip() for l in p.read_text(encoding='utf-8-sig').splitlines() if l.strip()]
     except (OSError, UnicodeDecodeError):

@@ -1,4 +1,4 @@
-"""The deploy record: <project>/.legion/deploy.yaml. Where this project is live, its budget and whether the user declined."""
+"""The deploy record: <project>/.solis/deploy.yaml. Where this project is live, its budget and whether the user declined."""
 from __future__ import annotations
 import http.client, math, re, socket, ssl, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -12,11 +12,11 @@ FIELDS = {'schema', 'budget_amount', 'budget_currency', 'host', 'url', 'deployed
 ENV_RE = re.compile('|'.join((r'process\.env', r'import\.meta\.env', r'os\.environ', r'os\.getenv', r'\bENV\[',
                               r'System\.getenv', r'Deno\.env')))
 MAX_SCAN = 1_000_000  # bytes: larger files are not read for env use
-BUDGET_MAX = 1_000_000  # the most a budget may be, also enforced by `legion deploy record`
+BUDGET_MAX = 1_000_000  # the most a budget may be, also enforced by `solis deploy record`
 
 
 def path(project) -> Path:
-    return Path(project) / '.legion' / 'deploy.yaml'
+    return state.folder(project) / 'deploy.yaml'
 
 
 def parse_amount(v):

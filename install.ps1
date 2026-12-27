@@ -1,4 +1,4 @@
-# Legion bootstrap for native Windows (Windows PowerShell 5.1 or newer).
+# Solis bootstrap for native Windows (Windows PowerShell 5.1 or newer).
 # Run:  powershell -ExecutionPolicy Bypass -File install.ps1 [-Yes] [-DryRun]
 # It gets Git, mise, Node 26, Python 3.14 and Claude Code, then runs the Python installer.
 # Downloads are saved to a temp file and that file is run. Nothing is piped into a shell.
@@ -18,9 +18,9 @@ $ClaudeBin = '%USERPROFILE%\.local\bin'
 $ClaudeDocs = 'https://code.claude.com/docs/en/setup'
 
 function Test-Cmd([string]$Name) {
-    # LEGION_FAKE_MISSING is for tests only: it replaces the real lookup.
-    if ($env:LEGION_FAKE_MISSING) {
-        return -not (($env:LEGION_FAKE_MISSING -split ',') -contains $Name)
+    # SOLIS_FAKE_MISSING is for tests only: it replaces the real lookup.
+    if ($env:SOLIS_FAKE_MISSING) {
+        return -not (($env:SOLIS_FAKE_MISSING -split ',') -contains $Name)
     }
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
@@ -94,7 +94,7 @@ function Update-SessionPath {
     $env:Path = ($m.TrimEnd(';') + ';' + $u.TrimEnd(';'))
 }
 
-# Legion's hooks run through Git's sh.
+# Solis's hooks run through Git's sh.
 function Test-HookSh {
     if (Test-Cmd 'sh') { return $true }
     # Git may live in any folder (D:\Git): look next to git.exe (cmd\ or mingw64\bin\) first.
@@ -109,7 +109,7 @@ function Test-HookSh {
         if ($d -and (Test-Path (Join-Path $d 'Git\usr\bin\sh.exe'))) { return $true }
         if ($d -and (Test-Path (Join-Path $d 'Git\bin\sh.exe'))) { return $true }
     }
-    Write-Host 'Problem: Git for Windows (which provides sh) was not found, and Legion hooks need it.'
+    Write-Host 'Problem: Git for Windows (which provides sh) was not found, and Solis hooks need it.'
     Write-Host '  Fix: install Git from https://git-scm.com/download/win and run this again.'
     return $false
 }
@@ -137,7 +137,7 @@ function Save-Download([string]$Url, [string]$Path) {
 }
 function Install-ClaudeCode {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('claude-install-' + [guid]::NewGuid().ToString('N') + '.ps1')
-    Write-Host 'I need Claude Code because Legion is a plugin for it.'
+    Write-Host 'I need Claude Code because Solis is a plugin for it.'
     if ($DryRun) {
         Write-Host "Would run: Invoke-WebRequest https://claude.ai/install.ps1 -OutFile $tmp"
         Write-Host "Would run: powershell -ExecutionPolicy Bypass -File $tmp"
@@ -223,8 +223,8 @@ try {
     }
 
     Write-Host 'Getting ready'
-    Write-Host '  Legion needs Node 26 and Python 3.14 (mise provides them) and the mise folder on your Path, because its hooks run without your profile.'
-    if ($needGit) { Install-WithWinget 'Legion and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git'); $installed += 'git=winget' }
+    Write-Host '  Solis needs Node 26 and Python 3.14 (mise provides them) and the mise folder on your Path, because its hooks run without your profile.'
+    if ($needGit) { Install-WithWinget 'Solis and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git'); $installed += 'git=winget' }
     if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' @('install', 'jdx.mise'); $installed += 'mise=winget' }
     if (-not $DryRun) { Update-SessionPath }
 

@@ -25,7 +25,7 @@ class FakeClaudeCase(unittest.TestCase):
         self.args_log = self.dir / 'args.log'
         self.pids = self.dir / 'pids.txt'
         patch = mock.patch.dict(os.environ, {
-            'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"', 'FAKE_TRIAL_PIDS': str(self.pids),
+            'SOLIS_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"', 'FAKE_TRIAL_PIDS': str(self.pids),
             'FAKE_TRIAL_SCRIPT': str(self.script), 'FAKE_TRIAL_ARGS': str(self.args_log)})
         patch.start()
         self.addCleanup(patch.stop)
@@ -66,7 +66,7 @@ class FakeClaudeCase(unittest.TestCase):
         """Run the given Python source as the claude command instead of the fake."""
         script = self.dir / 'custom_claude.py'
         script.write_text(source, encoding='utf-8')
-        return mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'})
+        return mock.patch.dict(os.environ, {'SOLIS_TRIAL_CLAUDE': f'"{sys.executable}" "{script}"'})
 
 
 class TurnTests(FakeClaudeCase):
@@ -142,7 +142,7 @@ class TurnTests(FakeClaudeCase):
 
     def test_missing_claude_is_error_not_a_crash(self):
         missing = self.dir / 'no-such-claude'
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{missing}"'}):
+        with mock.patch.dict(os.environ, {'SOLIS_TRIAL_CLAUDE': f'"{missing}"'}):
             turn = self.turn()
         self.assertTrue(turn.is_error)
         self.assertTrue(turn.text.startswith('cannot run claude'), turn.text)
@@ -235,7 +235,7 @@ class TurnTests(FakeClaudeCase):
     def test_user_words_logged_for_trial(self):
         home = self.dir / 'home'
         self.steps({'text': 'ok', 'user_words': True}, {'text': 'ok again'})
-        with mock.patch.dict(os.environ, {'LEGION_HOME': str(home)}):
+        with mock.patch.dict(os.environ, {'SOLIS_HOME': str(home)}):
             self.turn(prompt='I want a login page')
             self.turn(prompt='second line')
         log = (home / 'user-words' / 'trial.log').read_text(encoding='utf-8')
@@ -289,18 +289,18 @@ class ReplyTests(FakeClaudeCase):
 
     def test_reply_missing_claude_says_continue(self):
         missing = self.dir / 'no-such-claude'
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{missing}"'}):
+        with mock.patch.dict(os.environ, {'SOLIS_TRIAL_CLAUDE': f'"{missing}"'}):
             self.assertEqual(claude.reply_as_user('p', 'm'), 'continue')
 
 
 class ArgvTests(unittest.TestCase):
     def test_default_is_claude(self):
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop('LEGION_TRIAL_CLAUDE', None)
+            os.environ.pop('SOLIS_TRIAL_CLAUDE', None)
             self.assertEqual(claude.claude_argv(), ['claude'])
 
     def test_quoted_paths_split_into_argv(self):
-        with mock.patch.dict(os.environ, {'LEGION_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"'}):
+        with mock.patch.dict(os.environ, {'SOLIS_TRIAL_CLAUDE': f'"{sys.executable}" "{FAKE}"'}):
             self.assertEqual(claude.claude_argv(), [sys.executable, str(FAKE)])
 
 

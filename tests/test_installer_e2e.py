@@ -38,9 +38,9 @@ class E2ETest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
-        self.claude, self.legion = t / 'claude', t / 'legion'
-        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.legion), 'PATH': '',
-                    'LEGION_BIN': str(self.legion / 'bin')}  # never the real ~/.local/bin
+        self.claude, self.solis = t / 'claude', t / 'solis'
+        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'SOLIS_HOME': str(self.solis), 'PATH': '',
+                    'SOLIS_BIN': str(self.solis / 'bin')}  # never the real ~/.local/bin
         self.settings = self.claude / 'settings.json'
 
     def run_installer(self, fake, *args, interactive=False, answers=()):
@@ -66,8 +66,8 @@ class E2ETest(unittest.TestCase):
         settings = json.loads(self.settings.read_text(encoding='utf-8'))
         self.assertTrue(set(settings['permissions']['deny']) >= set(installer_main.floor.floor_rules()))
         self.assertEqual(settings['permissions']['defaultMode'], MODES['manual']['settings']['permissions']['defaultMode'])
-        self.assertEqual(json.loads((self.legion / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
-        self.assertEqual((self.legion / 'python').read_text(encoding='utf-8'), PIN + chr(10))
+        self.assertEqual(json.loads((self.solis / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
+        self.assertEqual((self.solis / 'python').read_text(encoding='utf-8'), PIN + chr(10))
         self.assertEqual(out[-1].strip(), installer_main.CLOSING)
 
     def test_second_run_changes_nothing(self):
@@ -91,7 +91,7 @@ class E2ETest(unittest.TestCase):
         code, out, _ = self.run_installer(fake, '--dry-run', '--yes', '--security', 'manual')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.snapshot(), {})
-        self.assertFalse(self.legion.exists())
+        self.assertFalse(self.solis.exists())
         self.assertEqual((fake.plugins, fake.mcps), ([], []))
 
     def test_output_has_no_secret_prompts(self):
@@ -106,7 +106,7 @@ class E2ETest(unittest.TestCase):
         code, out, _ = self.run_installer(fake)
         self.assertEqual(code, 0)
         self.assertTrue(self.settings.exists())
-        self.assertFalse((self.legion / 'security.json').exists())
+        self.assertFalse((self.solis / 'security.json').exists())
         self.assertIn('Run the installer again in a terminal', '\n'.join(out))
 
     def test_output_explains_jargon(self):
@@ -124,7 +124,7 @@ class E2ETest(unittest.TestCase):
     def test_docs_say_how_to_update(self):
         docs = (ROOT / 'docs' / 'install.md').read_text(encoding='utf-8')
         section = docs.split('## Updating', 1)[1].split('\n## ', 1)[0]
-        self.assertIn('legion update', section)
+        self.assertIn('solis update', section)
         self.assertIn('in your own terminal', section)
 
 

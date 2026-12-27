@@ -1,6 +1,6 @@
 # Security
 
-Legion's safety checks guard your settings and secrets, so a way around them is a security bug.
+Legion Solis's safety checks guard your settings and secrets, so a way around them is a security bug.
 
 ## Reporting a problem
 
@@ -10,4 +10,4 @@ You will get a reply within 7 days. A fix ships in the next release, and the rel
 
 ## Supported versions
 
-Only the latest release gets fixes. Run `legion update` to get it. Plugin-only installs have no `legion` command: run `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
+Only the latest release gets fixes. Run `solis update` to get it. Plugin-only installs have no `solis` command: run `claude plugin marketplace update legion`, then `claude plugin update solis@legion`.

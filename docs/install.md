@@ -1,4 +1,4 @@
-# Installing Legion
+# Installing Solis
 
 This guide is for anyone, technical or not. Setup takes a few minutes and mostly runs itself.
 
@@ -6,7 +6,7 @@ This guide is for anyone, technical or not. Setup takes a few minutes and mostly
 - A computer running Windows, macOS, Linux, or Windows with WSL2.
 - A Claude subscription that includes Claude Code. The installer sets up Claude Code if it is missing.
 - An internet connection.
-- Claude Code 2.1.354 or newer, for Legion's model choices. `claude update` gets it if yours is older.
+- Claude Code 2.1.354 or newer, for Solis's model choices. `claude update` gets it if yours is older.
 
 | Tool | Needed | Recommended |
 | --- | --- | --- |
@@ -26,32 +26,32 @@ manager; and when mise is not installed, the installer enables the mise package 
 or Ubuntu and the jdxcode/mise COPR repository on Fedora.
 
 ## Install in one command
-Download or clone Legion, open a terminal in its folder, and run the line for your system.
+Download or clone Solis, open a terminal in its folder, and run the line for your system.
 
 - **Windows (PowerShell):** `powershell -ExecutionPolicy Bypass -File install.ps1`
 - **macOS, Linux, WSL2:** `sh install.sh`
 
 Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing anything. On macOS, Linux and WSL2 it
 previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mise, Node, Python, Claude Code) and not
-the Legion steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
+the Solis steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
-On Windows, install Git before adding the plugin by itself. Without Git Bash (it comes with Git), Legion's checks cannot
+On Windows, install Git before adding the plugin by itself. Without Git Bash (it comes with Git), Solis's checks cannot
 run and Claude's commands are blocked.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
-subhash1208/legion#main`, then `claude plugin install legion-full@legion`. That adds the Legion plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
-To add Legion alone, install `legion@legion` instead: Legion and its guards work without the helpers, and Legion tells you once which ones are missing.
-If you later remove `legion-full` but want to keep Legion, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Legion and its guards too.
-To turn Legion off when you installed `legion-full`, disable `legion-full` first.
-What works: Legion's skills, rules, guards, helper agents, and the `legion` command inside Claude. What needs the
-installer: Legion's safety rules in Claude's settings, a security mode, the `legion` command in your own terminal, and
-the memory and thinking tools. The one command above sets up everything. Without Python 3.9 or newer, Legion blocks
-actions until you run the installer or turn it off with `claude plugin disable legion`.
+subhash1208/legion#main`, then `claude plugin install solis-full@legion`. That adds the Solis plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
+To add Solis alone, install `solis@legion` instead: Solis and its guards work without the helpers, and Solis tells you once which ones are missing.
+If you later remove `solis-full` but want to keep Solis, do not run `claude plugin prune`, even if Claude Code suggests it: it would remove Solis and its guards too. The same goes for the empty `legion` plugin after a move from Legion.
+To turn Solis off when you installed `solis-full`, or moved from Legion, disable `solis-full`, `legion-full` and `legion` first.
+What works: Solis's skills, rules, guards, helper agents, and the `solis` command inside Claude. What needs the
+installer: Solis's safety rules in Claude's settings, a security mode, the `solis` command in your own terminal, and
+the memory and thinking tools. The one command above sets up everything. Without Python 3.9 or newer, Solis blocks
+actions until you run the installer or turn it off with `claude plugin disable solis`.
 
 ## What each step does
-1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing. It lists the versions Legion uses, and any other Python or Node versions it finds.
-2. **Plugins.** A plugin is an add-on for Claude Code. This adds Legion and its helpers:
-   `legion@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
+1. **Check your computer.** Looks for Git, Python 3.9 or newer, Claude Code and (optionally) Node. It installs nothing. It lists the versions Solis uses, and any other Python or Node versions it finds.
+2. **Plugins.** A plugin is an add-on for Claude Code. This adds Solis and its helpers:
+   `solis@legion`, `context7@claude-plugins-official`, `security-guidance@claude-plugins-official`,
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
 3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
    `memory` gives Claude a memory between chats, and `sequential-thinking` helps it break complex tasks into steps.
@@ -59,17 +59,17 @@ actions until you run the installer or turn it off with `claude plugin disable l
    force-pushing, running downloaded scripts blindly, or loosening its own permissions. It also turns off Claude Code's fork
    mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`), so helpers now finish before Claude carries on.
 5. **Security mode.** You choose how much Claude does without asking (see below).
-6. **The `legion` command.** Copies Legion's code to `~/.legion/app`, adds the `legion` command to `~/.local/bin`
-   (`legion.cmd` too on Windows), and sets up Legion's agents with the right model for each job. If that folder is
-   not on your PATH, the installer tells you how to add it, so you can type `legion` in your own terminal. Claude does not
-   need that folder on its PATH: Legion sets up the command for Claude at the start of each session.
+6. **The `solis` command.** Copies Solis's code to `~/.solis/app`, adds the `solis` command to `~/.local/bin`
+   (`solis.cmd` too on Windows), and sets up Solis's agents with the right model for each job. If that folder is
+   not on your PATH, the installer tells you how to add it, so you can type `solis` in your own terminal. Claude does not
+   need that folder on its PATH: Solis sets up the command for Claude at the start of each session.
 
 When it finishes it says: *Open Claude Code anywhere and say hi.*
 
-You can then delete the folder you downloaded. Legion runs from its own copy in `~/.legion/app`, and `legion update` gets new versions from GitHub.
+You can then delete the folder you downloaded. Solis runs from its own copy in `~/.solis/app`, and `solis update` gets new versions from GitHub.
 
 ## Why the community plugins are pinned
-Plugins written by other people are locked to a version the Legion team has reviewed, so a later change by a stranger
+Plugins written by other people are locked to a version the Solis team has reviewed, so a later change by a stranger
 cannot reach your machine without a review. Details: `docs/pinned-plugins.md`.
 
 ## Why mise
@@ -77,14 +77,14 @@ mise is one small tool that installs Node 26 and Python 3.14 for you, without ad
 `mise use -g node@26 python@3.14`, which sets them as mise's global defaults. It skips this when mise already gives Node 26 and Python 3.14. Your own Python and Node installs are kept.
 Projects that set their own versions with mise (for example in a `.mise.toml` file) keep using those.
 
-Legion's safety checks (its hooks) run in a plain shell that does not read your personal startup files, so they need
+Solis's safety checks (its hooks) run in a plain shell that does not read your personal startup files, so they need
 to find Python by themselves. The installer therefore puts mise's "shims" folder on your PATH. The PATH is the list of
 folders your computer searches when you type a program name; a shim is a tiny stand-in that points to the right
 version. On macOS, Linux and WSL2 the installer adds the shims folder to the front of your PATH in your shell profile,
 so new terminals use the mise versions by default. On Windows it adds the folder to the end of your user Path, so a
 Python or Node that comes earlier on your Path still runs first for `python` and `node`.
 
-Legion's hooks run on the Python the installer finds first through mise and saves in `~/.legion/python`, so they use
+Solis's hooks run on the Python the installer finds first through mise and saves in `~/.solis/python`, so they use
 that known Python and not whichever one is first on your PATH. The checks need Python 3.9 or newer; 3.14 is the
 recommended version.
 
@@ -94,20 +94,56 @@ had a problem, fix what it says and run it again; only the missing pieces are ad
 yourself (a plugin or a server with the same name) is left as it is.
 
 ## Updating
-To get a newer Legion, ask Claude to update Legion (from version 0.8.0; it asks you every time), or run `legion update`
-in your own terminal. The first update to 0.8.0 still needs your own terminal. Either way, it updates the plugin, then runs
+To get a newer Solis, ask Claude to update Solis (it asks you every time), or run `solis update`
+in your own terminal. Either way, it updates the plugin, then runs
 the installer from the updated copy. When Claude runs it, the installer asks
-nothing and adds no optional extras. It may still install newer versions of tools Legion needs, such as Python or Node.
-Claude can only do this with the full setup, a saved security mode and Legion's released version; otherwise it tells you
-to use your terminal. Updating a cloud session works differently: see [cloud.md](cloud.md#update-legion-in-the-cloud).
-Working from your phone? See [away.md](away.md).
+nothing and adds no optional extras. It may still install newer versions of tools Solis needs, such as Python or Node.
+Claude can only do this with the full setup, a saved security mode and Solis's released version; otherwise it tells you
+to use your terminal. Updating a cloud session works differently: see [cloud.md](cloud.md#update-solis-in-the-cloud).
+Working from your phone? See [away.md](away.md). Coming from Legion 0.8 or older? See [Coming from Legion 0.8 or older](#coming-from-legion-08-or-older).
 
-The plugin update alone leaves the `legion` command on the old copy, because the installer is what refreshes
-it in `~/.legion/app`. If Legion is already up to date it says so and stops; `legion update --force` runs the installer anyway.
-Plugin-only installs have no `legion` command: update them with `claude plugin marketplace update legion`, then `claude plugin update legion@legion`.
-The installer asks whether Claude Code should keep Legion updated automatically (or pass `--auto-update`).
-Either way, Legion checks once a day and tells you when a newer version is out; set `LEGION_NO_UPDATE_CHECK=1` to turn
+The plugin update alone leaves the `solis` command on the old copy, because the installer is what refreshes
+it in `~/.solis/app`. If Solis is already up to date it says so and stops; `solis update --force` runs the installer anyway.
+Plugin-only installs have no `solis` command: update them with `claude plugin marketplace update legion`, then `claude plugin update solis@legion`.
+The installer asks whether Claude Code should keep Solis updated automatically (or pass `--auto-update`).
+Either way, Solis checks once a day and tells you when a newer version is out; set `SOLIS_NO_UPDATE_CHECK=1` to turn
 that check off.
+
+## Coming from Legion 0.8 or older
+Solis is Legion under its new name. How you move depends on how you installed it:
+
+- **From 0.8.1:** run `legion update` in your own terminal once. Asking Claude to update Legion also works.
+- **From an older version:** `legion update` cannot finish the move, so run the installer from a fresh copy: get the code as in the
+  [README](../README.md#install), then run the installer from that folder.
+- **Only the plugin, without the installer:** run these in this order, so the safety checks are never off:
+
+  ```
+  claude plugin marketplace update legion
+  claude plugin install solis@legion
+  claude plugin update legion@legion
+  claude plugin list
+  ```
+
+  The list must show `solis@legion` as enabled. If you had `legion-full`, use `solis-full` and `legion-full` in lines two and three.
+  Your settings stay in `~/.legion`, and Solis keeps using them there.
+- **Added on claude.ai (project threads):** open Customize, then Plugins, and add `solis` **first**. Until you do, project threads can be
+  without safety checks. Then remove `legion` there.
+
+What moves with the installer or `legion update`:
+
+- **Settings:** your settings are copied from `~/.legion` to `~/.solis`. The old folder is kept. If the copy fails, Solis keeps using `~/.legion` and says why; run the installer again to retry.
+- **Terminal command:** `solis` is the command now. `legion` still works.
+- **Helpers:** the helper agents (`legion-*.md` in your Claude agents folder) are replaced by `solis-*.md`, and the memory and thinking helper tools are set up again for the new folder. Your own agent files are not touched.
+- **Project folders:** when you open a project in Claude Code, its `.legion` folder is renamed to `.solis`, and its generated `legion-*` skills become `solis-*`. This waits while a run in that project is unfinished, or while git is in the middle of a merge, rebase, cherry-pick, revert or bisect. It also waits when the rename would show git files that you told it to ignore. Git shows the rename as renamed files; nothing is committed.
+
+After the update:
+
+- Chats that are already open keep the old version, and its checks do not protect the new `~/.solis` folder. Type `/reload-plugins` in them,
+  or close them and start a new chat. On your phone, start a new chat.
+- The plugin named `legion` stays in your plugin list on purpose. It is empty and only brings `solis`.
+- If an old copy of the `legion` plugin is still on through your claude.ai account, questions can come twice. Remove it on claude.ai: Customize, then Plugins.
+- Answers you saved for `legion ...` commands match by their text, so Solis may ask once more for the same kind of `solis ...` command.
+- If others work on the same project, they should update Solis before its `.legion` folder is renamed.
 
 ## Optional extras
 Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With superpowers,pstack`). The extras are
@@ -120,130 +156,132 @@ tells you to run it again.
 - **Manual:** Claude asks before most things. Slowest, most control.
 - **Sandboxed:** Claude's commands run in a locked box that cannot reach the rest of your files or the internet freely;
   safe ones run on their own, the rest ask. Not offered on plain Windows, because the locked box does not run there.
-  Install WSL2 and run Legion inside it to get this mode.
+  Install WSL2 and run Solis inside it to get this mode.
 
-Your choice is saved in `~/.legion/security.json` (or the folder named by `LEGION_HOME`). Security can be loosened only
-by a command you run yourself in your own terminal, never by Claude and never from chat: `legion security <mode>`.
+Your choice is saved in `~/.solis/security.json` (or the folder named by `SOLIS_HOME`). Security can be loosened only
+by a command you run yourself in your own terminal, never by Claude and never from chat: `solis security <mode>`.
 It asks you to type `yes`. Claude can make security stricter for you, but never looser.
-The answers you saved to Legion's asks (the "always allow" rules) are listed by `legion security rules`, and cleared by `legion security forget` (this project) or `legion security forget --all`. To clear one, run `legion security forget <number or rule>`, with the number from `legion security rules`.
+The answers you saved to Solis's asks (the "always allow" rules) are listed by `solis security rules`, and cleared by `solis security forget` (this project) or `solis security forget --all`. To clear one, run `solis security forget <number or rule>`, with the number from `solis security rules`.
 
 ## First session
-Open Claude Code and say hi. Legion notices it is not set up yet and offers `/legion:start`, a short chat, one question
+Open Claude Code and say hi. Solis notices it is not set up yet and offers `/solis:start`, a short chat, one question
 at a time:
 1. What to call the agent, your name, and how it should address you.
-2. Whether you have Claude Pro or Max. Claude Code can't see your plan, and Legion uses it to pick which models do
+2. Whether you have Claude Pro or Max. Claude Code can't see your plan, and Solis uses it to pick which models do
    which job.
 3. A quick machine check. On a computer with 8 GB of memory or less, or a spinning disk, it suggests lite mode: fewer
    agents at once, and heavy work offered to a cloud session.
 4. Your security mode (loosening it is done by you, in your terminal).
 5. A first project folder.
 
-Legion also sets the approval rule without asking: it saves `approvals=needed`, so it stops only where it truly needs
+Solis also sets the approval rule without asking: it saves `approvals=needed`, so it stops only where it truly needs
 you, and always before spending money, deploying, or anything that can't be undone.
 
-When the memory helper is installed (it needs Node 24 or newer), every answer is also saved to Legion's memory. Change any answer later with `/legion:settings`, or from your terminal:
+When the memory helper is installed (it needs Node 24 or newer), every answer is also saved to Solis's memory. Change any answer later with `/solis:settings`, or from your terminal:
 
 | Command | What it does |
 |---|---|
-| `legion` | Shows your answers and the main commands |
-| `legion profile` | Shows your answers |
-| `legion profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
-| `legion machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
-| `legion projects` | Lists the folders where Legion has been used and what it left there. Read-only. |
-| `legion security` | Shows the security mode; `legion security <mode>` changes it |
-| `legion apply` | Updates Legion's agents and main model after a plan change |
-| `legion update` | Updates Legion: the plugin, then the installer. Ask Claude, or run it in your own terminal. See [Updating](#updating). |
-| `legion cloud` | Prints the setup script for Claude Code cloud environments |
-| `legion run` | Drives a lifecycle run from your terminal (`start`, `status`, `pause`, ...). `legion run --help` lists them |
-| `legion uninstall` | Removes what Legion installed, asking about each part. `--all` removes every part without asking about each one, but still asks about the tools and waits for a typed yes; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
-| `legion --version` | Shows which Legion version you have |
+| `solis` | Shows your answers and the main commands |
+| `solis profile` | Shows your answers |
+| `solis profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
+| `solis machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
+| `solis projects` | Lists the folders where Solis has been used and what it left there. Read-only. |
+| `solis security` | Shows the security mode; `solis security <mode>` changes it |
+| `solis apply` | Updates Solis's agents and main model after a plan change |
+| `solis update` | Updates Solis: the plugin, then the installer. Ask Claude, or run it in your own terminal. See [Updating](#updating). |
+| `solis cloud` | Prints the setup script for Claude Code cloud environments |
+| `solis run` | Drives a lifecycle run from your terminal (`start`, `status`, `pause`, ...). `solis run --help` lists them |
+| `solis uninstall` | Removes what Solis installed, asking about each part. `--all` removes every part without asking about each one, but still asks about the tools and waits for a typed yes; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
+| `solis --version` | Shows which Solis version you have |
 
-Legion writes its agents as `~/.claude/agents/legion-*.md`. It never touches an agent file of yours, and it only sets
+Solis writes its agents as `~/.claude/agents/solis-*.md`. It never touches an agent file of yours, and it only sets
 the main model if you have not picked one yourself.
 
 ## Your first run
-In a project folder, open Claude Code and say `/legion:run fix the typo in the README`. Legion picks a work type (here
+In a project folder, open Claude Code and say `/solis:run fix the typo in the README`. Solis picks a work type (here
 `bugfix`), tells you in one sentence, and starts. Each stage prints one plain line as it finishes; the files it writes
-are under `.legion/` in your project. You do not need to answer anything unless it asks.
+are under `.solis/` in your project. You do not need to answer anything unless it asks.
 
-- Where it is: `legion run status`.
+- Where it is: `solis run status`.
 - It stops for a question, or before it spends money, deploys or does something that cannot be undone. Answer in your
-  own words; Legion records your yes with `legion run approve`, and only your typed words count.
+  own words; Solis records your yes with `solis run approve`, and only your typed words count.
 - Usage limit: the run pauses by itself. Open Claude Code later and say continue.
-- To stop: tell Claude to stop or pause; it runs `legion run pause` and ends the turn. A new Claude Code session also starts a running run paused. Say continue to go on (`legion run next`).
-- Want a pause after every stage? `legion profile set approvals=strict`.
-- Stuck: say continue, and Legion runs `legion run continue` to try again. To start over instead: `legion run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
+- To stop: tell Claude to stop or pause; it runs `solis run pause` and ends the turn. A new Claude Code session also starts a running run paused. Say continue to go on (`solis run next`).
+- Want a pause after every stage? `solis profile set approvals=strict`.
+- Stuck: say continue, and Solis runs `solis run continue` to try again. To start over instead: `solis run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
 
 ## Setting up a project
-`/legion:setup-project` in a project folder studies that project and writes its skills. The steps and the one question
+`/solis:setup-project` in a project folder studies that project and writes its skills. The steps and the one question
 it asks are in the [README](../README.md#setting-up-a-project).
 
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.
 - It never pipes a download straight into a shell: downloads are saved to a file first, then run.
 - It never weakens your security: it only adds safety rules, never removes yours, and keeps one backup of your settings
-  (`settings.json.legion-backup`) before the first change.
+  (`settings.json.solis-backup`, or `settings.json.legion-backup` if Legion 0.8 or older made it) before the first change.
 
 ## Uninstalling
-Run `legion uninstall` in your own terminal, not inside Claude Code, and close every Claude Code window first.
+Run `solis uninstall` in your own terminal, not inside Claude Code, and close every Claude Code window first.
 
-It lists the parts Legion installed and asks about each one. `legion uninstall --all` removes every part without asking
-about each one. `legion uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
+It lists the parts Solis installed and asks about each one. `solis uninstall --all` removes every part without asking
+about each one. `solis uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
 installed (Git, mise, Node, Python, Claude Code) or only show the commands to remove them. To go ahead, type `yes`;
 anything else changes nothing. `--all` asks this too.
 
-Project skills: the `legion-*` skill folders Legion wrote in each project's `.claude/skills` are removed as their own
+Project skills: the `solis-*` (and, from Legion 0.8 or older, `legion-*`) skill folders Solis wrote in each project's `.claude/skills` are removed as their own
 part, even if you edited or committed them. Answer no when asked about them to keep them, or copy them somewhere else
 first; `--all` removes them without asking.
 
-What stays: the `.legion` folder in each of your projects (your run files), and anything you had before Legion, or
-anything Legion cannot tell it installed.
+What stays: the `.solis` folder (or `.legion` from Legion 0.8 or older) in each of your projects (your run files), and anything you had before Solis, or
+anything Solis cannot tell it installed.
 
-If Legion's folder holds a memory file, uninstall copies it to `legion-memory-backup.jsonl` in the folder above Legion's
+If Solis's folder holds a memory file, uninstall copies it to `solis-memory-backup.jsonl` in the folder above Solis's
 folder before it deletes anything, and says where it went.
 
-Plugin only (you added just the plugin, so there is no `legion` command): clone Legion and run the uninstaller from the
+Plugin only (you added just the plugin, so there is no `solis` command): clone Solis and run the uninstaller from the
 clone. Use `python3` on macOS and Linux.
 
 ```
 git clone --depth 1 --branch main https://github.com/subhash1208/legion
 cd legion
-python -m installer.legion_cli uninstall
+python -m installer.solis_cli uninstall
 ```
 
 ## Undo
-The command above does these steps for you. If you want to do them by hand, or Legion's record is missing, this is
-what Legion changes. These steps do not remove Git, mise, Node, Python or Claude Code; `legion uninstall` offers to, or remove them with
+The command above does these steps for you. If you want to do them by hand, or Solis's record is missing, this is
+what Solis changes. These steps do not remove Git, mise, Node, Python or Claude Code; `solis uninstall` offers to, or remove them with
 the tool you installed them with. Each step below is independent.
 
-- **Turn Legion off:** `claude plugin disable legion`. To remove a plugin completely, run `claude plugin uninstall`
-  with its id from [What each step does](#what-each-step-does), for example `claude plugin uninstall legion@legion`.
+- **Turn Solis off:** `claude plugin disable solis`. To remove a plugin completely, run `claude plugin uninstall`
+  with its id from [What each step does](#what-each-step-does), for example `claude plugin uninstall solis@legion`.
 - **Marketplaces:** `claude plugin marketplace remove legion`. The installer also adds `claude-plugins-official` when
   you do not have it; remove that one only if you do not use the other plugins from it.
 - **Memory and thinking helpers:** `claude mcp remove memory --scope user` and
   `claude mcp remove sequential-thinking --scope user`.
 - **Safety rules, main model, security mode and automatic updates:** all are written to `settings.json` in your Claude folder
   (`~/.claude`, or the folder named by `CLAUDE_CONFIG_DIR`). Before the first change the installer copies the file to
-  `settings.json.legion-backup` in the same folder. Copying the backup back over `settings.json` restores the file as
-  it was before Legion, but it also drops any change you made to that file after the install. To undo only the helper
+  `settings.json.solis-backup` in the same folder (an install from Legion 0.8 or older may have made `settings.json.legion-backup` instead, and that copy counts too). Copying the backup back over `settings.json` restores the file as
+  it was before Solis, but it also drops any change you made to that file after the install. To undo only the helper
   setting, delete `CLAUDE_CODE_FORK_SUBAGENT` from the `env` object in that file (Claude then runs helpers in the background again).
-- **Legion's folder:** delete `~/.legion` (or the folder named by `LEGION_HOME`). It holds Legion's code copy
+- **Solis's folder:** delete `~/.solis` (or the folder named by `SOLIS_HOME`), and `~/.legion` if Legion 0.8 or older left it. It holds Solis's code copy
   (`app`), the helper programs (`mcp`), your saved answers (`profile.json`), the security mode record
   (`security.json`), the record of agent and model settings (`applied.json`), the record of what the installer added
-  (`installed.json`), the folders where Legion has been used (`projects.json`), the daily update check
+  (`installed.json`), the folders where Solis has been used (`projects.json`), the daily update check
   (`update-check.json`), the helper plugins it told you are missing (`companions.json`), the saved "always allow" rules (`approvals-asks.json`), the questions waiting for your answer
   (`asks`), the last prompts you typed (`user-words`), the pinned Python (`python`) and the memory file
   (`memory.jsonl`). Deleting it also deletes that memory, so copy it first if you want to keep it.
-- **The `legion` command:** delete `legion` in `~/.local/bin` (and `legion.cmd` there on Windows), or in the folder
-  named by `LEGION_BIN`.
-- **Agents:** delete the `legion-*.md` files in `~/.claude/agents/` that Legion wrote. Each one has a line starting
-  with `<!-- legion-routed`. Legion never touches an agent file of yours.
+- **The `solis` command:** delete `solis` in `~/.local/bin` (and `solis.cmd` there on Windows), or in the folder
+  named by `SOLIS_BIN`. The same goes for `legion` (and `legion.cmd`) from Legion 0.8 or older, or in `LEGION_BIN`.
+- **Agents:** delete the `solis-*.md` files in `~/.claude/agents/` that Solis wrote. Each one has a line starting
+  with `<!-- solis-routed`. From Legion 0.8 or older, the same goes for `legion-*.md` files with a line starting
+  with `<!-- legion-routed`. Solis never touches an agent file of yours.
 - **Shell profile (macOS, Linux, WSL2):** the installer adds one block to one file: `~/.zprofile` for zsh,
   `~/.bash_profile` or `~/.profile` for bash, and `~/.profile` for other shells. Delete the lines from
-  `# legion: mise shims` down to `# legion: end mise shims`.
+  `# solis: mise shims` down to `# solis: end mise shims`. A block from Legion 0.8 or older runs from
+  `# legion: mise shims` to `# legion: end mise shims`.
 - **Windows user Path:** remove `%LOCALAPPDATA%\mise\shims` from your user Path (Environment Variables in System
   settings). The installer may also have added `%USERPROFILE%\.local\bin`; keep that one if `claude` still needs it.
 - **mise defaults:** `mise unuse -g node python` removes the global Node and Python versions the installer set.
 
 ## Later
-For Python projects Legion will suggest `uv` during project setup. The installer does not install it.
+For Python projects Solis will suggest `uv` during project setup. The installer does not install it.

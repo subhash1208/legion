@@ -1,19 +1,20 @@
-"""Routing (spec 7.6): writes Legion's agents into <claude home>/agents as legion-<role>.md with the plan's model
-and effort, and sets the main chat's model. Plugin agents are namespaced (legion:x) and cannot be overridden by name,
+"""Routing (spec 7.6): writes Solis's agents into <claude home>/agents as solis-<role>.md with the plan's model
+and effort, and sets the main chat's model. Plugin agents are namespaced (solis:x) and cannot be overridden by name,
 so the plugin ships templates only and these copies are the agents (verified 2026-12-03, see docs/hook-rules.md).
 Safe to run at every session start: it writes only what differs."""
 from __future__ import annotations
-import copy, json, re, shutil
+import copy, json, re
 from pathlib import Path
 
 from tools.routing import table
 
-from . import receipt
-from .floor import FloorError, read_settings, write_atomic, write_json_atomic
+from .floor import FloorError, backup_once, read_settings, write_atomic, write_json_atomic
 
-MARKER = '<!-- legion-routed'
-PREFIX = 'legion-'
-OLDER = 'This chat is still running an older Legion than the one installed, so I left Legion\'s helper agents as they are. Type /reload-plugins or start a new chat to use the update.'
+MARKER = '<!-- solis-routed'
+LEGACY_MARKER = '<!-- legion-routed'  # agents written by Legion 0.8 and earlier; they are replaced by solis-*
+PREFIX = 'solis-'
+OLDER = ('This chat is still running an older Solis than the one installed, so I left Solis\'s helper agents as they are. '
+         'Chats that are already open keep the old version. Type /reload-plugins in them, or start a new chat (on your phone, start a new chat).')
 
 
 def _version(plugin_root: Path) -> str:
@@ -39,7 +40,7 @@ def _newest_installed(agents_dir: Path) -> str | None:
 
 
 def render(text: str, role: str, routed: tuple[str, str] | None, plan: str, version: str) -> str:
-    """The template with name set to legion-<role>, model and effort routed, and the marker line after the frontmatter."""
+    """The template with name set to solis-<role>, model and effort routed, and the marker line after the frontmatter."""
     m = re.match(r'---\n(.*?)\n---\n', text.replace('\r\n', '\n'), re.S)
     if not m: raise ValueError(f'agent template {role} has no frontmatter')
     fields = {'name': PREFIX + role, **({'model': routed[0], 'effort': routed[1]} if routed else {})}
@@ -69,10 +70,12 @@ def _agents(plugin_root, agents_dir, plan, routes) -> list[str]:
     for old in agents_dir.glob(PREFIX + '*.md'):
         if old.stem not in names and MARKER in old.read_text(encoding='utf-8', errors='replace'):
             old.unlink()
+    for old in agents_dir.glob('legion-*.md'):  # Legion's copies, replaced above; a user's own legion-x.md has no mark
+        if LEGACY_MARKER in old.read_text(encoding='utf-8', errors='replace'): old.unlink()
     return lines
 
 
-def _main_model(claude_home, legion_home, record, main) -> tuple[list[str], dict]:
+def _main_model(claude_home, solis_home, record, main) -> tuple[list[str], dict]:
     path = claude_home / 'settings.json'
     try: settings = read_settings(path)
     except FloorError as exc: return [f'I could not set the main model: {exc}'], record
@@ -95,26 +98,23 @@ def _main_model(claude_home, legion_home, record, main) -> tuple[list[str], dict
                 entry['effortLevel'] = effort
         record = {**record, 'main_model': model, 'main_effort': effort}
     if out != settings:
-        backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists():
-            shutil.copy2(path, backup)
-            receipt.note(legion_home, backup=[str(backup)])
+        backup_once(solis_home, path)
         write_json_atomic(path, out, user_file=True)
     return lines, record
 
 
-def legion_agents(agents_dir: Path) -> list[Path]:
-    """Legion's agent files in agents_dir: legion-*.md carrying the marker. A user's own file without it is not listed."""
+def solis_agents(agents_dir: Path) -> list[Path]:
+    """Solis's agent files in agents_dir: solis-*.md and legion-*.md carrying a marker. A user's own file without one is not listed."""
     out = []
-    for p in sorted(agents_dir.glob(PREFIX + '*.md')):
+    for p in sorted([*agents_dir.glob(PREFIX + '*.md'), *agents_dir.glob('legion-*.md')]):
         try: text = p.read_text(encoding='utf-8', errors='replace')
         except OSError: continue
-        if MARKER in text: out.append(p)
+        if MARKER in text or LEGACY_MARKER in text: out.append(p)
     return out
 
 
 def unset_main_model(settings: dict, record: dict) -> tuple[dict, bool]:
-    """Settings without the main model and effort Legion set, if the user has not changed them. (settings, whether removed)"""
+    """Settings without the main model and effort Solis set, if the user has not changed them. (settings, whether removed)"""
     out = copy.deepcopy(settings)
     model = record.get('main_model')
     if not isinstance(model, str) or out.get('model') != model: return out, False
@@ -123,7 +123,7 @@ def unset_main_model(settings: dict, record: dict) -> tuple[dict, bool]:
 
 
 def drop_main_effort(settings: dict, record: dict) -> dict:
-    """Settings without the effort Legion saved for the old main model, if the user has not changed it."""
+    """Settings without the effort Solis saved for the old main model, if the user has not changed it."""
     out = copy.deepcopy(settings)
     model = record.get('main_model')
     per = out.get('modelSettings')
@@ -135,13 +135,13 @@ def drop_main_effort(settings: dict, record: dict) -> dict:
     return out
 
 
-def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str | None) -> list[str]:
+def apply(plugin_root: Path, claude_home: Path, solis_home: Path, plan: str | None) -> list[str]:
     """Plain-words lines for anything the user should know; [] when nothing needed saying or changing.
     A plan other than pro or max (or None) is unknown: agents use the Pro table and the main model is left alone."""
     known = plan in ('pro', 'max')
     plan = plan if known else 'pro'
     routes = table(plan)
-    rec_path = legion_home / 'applied.json'
+    rec_path = solis_home / 'applied.json'
     try: record = json.loads(rec_path.read_text(encoding='utf-8'))
     except (OSError, ValueError): record = {}
     if not isinstance(record, dict): record = {}
@@ -154,7 +154,7 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str | N
         return [OLDER]
     before = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')} if (claude_home / 'agents').exists() else {}
     lines = _agents(plugin_root, claude_home / 'agents', plan, routes)
-    main_lines, new_record = _main_model(claude_home, legion_home, record, routes['main']) if known else ([], record)
+    main_lines, new_record = _main_model(claude_home, solis_home, record, routes['main']) if known else ([], record)
     new_record = {**new_record, 'version': _version(plugin_root), **({'plan': plan} if known else {})}
     after = {p: p.read_bytes() for p in (claude_home / 'agents').glob(PREFIX + '*.md')}
     changed = before != after or new_record.get('main_model') != record.get('main_model')
@@ -164,6 +164,6 @@ def apply(plugin_root: Path, claude_home: Path, legion_home: Path, plan: str | N
         write_json_atomic(rec_path, new_record)
     out = kept if kept != record.get('said') else []
     if changed:
-        start = 'Legion refreshed its helper agents' if record.get('version') else 'Legion set up its helper agents'  # a record means Legion ran here before
+        start = 'Solis refreshed its helper agents' if record.get('version') else 'Solis set up its helper agents'  # a record means Solis ran here before
         out.insert(0, f'{start} for your {plan.capitalize()} plan.' if known else f'{start}.')
     return out

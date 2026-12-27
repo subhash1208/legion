@@ -16,9 +16,9 @@ class TranscriptGuard(unittest.TestCase):
         self.cwd.mkdir()
 
     def guard(self, tool, config=None, cwd=None, **tool_input):
-        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_CONFIG_DIR', 'LEGION_HOME')}
-        env.update(HOME=str(self.home), USERPROFILE=str(self.home), LEGION_HOME=str(self.tmp / 'legion'),
-                   LEGION_NO_UPDATE_CHECK='1')
+        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'CLAUDE_CONFIG_DIR', 'SOLIS_HOME')}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), SOLIS_HOME=str(self.tmp / 'solis'),
+                   SOLIS_NO_UPDATE_CHECK='1')
         if config is not None:
             env['CLAUDE_CONFIG_DIR'] = str(config)
         payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input,
@@ -36,13 +36,13 @@ class TranscriptGuard(unittest.TestCase):
             with self.subTest(spelled=spelled):
                 r = self.shell(f'python fix.py {spelled}', config=config)
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn(b'Legion check', r.stderr)
+                self.assertIn(b'Solis check', r.stderr)
 
     def test_cd_into_the_claude_folder_then_a_relative_jsonl_asks(self):
         config = self.tmp / 'cfg'
         r = self.shell(f'cd {(config / "projects" / "x").as_posix()} && python fix.py a.jsonl', config=config)
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn(b'Legion check', r.stderr)
+        self.assertIn(b'Solis check', r.stderr)
 
     def test_working_folder_inside_the_claude_folder_asks_for_a_relative_jsonl(self):
         config = self.tmp / 'cfg'
@@ -50,7 +50,7 @@ class TranscriptGuard(unittest.TestCase):
         folder.mkdir(parents=True)
         r = self.shell('python fix.py a.jsonl', config=config, cwd=folder)
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn(b'Legion check', r.stderr)
+        self.assertIn(b'Solis check', r.stderr)
 
     def test_readers_of_a_relative_jsonl_in_the_claude_folder_are_silent(self):
         config = self.tmp / 'cfg'
@@ -107,7 +107,7 @@ class TranscriptGuard(unittest.TestCase):
             with self.subTest(cd=cd):
                 r = self.shell(f'cd {cd} && python fix.py a.jsonl', config=cfg)
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn(b'Legion check', r.stderr)
+                self.assertIn(b'Solis check', r.stderr)
 
     def test_cd_into_a_variable_claude_folder_then_a_plain_reader_stays_silent(self):
         config = self.tmp / 'cfg'
@@ -119,7 +119,7 @@ class TranscriptGuard(unittest.TestCase):
     def test_powershell_user_profile_claude_folder_then_a_relative_jsonl_asks(self):
         r = self.guard('PowerShell', command='cd $env:USERPROFILE\\.claude; python fix.py a.jsonl')
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn(b'Legion check', r.stderr)
+        self.assertIn(b'Solis check', r.stderr)
 
     def test_cd_into_a_variable_work_folder_with_a_jsonl_stays_silent(self):
         r = self.shell('cd $HOME/work && python fix.py data.jsonl')
@@ -180,7 +180,7 @@ class TranscriptGuard(unittest.TestCase):
             with self.subTest(command=command):
                 r = self.shell(command)
                 self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn(b'Legion check', r.stderr)
+                self.assertIn(b'Solis check', r.stderr)
 
     def test_python_and_tee_ask_with_the_record_reason(self):
         path = self.record_path()

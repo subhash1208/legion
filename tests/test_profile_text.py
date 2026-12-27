@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 from test_installer_e2e import Fake  # noqa: E402
-from installer import legion_cli, profile  # noqa: E402
+from installer import solis_cli, profile  # noqa: E402
 from installer import main as installer_main  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
@@ -36,17 +36,17 @@ class ProfileText(unittest.TestCase):
     def test_same_message_through_profile_set_and_installer(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        home = Path(tmp.name) / 'legion'
+        home = Path(tmp.name) / 'solis'
         out = io.StringIO()
         with redirect_stdout(out):
-            code = legion_cli.main(['profile', 'set', 'agent_name=Ava\u2028Lee'], env={'LEGION_HOME': str(home)},
+            code = solis_cli.main(['profile', 'set', 'agent_name=Ava\u2028Lee'], env={'SOLIS_HOME': str(home)},
                                    stdin=io.StringIO())
         self.assertEqual(code, 2)
         self.assertEqual(out.getvalue(), f'agent_name {RULE}.\n')
         lines = []
         ui = Ui(True, False, out=lines.append, read=lambda _: self.fail('prompted'))
         code = installer_main.main(['--cloud', '--profile', 'agent_name=Ava\u2028Lee'], runner=Fake(node='v22.11.0'),
-                                   ui=ui, env={'LEGION_HOME': str(home), 'PATH': ''})
+                                   ui=ui, env={'SOLIS_HOME': str(home), 'PATH': ''})
         self.assertEqual((code, lines), (1, [f'Problem: agent_name {RULE}.']))
         self.assertFalse(home.exists())
 

@@ -12,9 +12,9 @@ Each agent carries context across stages because they are present throughout. Th
 
 1. **User decides, AI executes** — The user can review, revise, or override any decision. Under strict approvals every stage stops for them; spending, deploying and anything irreversible always need their approval.
 2. **Adaptive depth** — Simple projects skip heavyweight stages. Complex projects get full coverage. The workflow adapts to project needs.
-3. **Traceable artifacts** — Every stage produces versioned markdown documents in `.legion/<phase>/<slug>/`, creating a complete decision record.
+3. **Traceable artifacts** — Every stage produces versioned markdown documents in `.solis/<phase>/<slug>/`, creating a complete decision record.
 4. **Multi-role expertise** — Each stage is guided by domain-expert agent personas to ensure appropriate depth.
-5. **No emergent behavior** — Agents follow prescribed protocols. Stage order, gates, and state transitions are fixed by `legion run`.
+5. **No emergent behavior** — Agents follow prescribed protocols. Stage order, gates, and state transitions are fixed by `solis run`.
 6. **Decide and record** — Stages choose sensibly and write their assumptions into the artifact; only the problem, budget, stack approval and security choices go to the user.
 7. **Contradiction detection** — Cross-check all answers for scope mismatches, risk mismatches, and technology conflicts.
 
@@ -30,4 +30,4 @@ Each agent carries context across stages because they are present throughout. Th
 
 ## Scope System
 
-Not every task requires every stage. The work type (feature, bugfix, poc and so on) decides which stages run, and `legion run status` shows the plan.
+Not every task requires every stage. The work type (feature, bugfix, poc and so on) decides which stages run, and `solis run status` shows the plan.

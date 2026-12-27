@@ -1,7 +1,7 @@
 {
-  "name": "legion",
-  "version": "0.8.1",
-  "description": "An agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
+  "name": "solis",
+  "version": "0.9.0",
+  "description": "Legion Solis: an agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
   "license": "Apache-2.0",
   "keywords": ["agents", "sdlc", "lifecycle", "subagents", "skills", "hooks", "safety", "production"]

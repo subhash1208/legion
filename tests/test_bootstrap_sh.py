@@ -72,9 +72,9 @@ class BootstrapTest(unittest.TestCase):
     def run_sh(self, *args, os_name="Darwin", shell="/bin/zsh", script=SCRIPT, **env):
         e = {
             "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": shell,
-            "LEGION_OS": os_name, "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
-            "LEGION_HOME": posix(self.tmp / "legion"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
-            "LEGION_BIN": posix(self.tmp / "bin"),
+            "SOLIS_OS": os_name, "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
+            "SOLIS_HOME": posix(self.tmp / "solis"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
+            "SOLIS_BIN": posix(self.tmp / "bin"),
         }
         if os.environ.get("SYSTEMROOT"):
             e["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
@@ -153,7 +153,7 @@ class BootstrapTest(unittest.TestCase):
     def test_ready_mise_skips_mise_use_and_says_checked(self):
         self.present(*ALL)
         self.mise_versions("26.5.0", "3.14.6")
-        (self.home / ".zprofile").write_bytes(b"# legion: mise shims\n")
+        (self.home / ".zprofile").write_bytes(b"# solis: mise shims\n")
         rc, out, log = self.run_sh()
         self.assertEqual(rc, 0, out)
         self.assertEqual([l for l in log if l.startswith("mise use")], [])
@@ -167,7 +167,7 @@ class BootstrapTest(unittest.TestCase):
             with self.subTest(want=want):
                 self.present(*ALL)
                 self.mise_versions(node, python)
-                (self.home / ".zprofile").write_bytes(b"# legion: mise shims\n")
+                (self.home / ".zprofile").write_bytes(b"# solis: mise shims\n")
                 rc, out, _ = self.run_sh()
                 self.assertEqual(rc, 0, out)
                 lines = out.splitlines()
@@ -220,17 +220,17 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual(prof.read_bytes(), first)
         text = first.decode()
         self.assertTrue(text.startswith("export FOO=1\n"))
-        self.assertEqual(text.count("# legion: mise shims"), 1)
+        self.assertEqual(text.count("# solis: mise shims"), 1)
         self.assertIn('export PATH="$HOME/.local/share/mise/shims:', text)
         # bash: .profile unless .bash_profile exists
         self.assertEqual(self.run_sh(shell="/bin/bash")[0], 0)
-        self.assertIn("# legion: mise shims", (self.home / ".profile").read_text())
+        self.assertIn("# solis: mise shims", (self.home / ".profile").read_text())
         self.assertFalse((self.home / ".bash_profile").exists())
         (self.profile_path("bp")).write_text("# mine\n")
         self.assertEqual(self.run_sh(shell="/bin/bash")[0], 0)
         bp = (self.home / ".bash_profile").read_text()
         self.assertTrue(bp.startswith("# mine\n"))
-        self.assertIn("# legion: mise shims", bp)
+        self.assertIn("# solis: mise shims", bp)
 
     def profile_path(self, _):
         return self.home / ".bash_profile"

@@ -1,11 +1,11 @@
-"""The plugin's launcher/legion runs the legion command with the plugin folder on PYTHONPATH. The plugin has no bin/ folder."""
+"""The plugin's launcher/solis runs the solis command with the plugin folder on PYTHONPATH. The plugin has no bin/ folder."""
 import os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 SH = shutil.which('sh')
-LAUNCHER = ROOT / 'launcher' / 'legion'
+LAUNCHER = ROOT / 'launcher' / 'solis'
 
 
 class PluginLauncher(unittest.TestCase):
@@ -17,7 +17,7 @@ class PluginLauncher(unittest.TestCase):
 
     def test_repo_has_no_top_level_bin_folder(self):  # claude.ai refuses a plugin with bin/
         self.assertFalse((ROOT / 'bin').exists())
-        self.assertFalse((ROOT / 'bin' / 'legion.cmd').exists())
+        self.assertFalse((ROOT / 'bin' / 'solis.cmd').exists())
         self.assertTrue(LAUNCHER.is_file())
 
     @unittest.skipIf(os.name == 'nt', 'no executable bit on Windows')
@@ -32,13 +32,13 @@ class PluginLauncher(unittest.TestCase):
         shutil.copytree(ROOT / 'launcher', plugin / 'launcher')
         shutil.copytree(ROOT / 'installer', plugin / 'installer', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(ROOT / 'tools', plugin / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
-        home = tmp / 'legion'
+        home = tmp / 'solis'
         home.mkdir()
-        env = {**os.environ, 'LEGION_HOME': home.as_posix()}
-        r = subprocess.run([SH, (plugin / 'launcher' / 'legion').as_posix(), 'profile'], capture_output=True, text=True,
+        env = {**os.environ, 'SOLIS_HOME': home.as_posix()}
+        r = subprocess.run([SH, (plugin / 'launcher' / 'solis').as_posix(), 'profile'], capture_output=True, text=True,
                            env=env, timeout=60, cwd=tmp, stdin=subprocess.DEVNULL)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('No Legion profile yet', r.stdout)
+        self.assertIn('No Solis profile yet', r.stdout)
 
     @unittest.skipUnless(SH, 'needs sh')
     def test_old_python_gets_a_plain_message(self):
@@ -49,7 +49,7 @@ class PluginLauncher(unittest.TestCase):
                 stub.chmod(0o755)
             home = Path(tmp) / 'home'
             home.mkdir()
-            env = {**os.environ, 'LEGION_HOME': home.as_posix(), 'PATH': tmp + os.pathsep + os.path.dirname(SH)}
+            env = {**os.environ, 'SOLIS_HOME': home.as_posix(), 'PATH': tmp + os.pathsep + os.path.dirname(SH)}
             r = subprocess.run([SH, LAUNCHER.as_posix(), 'profile'], capture_output=True, text=True,
                                env=env, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(r.returncode, 1)
@@ -68,18 +68,18 @@ class PlantedCwd(unittest.TestCase):
         plant = f'open({self.marker.as_posix()!r}, "w").write("x")\n'
         (self.cwd / 'runpy.py').write_text(plant, encoding='utf-8')
         (self.cwd / 'installer' / '__init__.py').write_text(plant, encoding='utf-8')
-        (self.cwd / 'installer' / 'legion_cli.py').write_text(plant, encoding='utf-8')
+        (self.cwd / 'installer' / 'solis_cli.py').write_text(plant, encoding='utf-8')
         self.home = self.tmp / 'home'
         self.home.mkdir()
         (self.home / 'python').write_text(Path(sys.executable).as_posix() + '\n', encoding='utf-8')  # the Python running the tests
 
     def launch(self, script, **extra):
-        env = {**os.environ, 'LEGION_HOME': self.home.as_posix(), **extra}
+        env = {**os.environ, 'SOLIS_HOME': self.home.as_posix(), **extra}
         r = subprocess.run([SH, script, 'profile'], capture_output=True, text=True, env=env, timeout=60,
                            cwd=self.cwd, stdin=subprocess.DEVNULL)
         self.assertFalse(self.marker.exists(), 'planted code ran')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('No Legion profile yet', r.stdout)
+        self.assertIn('No Solis profile yet', r.stdout)
 
     def shim(self):
         from installer import command
@@ -87,7 +87,7 @@ class PlantedCwd(unittest.TestCase):
         for part in ('installer', 'engine', 'tools'):
             shutil.copytree(ROOT / part, app / part, ignore=shutil.ignore_patterns('__pycache__'))
         path = self.tmp / 'shim'
-        path.write_bytes(command.shims(app, Path(sys.executable).as_posix())['legion'].encode())
+        path.write_bytes(command.shims(app, Path(sys.executable).as_posix())['solis'].encode())
         return path.as_posix()
 
     def test_plugin_launcher_ignores_the_cwd(self):
@@ -96,7 +96,7 @@ class PlantedCwd(unittest.TestCase):
     def test_installed_shim_ignores_the_cwd(self):
         self.launch(self.shim())
 
-    def test_safe_path_setting_still_finds_legion(self):  # PYTHONSAFEPATH=1 (3.11+) leaves no cwd entry to drop
+    def test_safe_path_setting_still_finds_solis(self):  # PYTHONSAFEPATH=1 (3.11+) leaves no cwd entry to drop
         self.launch(LAUNCHER.as_posix(), PYTHONSAFEPATH='1')
         self.launch(self.shim(), PYTHONSAFEPATH='1')
 

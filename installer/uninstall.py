@@ -1,28 +1,30 @@
-"""legion uninstall: lists what Legion installed, asks about each part, then removes it in a fixed order.
+"""solis uninstall: lists what Solis installed, asks about each part, then removes it in a fixed order.
 
-Only what Legion can show it installed is removed. The record (installed.json) says what the installer added; without
-one, Legion's own markers say what is Legion's."""
+Only what Solis can show it installed is removed. The record (installed.json) says what the installer added; without
+one, Solis's own markers say what is Solis's."""
 from __future__ import annotations
 import json, shutil
 from pathlib import Path
 
 from . import floor, plugins, projects, receipt, routing_apply, security
 from .claude_cli import ClaudeCli
-from .legion_cli import from_claude
+from .solis_cli import from_claude
 from .mcp import load_servers
-from .paths import claude_home, legion_home
+from .paths import claude_home, solis_home
 from .runner import Runner
-from .uninstall_local import Part, _is_legion_home, home_part, path_part
+from .uninstall_local import Part, _is_solis_home, home_part, path_part, solis_folders
 from .uninstall_tools import describe, run_tool, tools
 
-REFUSE = f"Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. {security.REMOTE}"
-HEAD = 'Legion will remove what it installed. Your project run files stay.'
-NOTHING = 'Legion is not installed here: nothing to remove.'
+OLD_RULES = ['Edit(~/.legion/security.json)', 'Edit(~/.legion/python)']  # the safety rules Legion 0.8 wrote into settings.json
+
+REFUSE = f"Run solis uninstall in your own terminal, not inside Claude: it removes Solis's safety rules. {security.REMOTE}"
+HEAD = 'Solis will remove what it installed. Your project run files stay.'
+NOTHING = 'Solis is not installed here: nothing to remove.'
 ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '
 CONFIRM = 'Type yes to remove the parts above: '
-CLOSE = ("Close every Claude Code window first: an open one keeps Legion's helper tools running and its folder "
+CLOSE = ("Close every Claude Code window first: an open one keeps Solis's helper tools running and its folder "
          'cannot be deleted.')
-LEFT = 'Left alone: {} (you had it before Legion, or Legion cannot tell).'
+LEFT = 'Left alone: {} (you had it before Solis, or Solis cannot tell).'
 LEFT_HINT = 'To remove one yourself: claude plugin uninstall <name>, or claude mcp remove <name> -s user for a helper tool.'
 
 
@@ -38,7 +40,7 @@ def _applied(home: Path) -> dict:
 
 def _plugins(cli: ClaudeCli, rec: dict) -> tuple[Part | None, list[str]]:
     installed, recorded = cli.plugin_ids(), set(rec.get('plugins') or [])
-    ours = sorted((p for p in installed if p.endswith('@legion') or p in recorded), key=lambda p: (p != 'legion@legion', p))  # its helpers follow it; before 0.7.0 they were its dependencies
+    ours = sorted((p for p in installed if p.endswith('@legion') or p in recorded), key=lambda p: (p != 'solis@legion', p))  # its helpers follow it; before 0.7.0 they were its dependencies
     left = [LEFT.format(pid.rsplit('@', 1)[0]) for pid in [*plugins.DATA['mandatory'], *plugins.DATA['optional'].values()]
             if pid in installed and pid not in recorded and not pid.endswith('@legion')]
     users = {p.rsplit('@', 1)[-1] for p in installed if p not in ours}
@@ -47,7 +49,7 @@ def _plugins(cli: ClaudeCli, rec: dict) -> tuple[Part | None, list[str]]:
     if not ours and not markets: return None, left
     bits = [f'{len(ours)} plugin{"s" if len(ours) != 1 else ""}'] if ours else []
     bits += [f'the {m} marketplace' for m in markets]
-    label = f'The Legion plugin and its helpers ({", ".join(bits)})'
+    label = f'The Solis plugin and its helpers ({", ".join(bits)})'
 
     def remove() -> list[str]:
         out, failed = [], set()
@@ -65,13 +67,13 @@ def _plugins(cli: ClaudeCli, rec: dict) -> tuple[Part | None, list[str]]:
     return Part('plugins', label, remove), left
 
 
-def _mcp(cli: ClaudeCli, rec: dict, home: Path) -> tuple[Part | None, list[str]]:
-    needle, recorded = _fold(home).rstrip('/') + '/', set(rec.get('mcp') or [])  # a path boundary: not <home>-old/
+def _mcp(cli: ClaudeCli, rec: dict, homes: list[Path]) -> tuple[Part | None, list[str]]:
+    needles, recorded = [_fold(h).rstrip('/') + '/' for h in homes], set(rec.get('mcp') or [])  # a path boundary: not <home>-old/
     ours, left = [], []
     for name in load_servers():
         text = cli.mcp_details(name)  # '' when it is not registered
         if not text: continue
-        if needle in _fold(text): ours.append(name)  # the command it runs is inside the Legion folder
+        if any(n in _fold(text) for n in needles): ours.append(name)  # the command it runs is inside a Solis folder
         elif name not in recorded: left.append(LEFT.format(name))
     ours += [n for n in sorted(recorded) if n not in ours and cli.mcp_exists(n)]
     if not ours: return None, left
@@ -87,31 +89,32 @@ def _mcp(cli: ClaudeCli, rec: dict, home: Path) -> tuple[Part | None, list[str]]
 
 
 def _edit_settings(path: Path, env, rec: dict | None) -> tuple[dict, list[str]]:
-    """Claude's settings without Legion's parts, and the names of what came out. Raises on an unreadable file."""
+    """Claude's settings without Solis's parts, and the names of what came out. Raises on an unreadable file."""
     r = rec or {}
     # The safety floor and helper setting come from the full installer only (it pins the hooks' Python); a
     # plugin-only person's own matching rules stay.
-    full = ((legion_home(env) / 'python').exists() or (legion_home(env) / 'app').exists()
+    full = ((solis_home(env) / 'python').exists() or (solis_home(env) / 'app').exists()
             or bool(r.get('floor_rules') or r.get('fork_env')))  # only the full installer writes these
-    rules = list(dict.fromkeys([*floor.floor_rules(), *floor.custom_rules(env), *(r.get('floor_rules') or [])])) if full else []
+    rules = list(dict.fromkeys([*floor.floor_rules(), *OLD_RULES, *floor.custom_rules(env), *(r.get('floor_rules') or [])])) if full else []
     before = r.get('security') if isinstance(r.get('security'), dict) else {}
     out, rules_gone = floor.unmerge_floor(floor.read_settings(path), rules)
     out, fork = floor.unmerge_fork(out, bool(r.get('fork_env'))) if full else (out, False)
     out, auto = plugins.unmerge_auto_update(out)
     out, sec = security.restore(out, before)
-    out, model = routing_apply.unset_main_model(out, _applied(legion_home(env)))
+    out, model = routing_apply.unset_main_model(out, _applied(solis_home(env)))
     names = [n for n, hit in (('safety rules', rules_gone), ('helper setting', fork), ('automatic updates', auto),
                               ('security settings', sec), ('main model', model)) if hit]
     return out, names
 
 
 def _backups(env, rec: dict | None) -> list[Path]:
-    """Settings copies Legion made (*.legion-backup): those in the record and the ones it always writes."""
+    """Settings copies Solis made (*.solis-backup, or Legion's *.legion-backup): those in the record and the ones it always writes."""
+    suffixes = (floor.SOLIS_BACKUP, floor.OLD_BACKUP)
     found = [Path(p) for p in (rec or {}).get('backup') or []]
-    found.append(claude_home(env) / ('settings.json' + floor.LEGION_BACKUP))
-    found += [Path(e['path']) / '.claude' / ('settings.local.json' + floor.LEGION_BACKUP)
-              for e in projects.load(legion_home(env)).values()]
-    return [p for p in dict.fromkeys(found) if p.name.endswith(floor.LEGION_BACKUP) and p.is_file()]
+    for suffix in suffixes:
+        found.append(claude_home(env) / ('settings.json' + suffix))
+        found += [Path(e['path']) / '.claude' / ('settings.local.json' + suffix) for e in projects.load(solis_home(env)).values()]
+    return [p for p in dict.fromkeys(found) if p.name.endswith(suffixes) and p.is_file()]
 
 
 def _drop(paths: list[Path]) -> list[str]:
@@ -134,14 +137,14 @@ def _settings(env, rec: dict | None, state: dict) -> Part | None:
             if changed: floor.write_json_atomic(path, new, user_file=True)
         except (floor.FloorError, OSError, UnicodeDecodeError) as e:
             state['settings_failed'] = True
-            return [f'Could not: change your Claude settings ({e}). The Legion folder is kept so a second run can finish.']
-        lines = [f"Removed: Legion's changes to your Claude settings ({', '.join(changed)})."] if changed else []
+            return [f'Could not: change your Claude settings ({e}). The Solis folder is kept so a second run can finish.']
+        lines = [f"Removed: Solis's changes to your Claude settings ({', '.join(changed)})."] if changed else []
         return lines + _drop(_backups(env, rec))
-    return Part('settings', "Legion's changes to your Claude settings (safety rules, security mode, main model)", remove)
+    return Part('settings', "Solis's changes to your Claude settings (safety rules, security mode, main model)", remove)
 
 
 def _agents(chome: Path) -> Part | None:
-    files = routing_apply.legion_agents(chome / 'agents')
+    files = routing_apply.solis_agents(chome / 'agents')
     if not files: return None
 
     def remove() -> list[str]:
@@ -149,8 +152,8 @@ def _agents(chome: Path) -> Part | None:
         for p in files:
             try: p.unlink(); gone += 1
             except OSError: out.append(f'Could not: remove {p} (delete it by hand).')
-        return ([f'Removed: {gone} Legion agent file(s).'] if gone else []) + out
-    return Part('agents', f"Legion's agent files ({len(files)})", remove)
+        return ([f'Removed: {gone} Solis agent file(s).'] if gone else []) + out
+    return Part('agents', f"Solis's agent files ({len(files)})", remove)
 
 
 def _project_security(folder: Path, before: dict) -> list[str]:
@@ -160,7 +163,7 @@ def _project_security(folder: Path, before: dict) -> list[str]:
         if changed: floor.write_json_atomic(path, new)
     except (floor.FloorError, OSError, UnicodeDecodeError) as e:
         return [f'Could not: put back the security settings in {path} ({e}).']
-    return [f"Removed: the security settings Legion set in {path} ({', '.join(changed)})."] if changed else []
+    return [f"Removed: the security settings Solis set in {path} ({', '.join(changed)})."] if changed else []
 
 
 def _projects(home: Path, rec: dict | None) -> Part | None:
@@ -169,11 +172,11 @@ def _projects(home: Path, rec: dict | None) -> Part | None:
     for key, entry in projects.load(home).items():
         folder = Path(entry['path'])
         if not folder.is_dir(): continue
-        skills, before = projects.legion_skills(folder), recorded.get(key)
+        skills, before = projects.solis_skills(folder), recorded.get(key)
         before = before if isinstance(before, dict) else {}
         if skills or before: jobs.append((folder, skills, before))
     if not jobs: return None
-    label = f'Project skills Legion wrote (in {len(jobs)} project{"s" if len(jobs) != 1 else ""})'
+    label = f'Project skills Solis wrote (in {len(jobs)} project{"s" if len(jobs) != 1 else ""})'
 
     def remove() -> list[str]:
         out = []
@@ -188,12 +191,12 @@ def _projects(home: Path, rec: dict | None) -> Part | None:
 
 def build(env, run: Runner) -> tuple[list[Part], list[str]]:
     """The parts that have something to remove, in removal order, and the "Left alone" lines."""
-    home, rec = legion_home(env), receipt.read(legion_home(env))
+    home, rec = solis_home(env), receipt.read(solis_home(env))
     cli, state, r = ClaudeCli(run), {'settings_failed': False}, rec or {}
     plugin_part, left = _plugins(cli, r)
-    mcp_part, mcp_left = _mcp(cli, r, home)
-    if home.is_dir() and not _is_legion_home(home):
-        mcp_left.append(f"Left alone: {home} (Legion cannot tell that everything in it is Legion's).")
+    mcp_part, mcp_left = _mcp(cli, r, solis_folders(env))
+    if home.is_dir() and not _is_solis_home(home):
+        mcp_left.append(f"Left alone: {home} (Solis cannot tell that everything in it is Solis's).")
     found = [plugin_part, mcp_part, _settings(env, rec, state), _agents(claude_home(env)),
              _projects(home, rec), path_part(rec), home_part(env, state)]
     return [p for p in found if p], [*left, *mcp_left]
@@ -214,7 +217,7 @@ def uninstall(env, stdin, *, all_: bool, dry_run: bool, run: Runner, ask, confir
     if from_claude(env, stdin):
         print(REFUSE)
         return 1
-    rec = receipt.read(legion_home(env))
+    rec = receipt.read(solis_home(env))
     parts, left = build(env, run)
     tool_list = tools(rec, env)
     if not parts and not tool_list:

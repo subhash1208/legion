@@ -1,4 +1,4 @@
-"""Cloud mode: `--cloud` sets Legion up on a fresh cloud computer with no questions and no installs."""
+"""Cloud mode: `--cloud` sets Solis up on a fresh cloud computer with no questions and no installs."""
 import json, re, shlex, sys, tempfile, unittest
 from pathlib import Path
 
@@ -21,9 +21,9 @@ class CloudTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
-        self.env = {'CLAUDE_CONFIG_DIR': str(t / 'claude'), 'LEGION_HOME': str(t / 'legion'), 'PATH': '',
-                    'LEGION_BIN': str(t / 'legion' / 'bin')}
-        self.legion, self.claude = t / 'legion', t / 'claude'
+        self.env = {'CLAUDE_CONFIG_DIR': str(t / 'claude'), 'SOLIS_HOME': str(t / 'solis'), 'PATH': '',
+                    'SOLIS_BIN': str(t / 'solis' / 'bin')}
+        self.solis, self.claude = t / 'solis', t / 'claude'
 
     def cloud(self, fake, *args):
         out = []
@@ -52,7 +52,7 @@ class CloudTest(unittest.TestCase):
 
     def test_cloud_pins_python3(self):
         self.cloud(Fake(node='v22.11.0'))
-        self.assertEqual((self.legion / 'python').read_text(encoding='utf-8'), PIN + '\n')
+        self.assertEqual((self.solis / 'python').read_text(encoding='utf-8'), PIN + '\n')
 
     def test_cloud_skips_node_helpers_on_node_22(self):
         fake = Fake(node='v22.11.0')
@@ -63,14 +63,14 @@ class CloudTest(unittest.TestCase):
 
     def test_cloud_security_defaults_to_manual(self):
         self.cloud(Fake(node='v22.11.0'))
-        self.assertEqual(json.loads((self.legion / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
+        self.assertEqual(json.loads((self.solis / 'security.json').read_text(encoding='utf-8'))['mode'], 'manual')
         s = json.loads((self.claude / 'settings.json').read_text(encoding='utf-8'))
         self.assertEqual(s['permissions']['defaultMode'], MODES['manual']['settings']['permissions']['defaultMode'])
 
 
     def test_cloud_explicit_security_wins(self):
         self.cloud(Fake(node='v22.11.0'), '--security', 'automatic')
-        self.assertEqual(json.loads((self.legion / 'security.json').read_text(encoding='utf-8'))['mode'], 'automatic')
+        self.assertEqual(json.loads((self.solis / 'security.json').read_text(encoding='utf-8'))['mode'], 'automatic')
 
     def test_cloud_without_claude_fails_plainly(self):
         fake = Fake(node='v22.11.0')
@@ -105,9 +105,9 @@ class CloudDocsTest(unittest.TestCase):
         t = (ROOT / 'docs' / 'cloud.md').read_text(encoding='utf-8')
         self.assertIn('rm -rf /tmp/legion' + chr(10) + 'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion', t)
         self.assertIn('sh /tmp/legion/install.sh --cloud', t)
-        self.assertIn('/legion:start', t)
+        self.assertIn('/solis:start', t)
         self.assertIn('will not start', t)
-        self.assertNotIn('latest Legion', t)
+        self.assertNotIn('latest Solis', t)
         self.assertIn('setup log', t)
         low = t.lower()
         self.assertIn('environment variables', low)
@@ -119,7 +119,7 @@ class CloudDocsTest(unittest.TestCase):
         lines = (ROOT / 'docs' / 'release-checklist.md').read_text(encoding='utf-8').splitlines()
         items = [l for l in lines if l[:1].isdigit() and '. ' in l[:4]]
         pub = next(i for i, l in enumerate(items) if 'Check that the repo is public' in l)
-        for w in ('cloud session', 'second', 'whoami', 'HOME', '~/.legion/python'):
+        for w in ('cloud session', 'second', 'whoami', 'HOME', '~/.solis/python'):
             self.assertIn(w, items[pub + 1])
 
     def test_cloud_doc_install_lines_in_code_blocks_pick_automatic(self):

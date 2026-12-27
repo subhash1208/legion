@@ -30,8 +30,8 @@ scopes:
   - mvp
   - classic
   - workshop
-inputs: .legion/inception/units-generation/unit-of-work.md, .legion/inception/units-generation/unit-of-work-dependency.md, .legion/inception/domain-design/components.md (if produced), .legion/inception/requirements-analysis/requirements.md
-outputs: contract-summary.md under .legion/inception/contract-design/ — a human-readable overview of every contract (inter-unit boundaries and public/external APIs), each with a fenced spec block (OpenAPI / AsyncAPI / shared schema) inline
+inputs: .solis/inception/units-generation/unit-of-work.md, .solis/inception/units-generation/unit-of-work-dependency.md, .solis/inception/domain-design/components.md (if produced), .solis/inception/requirements-analysis/requirements.md
+outputs: contract-summary.md under .solis/inception/contract-design/ — a human-readable overview of every contract (inter-unit boundaries and public/external APIs), each with a fenced spec block (OpenAPI / AsyncAPI / shared schema) inline
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -49,18 +49,18 @@ This stage runs once for the whole project, not per unit. It maps all boundaries
 
 ### Step 0: Does This Stage Apply?
 
-If the system has no inter-unit boundary and no externally consumed API (a single self-contained unit): then run `legion run skip contract-design --reason "<plain reason>"` and stop. Otherwise continue.
+If the system has no inter-unit boundary and no externally consumed API (a single self-contained unit): then run `solis run skip contract-design --reason "<plain reason>"` and stop. Otherwise continue.
 
 ### Step 1: Load Prior Context
 
-- `.legion/inception/units-generation/unit-of-work.md`: unit definitions and kinds
-- `.legion/inception/units-generation/unit-of-work-dependency.md`: the dependency graph; every edge is a candidate contract
-- `.legion/inception/domain-design/components.md` (if produced): entity shapes inform payload design
-- `.legion/inception/requirements-analysis/requirements.md`: non-functional requirements shape response-time targets and error budgets
+- `.solis/inception/units-generation/unit-of-work.md`: unit definitions and kinds
+- `.solis/inception/units-generation/unit-of-work-dependency.md`: the dependency graph; every edge is a candidate contract
+- `.solis/inception/domain-design/components.md` (if produced): entity shapes inform payload design
+- `.solis/inception/requirements-analysis/requirements.md`: non-functional requirements shape response-time targets and error budgets
 
 ### Step 2: Settle the Open Points
 
-Write `.legion/inception/contract-design/contract-design-questions.md`. For each point below, record the answer the inputs support, or the most conventional choice marked as an assumption. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+Write `.solis/inception/contract-design/contract-design-questions.md`. For each point below, record the answer the inputs support, or the most conventional choice marked as an assumption. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 - Public or external API surface: which units expose an API consumed outside the system, and its shape. This is the single-unit trigger for this stage.
 - Integration mechanism per boundary (synchronous REST/HTTP, async event or message, shared schema, gRPC, and so on)
@@ -68,11 +68,11 @@ Write `.legion/inception/contract-design/contract-design-questions.md`. For each
 - Versioning and breaking-change policy
 - Error, timeout and retry behaviour at each boundary
 
-Scan the answers for vague wording and contradictions, and resolve them before moving on. This stage decides for itself. Only a security choice that the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
+Scan the answers for vague wording and contradictions, and resolve them before moving on. This stage decides for itself. Only a security choice that the inputs cannot settle goes to the user, through `solis run wait "<question>"`.
 
 ### Step 3: Write the Contract Summary
 
-Write `.legion/inception/contract-design/contract-summary.md`. This single artifact carries both the readable overview and the contract specs.
+Write `.solis/inception/contract-design/contract-summary.md`. This single artifact carries both the readable overview and the contract specs.
 
 **Contracts table**, one row per boundary (inter-unit and public/external):
 
@@ -93,8 +93,8 @@ For an external boundary, name the outside consumer in the Consumer column (for 
 
 ### Step 4: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the summary, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the summary, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: how many contracts, which mechanisms, who owns them. Then run `legion run done contract-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary: how many contracts, which mechanisms, who owns them. Then run `solis run done contract-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

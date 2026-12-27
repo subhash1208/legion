@@ -4,7 +4,7 @@
 
 ## Output Structure
 
-All RE artifacts are created under `.legion/inception/reverse-engineering/`.
+All RE artifacts are created under `.solis/inception/reverse-engineering/`.
 
 ### Required Artifacts
 
@@ -149,5 +149,5 @@ Rules:
 - With a STALE or UNVERIFIED store (code changed since, or coverage unknown), record only this run in `analyzed.paths` and `analyzed.components`, preserve the prior prose, and demote the store's prior analyzed paths into `shallow.paths`.
 - With an store with no scope block, merge the prior prose best-effort but record only this run in the new scope block.
 - Set `fingerprint` for the final `analyzed.paths` in the merged or replaced block.
-- Write the nine files straight into `.legion/inception/reverse-engineering/`. For a merge, read the existing files first so nothing earlier is lost.
+- Write the nine files straight into `.solis/inception/reverse-engineering/`. For a merge, read the existing files first so nothing earlier is lost.
 - If the scan finds an important path outside the planned set, scan it too and add it to `analyzed.paths`.

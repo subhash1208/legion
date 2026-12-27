@@ -1,4 +1,4 @@
-"""The run state: <project>/.legion/state.yaml. Only `legion run` writes it."""
+"""The run state: <project>/.solis/state.yaml, or the old .legion/ until its run ends. Only `solis run` writes it."""
 from __future__ import annotations
 import datetime
 import os
@@ -9,6 +9,10 @@ from installer import paths
 from installer.floor import write_atomic
 
 SCHEMA = 1
+NEW, OLD = '.solis', '.legion'
+# what Solis keeps in its project folder; a .legion without any of these is not ours
+OWN = ('state.yaml', 'setup.yaml', 'deploy.yaml', 'runs', 'memory', 'initialization', 'ideation', 'inception',
+       'construction', 'operation')
 STATUSES = ('running', 'waiting', 'paused', 'stuck', 'done')
 STAGE_STATUSES = ('pending', 'active', 'done', 'skipped')
 
@@ -17,24 +21,49 @@ class StateError(Exception):
     pass
 
 
+def _legion_ours(project: Path) -> bool:
+    """True when <project>/.legion is a folder holding at least one of Solis's own entries."""
+    return (project / OLD).is_dir() and any(os.path.lexists(project / OLD / n) for n in OWN)
+
+
+def both_folders(project) -> bool:
+    """True when the project has an own .legion and a .solis folder."""
+    p = Path(project)
+    return _legion_ours(p) and os.path.lexists(p / NEW)
+
+
+def folder_name(project) -> str:
+    """The project's own folder name: the old .legion while it is ours and .solis is missing, or has no run file while .legion has one."""
+    p = Path(project)
+    if not _legion_ours(p):
+        return NEW
+    if not os.path.lexists(p / NEW) or (os.path.lexists(p / OLD / 'state.yaml') and not os.path.lexists(p / NEW / 'state.yaml')):
+        return OLD
+    return NEW
+
+
+def folder(project) -> Path:
+    return Path(project) / folder_name(project)
+
+
 def path(project) -> Path:
-    return Path(project) / '.legion' / 'state.yaml'
+    return folder(project) / 'state.yaml'
 
 
 def find_project(env, cwd=None) -> Path:
-    """CLAUDE_PROJECT_DIR when set; else the nearest folder at or above cwd holding .legion/state.yaml, then .legion/; else cwd.
+    """CLAUDE_PROJECT_DIR when set; else the nearest folder at or above cwd holding a state file in .solis/ or .legion/, then either folder; else cwd.
     Claude's Bash keeps its cd between calls and gets no CLAUDE_PROJECT_DIR, so a subfolder must still find the run."""
     if env.get('CLAUDE_PROJECT_DIR'):
         return Path(env['CLAUDE_PROJECT_DIR'])
     here = Path(cwd or os.getcwd())
-    home, legion = Path.home().resolve(), paths.legion_home(env).resolve()
+    home = Path.home().resolve()
+    settings = {p.resolve() for p in paths.default_homes()} | {paths.solis_home(env).resolve()}
     for marker in ('state.yaml', ''):
         for d in (here, *here.parents):
-            own = d / '.legion'
-            # the user's home folder and Legion's own folder are never a project; stop before climbing past them
-            if d.resolve() == home or own.resolve() == legion:
+            # the user's home folder and Solis's own folders are never a project; stop before climbing past them
+            if d.resolve() == home or any((d / n).resolve() in settings for n in (NEW, OLD)):
                 break
-            if (own / marker).exists():
+            if any((d / n / marker).exists() for n in (NEW, *([OLD] if _legion_ours(d) else []))):
                 return d
     return here
 
@@ -61,7 +90,7 @@ def _check(data):
     if data.get('status') not in STATUSES:
         raise ValueError('"status" is missing or unknown')
     stages = data.get('stages')
-    # a state made only by `legion run approve` has no stages and is done
+    # a state made only by `solis run approve` has no stages and is done
     if not isinstance(stages, list) or (not stages and data['status'] != 'done') or not all(
             isinstance(s, dict) and isinstance(s.get('slug'), str) and isinstance(s.get('phase'), str)
             and s.get('status') in STAGE_STATUSES for s in stages):

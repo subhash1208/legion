@@ -1,4 +1,4 @@
-"""Check what Legion needs (git, python, node, claude) and that Python is new enough for the hooks."""
+"""Check what Solis needs (git, python, node, claude) and that Python is new enough for the hooks."""
 from __future__ import annotations
 
 import platform, re
@@ -13,7 +13,7 @@ MIN_PYTHON = (3, 9)  # the floor the installer and hooks/run.sh accept
 RECOMMENDED_PYTHON = (3, 14)
 SUPPORTED_SINCE = (3, 11)  # older Pythons no longer get security fixes
 MIN_NODE = (24,)
-BOOTSTRAP = 'Run install.ps1 (Windows) or install.sh (macOS, Linux, WSL2) from the Legion folder; it installs this for you.'
+BOOTSTRAP = 'Run install.ps1 (Windows) or install.sh (macOS, Linux, WSL2) from the Solis folder; it installs this for you.'
 CLAUDE_HELP = ('Claude Code is not installed. ' + BOOTSTRAP +
                ' It uses the official installer from Anthropic; if that fails, run: npm install -g @anthropic-ai/claude-code'
                ' (more help: https://code.claude.com/docs/en/setup).')
@@ -98,7 +98,7 @@ def step_prereqs(ctx: Context) -> Outcome:
     if not found['claude']:
         return Outcome(Status.FAILED, CLOUD_CLAUDE_HELP if ctx.options.cloud else CLAUDE_HELP)
     py, node = found['python'], found['node']
-    parts = [f'Git {_dotted(found["git"])}', f'Python {_dotted(py)} (Legion uses this one)']
+    parts = [f'Git {_dotted(found["git"])}', f'Python {_dotted(py)} (Solis uses this one)']
     if node: parts.append(f'Node {_dotted(node)}')
     parts.append(f'Claude Code {_dotted(found["claude"])}')
     lines = ['In use: ' + ', '.join(parts) + '.']
@@ -108,12 +108,12 @@ def step_prereqs(ctx: Context) -> Outcome:
     notes = []
     if found['python'][:2] < SUPPORTED_SINCE:  # a note only: nothing is installed and nobody is asked
         xy = _dotted(found['python'][:2])
-        notes.append(f'Your Python {xy} works with Legion. Python {_dotted(RECOMMENDED_PYTHON)} is recommended, '
+        notes.append(f'Your Python {xy} works with Solis. Python {_dotted(RECOMMENDED_PYTHON)} is recommended, '
                      f'because {xy} no longer gets security fixes.')
     if not node:
         notes.append(f'Node.js {MIN_NODE[0]} or newer was not found; it is optional (only two extra helpers need it).')
     return Outcome(Status.ALREADY, ' '.join(lines + notes))
 
 
-STEP = Step('prereqs', 'Check your computer', 'Legion needs Git, Python and Claude Code (Node is optional: without it the memory and thinking helpers are skipped); this only looks, it installs nothing.',
+STEP = Step('prereqs', 'Check your computer', 'Solis needs Git, Python and Claude Code (Node is optional: without it the memory and thinking helpers are skipped); this only looks, it installs nothing.',
             True, step_prereqs)

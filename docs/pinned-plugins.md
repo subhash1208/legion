@@ -1,6 +1,6 @@
 # Pinned community plugins
 
-Legion's own marketplace (`.claude-plugin/marketplace.json`) lists the community plugins at one reviewed
+Solis's own marketplace (`.claude-plugin/marketplace.json`) lists the community plugins at one reviewed
 commit each. Anthropic's official marketplace (`claude-plugins-official`) stays unpinned.
 
 ## Source format (verified 2026-12-03)

@@ -12,7 +12,7 @@ REAL = ('.env', '.env.local', '.env.example.local', '.env.example/../.env', 'x\\
 def run(tool, tool_input, cwd):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': cwd}
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(), capture_output=True,
-                          timeout=60, env={**os.environ, 'CLAUDE_PROJECT_DIR': cwd, 'LEGION_HOME': cwd + '/legion-home'})
+                          timeout=60, env={**os.environ, 'CLAUDE_PROJECT_DIR': cwd, 'SOLIS_HOME': cwd + '/solis-home'})
 
 
 def allowed(result):
@@ -20,7 +20,7 @@ def allowed(result):
 
 
 def blocked(result):
-    return result.returncode == 2 and b'Legion check:' not in result.stderr and result.stdout == b'' and result.stderr.strip()
+    return result.returncode == 2 and b'Solis check:' not in result.stderr and result.stdout == b'' and result.stderr.strip()
 
 
 class EnvTemplates(unittest.TestCase):

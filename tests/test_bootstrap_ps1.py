@@ -54,8 +54,8 @@ class BootstrapPs1(unittest.TestCase):
         (folder / 'python.cmd').write_text('@echo off\r\necho %s\r\nexit /b %d\r\n' % (text, code), encoding='ascii')
 
     def isolated(self):
-        """Legion, Claude and bin folders under the temp folder, so no run can reach the real home."""
-        return {'LEGION_HOME': str(self.tmp / 'legion'), 'CLAUDE_CONFIG_DIR': str(self.tmp / 'claude'), 'LEGION_BIN': str(self.tmp / 'bin')}
+        """Solis, Claude and bin folders under the temp folder, so no run can reach the real home."""
+        return {'SOLIS_HOME': str(self.tmp / 'solis'), 'CLAUDE_CONFIG_DIR': str(self.tmp / 'claude'), 'SOLIS_BIN': str(self.tmp / 'bin')}
 
     def installer_args(self):
         """What the copied script passed to the Python installer ('' when it did not run it)."""
@@ -77,7 +77,7 @@ class BootstrapPs1(unittest.TestCase):
         copy.parent.mkdir(exist_ok=True)
         copy.write_bytes(src.replace(MARKER, stubs.encode('ascii') + MARKER))
         return ps(['-File', str(copy), *args],
-                  env={'LEGION_FAKE_MISSING': missing, 'USERPROFILE': str(self.tmp), **self.isolated()})
+                  env={'SOLIS_FAKE_MISSING': missing, 'USERPROFILE': str(self.tmp), **self.isolated()})
 
     def mise_calls(self):
         log = self.tmp / 'mise.log'
@@ -232,12 +232,12 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('C:\\M', out)
 
     def test_auto_update_switch_reaches_python_installer(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun', '-AutoUpdate'], env={'LEGION_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
+        r = ps(['-File', str(SCRIPT), '-DryRun', '-AutoUpdate'], env={'SOLIS_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('python -m installer --dry-run --auto-update', r.stdout)
 
     def test_claude_install_is_download_then_run(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'claude', **self.isolated()})
+        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'SOLIS_FAKE_MISSING': 'claude', **self.isolated()})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r'Invoke-WebRequest https://claude\.ai/install\.ps1 -OutFile \S+\.ps1')
         self.assertRegex(r.stdout, r'powershell -ExecutionPolicy Bypass -File \S+\.ps1')
@@ -245,7 +245,7 @@ class BootstrapPs1(unittest.TestCase):
 
     def test_claude_install_failure_prints_docs(self):
         out = self.driver(
-            "$env:LEGION_FAKE_MISSING = 'npm'\n"
+            "$env:SOLIS_FAKE_MISSING = 'npm'\n"
             "function Save-Download { throw 'offline' }\n"
             "'ok=' + (Install-ClaudeCode)\n")
         self.assertIn('ok=False', out)
@@ -266,7 +266,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIn('found=True', out)
 
     def test_no_yes_non_interactive_installs_nothing(self):
-        r = ps(['-NonInteractive', '-File', str(SCRIPT)], env={'LEGION_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
+        r = ps(['-NonInteractive', '-File', str(SCRIPT)], env={'SOLIS_FAKE_MISSING': 'git,mise,claude', **self.isolated()})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('-Yes', r.stdout)
         self.assertNotIn('Running:', r.stdout)
@@ -277,7 +277,7 @@ class BootstrapPs1(unittest.TestCase):
         self.assertIsNone(re.search(r'(?i)\|\s*(powershell|pwsh)', text))
 
     def test_winget_missing_prints_pages(self):
-        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'LEGION_FAKE_MISSING': 'git,mise,winget', **self.isolated()})
+        r = ps(['-File', str(SCRIPT), '-DryRun'], env={'SOLIS_FAKE_MISSING': 'git,mise,winget', **self.isolated()})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('https://git-scm.com/download/win', r.stdout)
         self.assertIn('https://mise.jdx.dev/installing-mise.html', r.stdout)

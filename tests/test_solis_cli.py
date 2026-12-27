@@ -7,11 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 
 from fake_claude import FakeClaude  # noqa: E402
-from installer import legion_cli, projects  # noqa: E402
+from installer import solis_cli, projects  # noqa: E402
 
-COMMANDS = ('Commands: legion profile, legion projects, legion security, legion machine, legion cloud, legion update, '
-            'legion uninstall. All of them: legion --help')
-PROJECTS_LINE = 'Projects: 1 (legion projects lists them)'
+COMMANDS = ('Commands: solis profile, solis projects, solis security, solis machine, solis cloud, solis update, '
+            'solis uninstall. All of them: solis --help')
+PROJECTS_LINE = 'Projects: 1 (solis projects lists them)'
 
 
 class Tty(io.StringIO):
@@ -22,11 +22,11 @@ class Tty(io.StringIO):
 def cli(home, *argv, env=None, stdin=None):
     out = io.StringIO()
     with redirect_stdout(out):
-        code = legion_cli.main(list(argv), env={'LEGION_HOME': str(home), **(env or {})}, stdin=stdin or Tty())
+        code = solis_cli.main(list(argv), env={'SOLIS_HOME': str(home), **(env or {})}, stdin=stdin or Tty())
     return code, out.getvalue()
 
 
-class LegionCli(unittest.TestCase):
+class SolisCli(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp())
 
@@ -51,14 +51,14 @@ class LegionCli(unittest.TestCase):
     def test_no_profile_yet(self):
         code, out = cli(self.home, 'profile')
         self.assertEqual(code, 0)  # not set up yet is a normal state, not an error
-        self.assertIn('/legion:start', out)
+        self.assertIn('/solis:start', out)
 
     def test_invalid_file_is_reported_not_crashed(self):
         (self.home / 'profile.json').write_text('{bad', encoding='utf-8')
         code, out = cli(self.home, 'profile')
         self.assertEqual(code, 1)
         self.assertIn('could not be read', out)
-        self.assertIn('legion profile set', out)
+        self.assertIn('solis profile set', out)
         # set repairs it
         self.assertEqual(cli(self.home, 'profile', 'set', 'plan=pro')[0], 0)
         self.assertEqual(cli(self.home, 'profile')[0], 0)
@@ -67,33 +67,33 @@ class LegionCli(unittest.TestCase):
         claude = Path(tempfile.mkdtemp())
         env = {'CLAUDE_CONFIG_DIR': str(claude)}
         self.assertEqual(cli(self.home, 'apply', env=env)[0], 0)  # no profile yet: Pro
-        self.assertIn('model: claude-haiku-5-5', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        self.assertIn('model: claude-haiku-5-5', (claude / 'agents' / 'solis-implementer.md').read_text(encoding='utf-8'))
         cli(self.home, 'profile', 'set', 'plan=max')
         code, out = cli(self.home, 'apply', env=env)
         self.assertIn('Max plan', out)
-        self.assertIn('model: claude-sonnet-5-6', (claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        self.assertIn('model: claude-sonnet-5-6', (claude / 'agents' / 'solis-implementer.md').read_text(encoding='utf-8'))
         self.assertIn('nothing changed', cli(self.home, 'apply', env=env)[1])
 
     def test_bare_run_points_to_help(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = legion_cli.main(['run'], env={})
+            code = solis_cli.main(['run'], env={})
         self.assertEqual(code, 2)
-        self.assertIn('legion run --help', err.getvalue())
+        self.assertIn('solis run --help', err.getvalue())
 
-    def test_bare_legion_without_profile_shows_setup_and_commands(self):
+    def test_bare_solis_without_profile_shows_setup_and_commands(self):
         code, out = cli(self.home)
         self.assertEqual(code, 0)
-        self.assertIn(legion_cli.NO_PROFILE, out)
+        self.assertIn(solis_cli.NO_PROFILE, out)
         self.assertIn(COMMANDS, out)
 
-    def test_bare_legion_with_profile_shows_answers_and_commands(self):
+    def test_bare_solis_with_profile_shows_answers_and_commands(self):
         cli(self.home, 'profile', 'set', 'agent_name=Ava', 'address=boss', 'plan=max')
         code, out = cli(self.home)
         self.assertEqual(code, 0)
         self.assertIn("Agent's name: Ava", out)
         self.assertIn(COMMANDS, out)
-        self.assertNotIn(legion_cli.NO_PROFILE, out)
+        self.assertNotIn(solis_cli.NO_PROFILE, out)
 
     def test_profile_shows_your_name_only_when_set(self):
         cli(self.home, 'profile', 'set', 'agent_name=Ava', 'user_name=Sam', 'address=boss', 'plan=pro')
@@ -116,19 +116,19 @@ class LegionCli(unittest.TestCase):
         code, out = cli(self.home, 'projects')
         self.assertEqual(code, 0)
         self.assertEqual(out, '\n'.join(projects.report(self.home)) + '\n')
-        self.assertIn('Legion has been used in 1 folder', out)
+        self.assertIn('Solis has been used in 1 folder', out)
         self.assertIn(str(folder), out)
 
     def test_projects_with_nothing_recorded_says_so(self):
         code, out = cli(self.home, 'projects')
         self.assertEqual(code, 0)
-        self.assertIn('Legion has not noted any folders yet', out)
+        self.assertIn('Solis has not noted any folders yet', out)
 
     def test_projects_works_inside_claude(self):
         projects.record(self.home, self.home, '2026-12-20')
         code, out = cli(self.home, 'projects', env={'CLAUDECODE': '1'}, stdin=io.StringIO())
         self.assertEqual(code, 0)
-        self.assertIn('Legion has been used in 1 folder', out)
+        self.assertIn('Solis has been used in 1 folder', out)
 
     def test_help_lists_projects(self):
         code, out = cli(self.home, '--help')
@@ -139,21 +139,21 @@ class LegionCli(unittest.TestCase):
         version = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
         code, out = cli(self.home, '--version')
         self.assertEqual(code, 0)
-        self.assertEqual(out, f'Legion {version}\n')
+        self.assertEqual(out, f'Solis {version}\n')
 
     def test_version_without_plugin_json_says_unknown(self):
-        with mock.patch.object(legion_cli, 'PLUGIN_ROOT', self.home):  # no .claude-plugin/plugin.json here
+        with mock.patch.object(solis_cli, 'PLUGIN_ROOT', self.home):  # no .claude-plugin/plugin.json here
             code, out = cli(self.home, '--version')
         self.assertEqual(code, 0)
-        self.assertEqual(out, 'Legion (unknown version)\n')
+        self.assertEqual(out, 'Solis (unknown version)\n')
 
     def test_from_claude(self):
-        self.assertTrue(legion_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))
-        self.assertTrue(legion_cli.from_claude({'CLAUDECODE': '1'}, Tty()))
-        self.assertTrue(legion_cli.from_claude({'CLAUDECODE': ''}, Tty()))
-        self.assertTrue(legion_cli.from_claude({}, io.StringIO()))
-        self.assertTrue(legion_cli.from_claude({}, None))
-        self.assertFalse(legion_cli.from_claude({}, Tty()))
+        self.assertTrue(solis_cli.from_claude({'CLAUDE_CODE_CHILD_SESSION': '1'}, Tty()))
+        self.assertTrue(solis_cli.from_claude({'CLAUDECODE': '1'}, Tty()))
+        self.assertTrue(solis_cli.from_claude({'CLAUDECODE': ''}, Tty()))
+        self.assertTrue(solis_cli.from_claude({}, io.StringIO()))
+        self.assertTrue(solis_cli.from_claude({}, None))
+        self.assertFalse(solis_cli.from_claude({}, Tty()))
 
     def test_help_lists_uninstall_and_its_flags(self):
         code, out = cli(self.home, 'uninstall', '--help')
@@ -163,18 +163,18 @@ class LegionCli(unittest.TestCase):
             self.assertIn(text, out)
         top = cli(self.home, '--help')[1]
         self.assertIn('  uninstall', top)
-        self.assertIn('remove what Legion installed', top)
+        self.assertIn('remove what Solis installed', top)
 
     def test_uninstall_inside_claude_refuses_and_runs_nothing(self):
         with mock.patch('installer.runner.Runner.run', side_effect=AssertionError('no command may run')):
             code, out = cli(self.home, 'uninstall', env={'CLAUDECODE': '1'}, stdin=io.StringIO())
         self.assertEqual(code, 1)
-        self.assertEqual(out.strip(), "Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. "
+        self.assertEqual(out.strip(), "Run solis uninstall in your own terminal, not inside Claude: it removes Solis's safety rules. "
                                       'Away from your computer? A remote desktop app lets you reach its terminal.')
 
     def test_uninstall_dry_run_wiring_changes_nothing(self):
-        fake = FakeClaude(plugins=['legion@legion'], marketplaces=['legion'])
-        env = {'CLAUDE_CONFIG_DIR': str(self.home / 'claude'), 'LEGION_BIN': str(self.home / 'bin')}
+        fake = FakeClaude(plugins=['solis@legion'], marketplaces=['legion'])
+        env = {'CLAUDE_CONFIG_DIR': str(self.home / 'claude'), 'SOLIS_BIN': str(self.home / 'bin')}
         with mock.patch('installer.runner.Runner.run', lambda self_, argv, **kw: fake.run(argv, **kw)):
             code, out = cli(self.home, 'uninstall', '--dry-run', env=env)
         self.assertEqual(code, 0)
@@ -182,18 +182,18 @@ class LegionCli(unittest.TestCase):
         self.assertEqual(fake.mutations, [])
 
     def test_ask_returns_the_stripped_line(self):
-        with mock.patch('installer.legion_cli.open', create=True, side_effect=lambda *a, **k: Console('  Remove  \n')):
-            self.assertEqual(legion_cli.ask('Q? '), 'Remove')
+        with mock.patch('installer.solis_cli.open', create=True, side_effect=lambda *a, **k: Console('  Remove  \n')):
+            self.assertEqual(solis_cli.ask('Q? '), 'Remove')
 
     def test_ask_without_a_terminal_gives_empty(self):
-        with mock.patch('installer.legion_cli.open', create=True, side_effect=OSError('no terminal')):
-            self.assertEqual(legion_cli.ask('Q? '), '')
+        with mock.patch('installer.solis_cli.open', create=True, side_effect=OSError('no terminal')):
+            self.assertEqual(solis_cli.ask('Q? '), '')
 
     def test_confirm_only_accepts_yes_in_any_case(self):
         for answer, want in ((' YES ', True), ('Yes', True), ('y', False), ('no', False), ('', False)):
             with self.subTest(answer=answer):
-                with mock.patch('installer.legion_cli.open', create=True, side_effect=lambda *a, **k: Console(answer)):
-                    self.assertIs(legion_cli.confirm('Q? '), want)
+                with mock.patch('installer.solis_cli.open', create=True, side_effect=lambda *a, **k: Console(answer)):
+                    self.assertIs(solis_cli.confirm('Q? '), want)
 
 
 class Console(io.StringIO):

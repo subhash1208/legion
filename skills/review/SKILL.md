@@ -1,6 +1,6 @@
 ---
 name: review
-description: "Runs a thorough bug-hunt code review of the current uncommitted changes via the Legion reviewer agent, which returns VERDICT GREEN or RED with findings ranked by severity. Runs only when the user types /legion:review, for a code review, a bug check or an audit before committing or opening a PR. Read-only - reports findings without modifying code. Not for running tests or lint (use run-repo-tests) and not for planning new work (use plan)."
+description: "Runs a thorough bug-hunt code review of the current uncommitted changes via the Solis reviewer agent, which returns VERDICT GREEN or RED with findings ranked by severity. Runs only when the user types /solis:review, for a code review, a bug check or an audit before committing or opening a PR. Read-only - reports findings without modifying code. Not for running tests or lint (use run-repo-tests) and not for planning new work (use plan)."
 argument-hint: "[files, branch, or area to review]"
 disable-model-invocation: true
 ---
@@ -18,7 +18,7 @@ git -C <repo> --no-pager status && git -C <repo> --no-pager diff
 
 ## 2. Delegate
 
-Delegate to the `legion-reviewer` agent using the `Agent` tool with `run_in_background: false`, passing
+Delegate to the `solis-reviewer` agent using the `Agent` tool with `run_in_background: false`, passing
 this brief plus the collected diff:
 
 > You are performing a thorough code review to identify potential bugs. Find all potential bugs
@@ -46,4 +46,4 @@ this brief plus the collected diff:
 ## 3. Report
 
 Relay the reviewer's findings verbatim. If the verdict is RED, ask whether to spawn
-`legion-implementer` to fix them. This skill is read-only, so it asks; the "fix at once" rule in `rules/core.md` applies to the main flow, not here.
+`solis-implementer` to fix them. This skill is read-only, so it asks; the "fix at once" rule in `rules/core.md` applies to the main flow, not here.

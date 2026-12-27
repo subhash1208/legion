@@ -2,7 +2,7 @@
 <!-- import-hash: 1345216b6714c28a466425f353867dcddeec1637 -->
 # Team Knowledge
 
-Notes for this project. Legion does not load this folder yet, so no agent reads these files.
+Notes for this project. Solis does not load this folder yet, so no agent reads these files.
 
 ## Suggested Contents
 
@@ -18,17 +18,17 @@ Notes for this project. Legion does not load this folder yet, so no agent reads 
 | Directory | Purpose | Example files |
 |-----------|---------|---------------|
 | `shared/` | Team-wide standards | coding-standards.md, api-conventions.md |
-| `legion-architect/` | Architecture decisions | tech-stack.md, infrastructure-preferences.md |
-| `legion-implementer/` | Coding patterns | db-conventions.md, error-handling.md |
-| `legion-tester/` | Testing standards | test-strategy.md, coverage-requirements.md |
-| `legion-design/` | UX/UI guidelines | design-system.md, accessibility.md |
-| `legion-product/` | Product context | roadmap.md, personas.md |
-| `legion-devsecops/` | Security policies | security-baseline.md, compliance-rules.md |
-| `legion-operations/` | Ops runbooks | monitoring.md, incident-response.md |
-| `legion-compliance/` | Compliance standards | data-governance.md, audit-requirements.md |
-| `legion-aws-platform/` | Cloud infrastructure | account-structure.md, service-limits.md |
-| `legion-pipeline-deploy/` | CI/CD configuration | pipeline-standards.md, deployment-gates.md |
-| `legion-product/` | Project management | sprint-cadence.md, definition-of-done.md |
+| `solis-architect/` | Architecture decisions | tech-stack.md, infrastructure-preferences.md |
+| `solis-implementer/` | Coding patterns | db-conventions.md, error-handling.md |
+| `solis-tester/` | Testing standards | test-strategy.md, coverage-requirements.md |
+| `solis-design/` | UX/UI guidelines | design-system.md, accessibility.md |
+| `solis-product/` | Product context | roadmap.md, personas.md |
+| `solis-devsecops/` | Security policies | security-baseline.md, compliance-rules.md |
+| `solis-operations/` | Ops runbooks | monitoring.md, incident-response.md |
+| `solis-compliance/` | Compliance standards | data-governance.md, audit-requirements.md |
+| `solis-aws-platform/` | Cloud infrastructure | account-structure.md, service-limits.md |
+| `solis-pipeline-deploy/` | CI/CD configuration | pipeline-standards.md, deployment-gates.md |
+| `solis-product/` | Project management | sprint-cadence.md, definition-of-done.md |
 
 ## Format
 

@@ -53,14 +53,14 @@ scopes:
   - classic
   - workshop
 inputs: NFR requirements artifacts, functional design artifacts
-outputs: performance-design.md, security-design.md, scalability-design.md, reliability-design.md, observability-design.md, logical-components.md, traceability.json under .legion/construction/nfr-design/
+outputs: performance-design.md, security-design.md, scalability-design.md, reliability-design.md, observability-design.md, logical-components.md, traceability.json under .solis/construction/nfr-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 032cd48f4f2c6b28809acd481987d9b476438244 -->
 # NFR Design
 
-Lead: `architect`, supported by `legion-aws-platform` only when the host is AWS. Turn the NFR requirements into concrete design patterns. If NFR Requirements was skipped, run `legion run skip nfr-design --reason "<plain reason>"` and stop.
+Lead: `architect`, supported by `solis-aws-platform` only when the host is AWS. Turn the NFR requirements into concrete design patterns. If NFR Requirements was skipped, run `solis run skip nfr-design --reason "<plain reason>"` and stop.
 
 This is a design stage. Artifacts describe architectural patterns, strategies and decisions, not code. Complete implementations (middleware, interceptors, retry libraries, encryption routines) belong in code-generation. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most) that clarify a design decision.
 
@@ -71,12 +71,12 @@ Construction runs once for the whole project. If the work has units of work, giv
 ### Step 1: Read the Prior Artifacts
 
 Read, when they exist:
-- `.legion/construction/nfr-requirements/`
-- `.legion/construction/functional-design/`
-- `.legion/inception/contract-design/contract-summary.md` (the integration mechanism and failure behaviour at each boundary drive the resilience and scaling patterns)
-- `.legion/inception/domain-design/components.md` (architectural context)
+- `.solis/construction/nfr-requirements/`
+- `.solis/construction/functional-design/`
+- `.solis/inception/contract-design/contract-summary.md` (the integration mechanism and failure behaviour at each boundary drive the resilience and scaling patterns)
+- `.solis/inception/domain-design/components.md` (architectural context)
 
-When a smaller work type skipped those design stages, derive the architectural context from the NFR requirements and, on brownfield, `.legion/inception/reverse-engineering/`. Never invent the content of a missing artifact.
+When a smaller work type skipped those design stages, derive the architectural context from the NFR requirements and, on brownfield, `.solis/inception/reverse-engineering/`. Never invent the content of a missing artifact.
 
 ### Step 2: Settle the Design Questions
 
@@ -88,7 +88,7 @@ Decide each of these from the inputs:
 - Observability approach (metrics and SLI/SLO targets, structured logging, tracing depth, alerting, dashboards)
 - Logical component boundaries (service isolation, failure domains, blast radius)
 
-Write each question and the answer you can support under `## Assumptions` in `logical-components.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording and contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
+Write each question and the answer you can support under `## Assumptions` in `logical-components.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording and contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `solis run wait "<question>"`.
 
 ### Step 3: Design the NFR Solutions
 
@@ -101,7 +101,7 @@ Design a concrete solution for each category:
 
 ### Step 4: Write the Artifacts
 
-Write these under `.legion/construction/nfr-design/`:
+Write these under `.solis/construction/nfr-design/`:
 
 - **performance-design.md**: caching architecture, optimization strategies, resource pooling, async patterns, performance budgets
 - **security-design.md**: authentication and authorization architecture, encryption design, input validation, security headers, compliance controls
@@ -127,8 +127,8 @@ Write `traceability.json` in the same folder. It lists in `upstream_ids` every `
 
 ### Step 5: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary of the design decisions per category. Then run `legion run done nfr-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary of the design decisions per category. Then run `solis run done nfr-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

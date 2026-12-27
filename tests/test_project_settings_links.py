@@ -17,7 +17,7 @@ class ProjectSettingsLinks(unittest.TestCase):
         self.t = Path(tmp.name)
         self.outside = self.t / 'outside.json'
         self.outside.write_text(AUTO, encoding='utf-8')
-        self.claude, self.legion = self.t / 'claude', self.t / 'legion'
+        self.claude, self.solis = self.t / 'claude', self.t / 'solis'
         self.claude.mkdir()
 
     def link(self, path):
@@ -31,7 +31,7 @@ class ProjectSettingsLinks(unittest.TestCase):
     def test_security_change_for_a_project_replaces_the_link(self):
         proj = self.t / 'proj'
         path = self.link(proj / '.claude' / 'settings.local.json')
-        code, _ = security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos', project=proj)
+        code, _ = security.change(self.solis, self.claude, 'manual', from_claude=False, kind='macos', project=proj)
         self.assertEqual(code, 0)
         self.assertFalse(path.is_symlink())
         self.assertEqual(self.outside.read_text(encoding='utf-8'), AUTO)
@@ -46,7 +46,7 @@ class ProjectSettingsLinks(unittest.TestCase):
 
     def test_user_settings_change_follows_the_link(self):
         path = self.link(self.claude / 'settings.json')
-        code, _ = security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos')
+        code, _ = security.change(self.solis, self.claude, 'manual', from_claude=False, kind='macos')
         self.assertEqual(code, 0)
         self.assertTrue(path.is_symlink())
         self.assertNotEqual(self.outside.read_text(encoding='utf-8'), AUTO)

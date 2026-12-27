@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook: keeps the user's last prompts in <LEGION_HOME>/user-words/<project hash>.log, outside the
-project, so that `legion run approve` can check an approval is in words the user really typed. Silent, and never
+"""UserPromptSubmit hook: keeps the user's last prompts in <SOLIS_HOME>/user-words/<project hash>.log, outside the
+project, so that `solis run approve` can check an approval is in words the user really typed. Silent, and never
 blocks the prompt. Reports from background agents and messages relayed from other sessions are not the user's words,
 so they are not kept. A scheduled task's prompt cannot be told apart here, so it is still kept."""
 import json

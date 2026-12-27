@@ -119,8 +119,8 @@
   "weaken_permissions": [
     "Edit(~/.claude/settings*.json)",
     "Edit(**/.claude/settings*.json)",
-    "Edit(~/.legion/security.json)",
-    "Edit(~/.legion/python)",
+    "Edit(~/.solis/security.json)",
+    "Edit(~/.solis/python)",
     "Bash(claude *--dangerously-skip-permissions*)",
     "PowerShell(claude *--dangerously-skip-permissions*)"
   ]

@@ -15,9 +15,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from installer.paths import legion_home  # noqa: E402
+from installer.paths import solis_home  # noqa: E402
 
-F = os.environ.get("MEMORY_FILE_PATH") or str(legion_home(os.environ) / "memory.jsonl")
+F = os.environ.get("MEMORY_FILE_PATH") or str(solis_home(os.environ) / "memory.jsonl")
 LOCK = F + ".lock"
 
 

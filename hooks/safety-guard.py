@@ -33,8 +33,13 @@ FETCH = r"(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)"
 SHELL = r"(?:sh|bash|zsh|dash|ksh|fish|pwsh|powershell|cmd|iex|Invoke-Expression)"
 # A pipe into a shell, or into an interpreter reading the program from stdin, past a path and wrappers.
 # shortcut: an interpreter given flags (`python3 -u`) is not caught; list its flags if that is abused.
-PIPE_TO_SHELL = (r"(?<!\|)\|(?!\|)\s*(?:(?:sudo|env|exec)\s+)*(?:[^\s;&|'\"]*[\\/])?(?:" + SHELL
+PIPE_TO_SHELL = (r"(?<!\|)\|&?(?!\|)\s*(?:(?:sudo|env|exec)\s+)*(?:[^\s;&|'\"]*[\\/])?(?:" + SHELL
                  + r"\b|(?:python[\d.]*|node|perl|ruby)(?:\.exe)?\s*-?\s*(?:$|[;&|)]))")
+# Text out of git given to a shell as its commands: eval "$(git log ..)", sh -c "$(git show ..)", bash <(git show ..). Not
+# `python x.py $(git ls-files)` or `bash $(git rev-parse --show-toplevel)/x.sh`, where git only names files.
+GIT_AS_CODE = (r"(?<![\w.-])(?:(?:eval|iex|Invoke-Expression)\s+['\"]?(?:\$\(|`)|(?:source|\.)\s+<\(|"
+               r"(?:sh|bash|zsh|dash|ksh|pwsh|powershell|python[\d.]*|node|perl|ruby)(?:\.exe)?\s+"
+               r"(?:<\(|(?:-\w+\s+){0,5}?-(?:[a-z]*c|e|command)\s+['\"]?(?:\$\(|`)))\s*" + GIT + r"\b")
 # A shell run with an inner command string: -c / -lc, -Command, cmd /c. Groups: "inner", 'inner', rest of line.
 NESTED = (r"(?:^|[\s;&|(`'\"])(?:[^\s;&|'\"]*[\\/])?(?:bash|sh|zsh|dash|cmd|pwsh|powershell)(?:\.exe)?"
           r"(?:\s+[^\s;&|'\"]+)*?\s+(?:-[a-z]*c|-command|/c)\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\n]*))")
@@ -210,6 +215,11 @@ def check(command, cwd):
     wipe = wipe_reason(command, cwd, root)  # the last block; its ask comes first among the asks
     if wipe:
         return wipe
+    # text that git prints, run as commands: nothing can show what will run (a pipe inside quotes is text; nested shells are read apart)
+    # a single & is read as a redirect (2>&1, &>file) or ends the git part; && and ; end it; a pipe may go on on the next line
+    unquoted = re.sub(r"(\|&?)[ \t]*\r?\n\s*", r"\1 ", re.sub(r"\"[^\"]*\"|'[^']*'", "''", command))
+    if has(r"(?<![\w.-])" + GIT + r"\b(?:[^;&\n]|(?<=[<>])&|&(?=>))*" + PIPE_TO_SHELL, unquoted) or has(GIT_AS_CODE, command):
+        return Ask("This runs text that comes out of git as commands, so Solis cannot see what will run. Check it before you allow it")
     # Self-protection asks, as the golden guard did: a hook that is moved, emptied or
     # unlaunchable stops blocking. Every block above is checked first, so a block wins.
     if has(r"\b(?:chmod|chflags|chown|icacls|attrib|takeown)\b[^;&|]*" + CLAUDE, command):

@@ -47,14 +47,14 @@ scopes:
   - classic
   - workshop
 inputs: unit-of-work.md, unit-of-work-story-map.md, user-stories stories.md (if produced), requirements.md, domain-design components.md, contract-design contract-summary.md (if produced)
-outputs: entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL frontend-components.md under .legion/construction/functional-design/. entities.md and rules.md each carry a fenced yaml source-of-truth block, or one "Not needed" line when every unit is UI-only; functional-spec.md is the source of truth for workflows and state machines.
+outputs: entities.md, rules.md, functional-spec.md, traceability.json, CONDITIONAL frontend-components.md under .solis/construction/functional-design/. entities.md and rules.md each carry a fenced yaml source-of-truth block, or one "Not needed" line when every unit is UI-only; functional-spec.md is the source of truth for workflows and state machines.
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: b3d276f76a5d2aaf8407f91f1621b850348ff46c -->
 # Functional Design
 
-Lead: `architect`, supported by `legion-implementer`. Design the business logic, data model and rules, without code. If the work has no new data models and no complex logic, run `legion run skip functional-design --reason "<plain reason>"` and stop.
+Lead: `architect`, supported by `solis-implementer`. Design the business logic, data model and rules, without code. If the work has no new data models and no complex logic, run `solis run skip functional-design --reason "<plain reason>"` and stop.
 
 This is a design stage. Artifacts describe business logic, domain models and rules at an architectural level, not code. Complete function bodies, class implementations and framework code belong in code-generation. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most) that clarify a design decision.
 
@@ -65,12 +65,12 @@ Construction runs once for the whole project. If Units Generation produced units
 ### Step 1: Read the Context
 
 Read, when they exist:
-- `.legion/inception/units-generation/unit-of-work.md` and `unit-of-work-story-map.md`
-- `.legion/inception/user-stories/stories.md` (the acceptance criteria, `ACx.y.z`, of the stories each unit carries)
-- `.legion/inception/requirements-analysis/requirements.md`
-- `.legion/inception/domain-design/components.md`
-- `.legion/inception/contract-design/contract-summary.md` (the contracts at each unit's boundaries)
-- For brownfield work, `.legion/inception/reverse-engineering/` (treat the existing code structure as the de-facto domain design)
+- `.solis/inception/units-generation/unit-of-work.md` and `unit-of-work-story-map.md`
+- `.solis/inception/user-stories/stories.md` (the acceptance criteria, `ACx.y.z`, of the stories each unit carries)
+- `.solis/inception/requirements-analysis/requirements.md`
+- `.solis/inception/domain-design/components.md`
+- `.solis/inception/contract-design/contract-summary.md` (the contracts at each unit's boundaries)
+- For brownfield work, `.solis/inception/reverse-engineering/` (treat the existing code structure as the de-facto domain design)
 
 Smaller work types deliberately skip user stories, units and domain design. When an input is absent, work from what the run does provide, usually the requirements. Never invent the content of a missing artifact.
 
@@ -86,11 +86,11 @@ Go through these focus areas and decide each one from the inputs:
 - Frontend components (hierarchy, props and state, interaction flows, form validation)
 - Business scenarios (end-to-end journeys, happy and unhappy paths, concurrency edge cases)
 
-Write each open point with the answer you can support, or a stated assumption, under `## Assumptions` in `functional-spec.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording ("mix of", "not sure", "depends") and for contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`.
+Write each open point with the answer you can support, or a stated assumption, under `## Assumptions` in `functional-spec.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Scan the answers for vague wording ("mix of", "not sure", "depends") and for contradictions, and settle them. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `solis run wait "<question>"`.
 
 ### Step 3: Write the Artifacts
 
-Write these under `.legion/construction/functional-design/`. Keep them technology-agnostic: implementable in any language, with no code, no SQL and no framework references.
+Write these under `.solis/construction/functional-design/`. Keep them technology-agnostic: implementable in any language, with no code, no SQL and no framework references.
 
 - **entities.md**: the entity model. A fenced ```yaml block is the source of truth: each entity with its description, attributes (name, logical type, required or unique, references, allowed values, defaults, limits, constraints), entity-level constraints, and relationships (cardinality and direction). Follow it with a short human-readable summary.
 - **rules.md**: the business rules. A fenced ```yaml block is the source of truth: each rule with an ID `BR{group}.{seq}` (for example `BR1.1`), its statement, category (validation, authorization, constraint, calculation, policy), what it applies to, trigger, logic (IF ... THEN in plain language), what happens on a violation, and its source (`FR{n}` or `NFR{n}`). Follow it with a short rules table.
@@ -121,8 +121,8 @@ A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and ne
 
 ### Step 4: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: how many entities and rules, and which units they cover. Then run `legion run done functional-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary: how many entities and rules, and which units they cover. Then run `solis run done functional-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

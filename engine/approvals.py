@@ -67,7 +67,7 @@ MCP = {
 READ_WORDS = {'get', 'list', 'read', 'search', 'describe', 'query', 'count', 'aggregate', 'fetch'}
 ACTION_WORDS = {'delete', 'remove', 'destroy', 'drop', 'buy', 'purchase', 'subscribe', 'publish', 'promote', 'rollback',
                 'deploy', 'create', 'update', 'set', 'send', 'purge', 'terminate', 'wipe', 'reset', 'install'}
-LEGION_RUN = r'^\s*(?:\S*/)?(?:legion(?:\.cmd)?|legion_cli)\s+run\b'
+SOLIS_RUN = r'^\s*(?:\S*/)?(?:solis|legion)(?:\.cmd|_cli)?\s+run\b'  # the old legion name too: both write the same state file
 LOG_KEEP, LOG_CHECK = 10, 5
 BUDGET = 60_000  # base work units per kinds() / install_targets() call; every part, word, recursion and substitution is charged
 PER_CHAR = 1  # plus this per character, so long but ordinary commands (a 400-line heredoc) fit while blow-ups stay bounded
@@ -178,12 +178,20 @@ def _charge(units=1):
             raise _Spent
 
 
+def _part_count(command):
+    """The parts of the command as Bash reads it; MAX_PARTS when Bash cannot split it, so that the readings decide."""
+    try:
+        return len(_split_command(command))
+    except shell_words.Unclear:
+        return MAX_PARTS
+
+
 def _within_budget(command, work, spent):
     """work() with the budget for this command: its value, or `spent` when the budget runs out."""
     try:
         # one budget for the Bash and the PowerShell reading (so twice the per-reading terms); lines count too (PowerShell reads
         # a backtick-newline as one part); each substitution body is classified on its own
-        _left[0] = BUDGET + 2 * (PER_CHAR * len(command) + PER_PART * min(len(_split_command(command)) + command.count(chr(10)), MAX_PARTS))             + SUB_COST * PER_PART * min(len(SUBSTITUTION.findall(command)), MAX_SUBS)
+        _left[0] = BUDGET + 2 * (PER_CHAR * len(command) + PER_PART * min(_part_count(command) + command.count(chr(10)), MAX_PARTS))             + SUB_COST * PER_PART * min(len(SUBSTITUTION.findall(command)), MAX_SUBS)
         return work()
     except (_Spent, shell_words.Unclear):  # out of budget, or an unclosed quote: fail closed
         return spent
@@ -196,14 +204,14 @@ def flat(text):
     return re.sub('["\'`]', '', text).replace(chr(92), '')
 
 
-def is_legion_run(raw):
-    """True for a plain `legion run ...` part: no substitution, redirect or subshell outside single quotes.
-    `.<backslash>legion run` and `legion.cmd run` count."""
+def is_solis_run(raw):
+    """True for a plain `solis run ...` part: no substitution, redirect or subshell outside single quotes.
+    `.<backslash>solis run` and `solis.cmd run` count."""
     # only $( and backticks run inside double quotes, so a double-quoted span without them is plain text
     literal = re.sub(r"'[^']*'|\"(?:(?!\$\(|`)[^\"])*\"", '', raw)
     if re.search(r'[$`()<>{}]', literal):
         return False
-    return bool(re.match(LEGION_RUN, re.sub(r'["\'`]', '', raw).replace(chr(92), '/'), re.I))
+    return bool(re.match(SOLIS_RUN, re.sub(r'["\'`]', '', raw).replace(chr(92), '/'), re.I))
 
 
 def split_command(command):
@@ -220,13 +228,49 @@ def _split_command(command):
 _dialect = [shell_words.BASH]  # how split_command reads the command now; under_each_dialect() runs a check under both
 
 
-def under_each_dialect(check):
-    """[check() read as Bash, check() read as PowerShell]: Bash and PowerShell split the same text differently, so every
-    check runs under both and the caller combines the results (kinds: the union)."""
+IGNORED_READING = {'Bash': shell_words.POWERSHELL, 'PowerShell': shell_words.BASH}  # the shell the tool does not run
+OWN_READING = {'Bash': shell_words.BASH, 'PowerShell': shell_words.POWERSHELL}  # the shell a tool runs; others read as Bash
+
+
+def _unclear_in(command, dialect):
+    """True when `dialect` cannot split the command (an open quote, substitution or brace)."""
     try:
-        return [(_dialect.__setitem__(0, d), check())[1] for d in shell_words.DIALECTS]
+        _scan_in(command, dialect)
+    except shell_words.Unclear:
+        return True
+    return False
+
+
+def _unclear_in_own_shell(command, tool):
+    """True when the shell the tool runs cannot split the raw command."""
+    return _unclear_in(command, OWN_READING.get(tool, shell_words.BASH))
+
+
+def _text_kinds(command):
+    """The kinds found in the command's text cut at every ; | & and line end, quotes or not, plain readers (grep "vercel deploy")
+    left out. A plain search, for the shell reading that is Unclear and so cannot tell which words are commands."""
+    pieces = {p for t in readings(command) for p in re.split(r'[;|&\n]+', t) if p.strip() and not is_reader(p)}
+    found = {k for k, ps in PATTERNS.items() if any(p.search(piece) for piece in map(flat, pieces) for p in ps)}
+    return found | ({'deploy'} if any(map(part_deploys, map(slashed, pieces))) else set())
+
+
+def under_each_dialect(check, tool=None):
+    """[check() read as Bash, check() read as PowerShell], None for a reading that is Unclear. Bash and PowerShell split the
+    same text differently, so every check runs under both and the caller combines the results (kinds: the union). The
+    reading of the shell the tool does not run is left out when it is Unclear: the command runs in the tool's own shell."""
+    ignored = IGNORED_READING.get(tool)
+    out = []
+    try:
+        for d in shell_words.DIALECTS:
+            _dialect[0] = d
+            try:
+                out.append(check())
+            except shell_words.Unclear:
+                if d != ignored:
+                    out.append(None)
     finally:
         _dialect[0] = shell_words.BASH
+    return out
 
 
 def _scan(command):
@@ -294,11 +338,11 @@ def win_name(segment):
 
 
 def parts(command, norm=flat):
-    """The command's parts (flat), `legion run ...` itself and plain readers left out."""
+    """The command's parts (flat), `solis run ...` itself and plain readers left out."""
     ps = [p for p in split_command(command) if p.strip()]
     if any(len(p) > MAX_PART for p in ps):
         raise _Spent
-    ps = [p for p in ps if not is_legion_run(p) and not is_reader(p)]
+    ps = [p for p in ps if not is_solis_run(p) and not is_reader(p)]
     _charge(sum(20 + len(p) // 20 for p in ps))  # the patterns run on each; a part costs about 20 word-steps of time
     return [norm(p) for p in ps]
 
@@ -550,12 +594,14 @@ def _install_part_target(raw):
     return installs, target if installs and len(at) == 1 and plain and not unreadable else None
 
 
-def install_targets(command, depth=0):
+def install_targets(command, depth=0, tool=None):
     """One entry per install part of the command: the tool it installs, or None when it cannot be read from the part
     (flags before the name, quotes, a substitution, several claude words, an edit of the MCP config). Every reading of a
     continuation counts: the targets are combined, so an unknown (None) in either is kept. Over budget: UncheckedTargets([None])."""
-    found = _within_budget(command, lambda: under_each_dialect(lambda: _install_targets(command, depth)), None)
-    if found is None:
+    if _unclear_in_own_shell(command, tool):
+        return UncheckedTargets([None])
+    found = _within_budget(command, lambda: under_each_dialect(lambda: _install_targets(command, depth), tool), None)
+    if found is None or None in found:
         return UncheckedTargets([None])
     return list(dict.fromkeys(t for targets in found for t in targets))
 
@@ -588,7 +634,7 @@ def _targets(command):
             if all(not q.strip() or is_reader(q) for q in body):
                 plain.add(n)
     for n, raw in enumerate(parts):
-        if not raw.strip() or is_legion_run(raw) or n in plain:
+        if not raw.strip() or is_solis_run(raw) or n in plain:
             continue
         _charge(20)  # each part costs about 20 word-steps of time, as in kinds
         is_install, target = (False, None) if is_reader(raw) else _install_part_target(raw)
@@ -757,11 +803,17 @@ def kinds(tool_name, tool_input):
         command = tool_input['command']
         if len(command) > MAX_COMMAND:
             return Unchecked(KINDS)  # too long, or out of budget: every kind of yes, since the hook checks only the kinds returned
+        if _unclear_in_own_shell(command, tool_name):
+            return Unchecked(KINDS)
 
         def work():
             return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
-        results = _within_budget(command, lambda: under_each_dialect(work), None)  # one budget for both readings
-        found = Unchecked(KINDS) if results is None else set().union(*results)
+        results = _within_budget(command, lambda: under_each_dialect(work, tool_name), None)  # one budget for both readings
+        found = Unchecked(KINDS) if results is None or None in results else set().union(*results)
+        ignored = IGNORED_READING.get(tool_name)
+        if ignored and _unclear_in(command, ignored):
+            text = _within_budget(command, lambda: _text_kinds(command), None)
+            found = Unchecked(KINDS) if text is None else found if isinstance(found, Unchecked) else found | text
     elif tool_name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         path = tool_input.get('notebook_path' if tool_name == 'NotebookEdit' else 'file_path')
         names = {win_name(re.split(r'[\\/]+', p)[-1]) for p in (path, os.path.realpath(path))} if isinstance(path, str) else set()
@@ -811,9 +863,9 @@ def norm(text):
 
 
 def log_path(project, env=None):
-    """<LEGION_HOME>/user-words/<sha1 of the resolved project path>.log: outside the project, so no prompt lands in a repo."""
+    """<SOLIS_HOME>/user-words/<sha1 of the resolved project path>.log: outside the project, so no prompt lands in a repo."""
     key = hashlib.sha1(str(Path(project).resolve()).encode('utf-8')).hexdigest()
-    return paths.legion_home(os.environ if env is None else env) / 'user-words' / f'{key}.log'
+    return paths.solis_home(os.environ if env is None else env) / 'user-words' / f'{key}.log'
 
 
 def record_words(project, text, env=None):
@@ -827,9 +879,10 @@ def record_words(project, text, env=None):
 
 
 NOT_FOUND = 'I can only record an approval in words the user actually typed. Ask them, and use their exact words.'
-WAIT = 'That sentence says to wait or not to; ask the user for a clear yes.'
+WAIT = 'That quote also says to wait or not to. If one whole sentence of theirs is a clear yes to exactly this, quote only that sentence. Otherwise ask the user for a clear yes.'
 SENTENCE_END = re.compile(r'(?<!\d)[.!?]+|[.!?]+(?!\d)|\n+')  # a dot between digits (v0.7.0) ends no sentence
 HOLD_WORDS = {'not', 'no', "don't", 'dont', 'never', 'wait', 'later', 'until', 'hold', 'stop'}
+FILLERS = {'but', 'and', 'oh', 'actually', 'please', 'sorry', 'ok', 'okay', 'hmm'}  # may come before a hold word
 
 
 def sentence(text):
@@ -837,22 +890,38 @@ def sentence(text):
     return norm(re.sub('["`$]', '', text.replace('’', "'"))).rstrip(' .!?,;:')  # the stages tell Claude to strip these from --said
 
 
+def opens_hold(text):
+    """True when a sentence (see sentence()) starts with a hold word, after any FILLERS."""
+    words = re.findall(r"[\w']+", text)
+    while words and words[0] in FILLERS:
+        words.pop(0)
+    return bool(words) and words[0] in HOLD_WORDS
+
+
 def said_problem(project, said, env=None):
     """None when `said` is the user's yes: equal to a whole recent prompt (any length), or to one whole sentence of
-    a prompt that has 2+ words, from the last 5 prompts. Otherwise the plain refusal, or WAIT when that sentence holds
-    a negation or delay word."""
+    a prompt that has 2+ words, from the last 5 prompts. The newest matching prompt decides: a match is held when its own
+    words hold a hold word, or when a later sentence of its prompt opens with one (after the last place the sentence
+    appears). A later prompt whose first sentence opens with a hold word holds a match too, until a newer match.
+    WAIT when it is held; the plain refusal when nothing matches."""
     try:
         lines = log_path(project, env).read_text(encoding='utf-8').splitlines()[-LOG_CHECK:]
         prompts = [json.loads(line)['text'] for line in lines if line.strip()]
     except (OSError, ValueError, KeyError, TypeError):
         return NOT_FOUND
-    want, matched = sentence(said), []
+    want = sentence(said)
+    own_hold = bool(HOLD_WORDS & set(re.findall(r"[\w']+", want)))
+    held = None  # the newest matching prompt's verdict, overwritten oldest to newest
     for text in prompts:
-        whole = sentence(text)
-        matched += [whole] if whole == want else []
-        matched += [t for t in map(sentence, SENTENCE_END.split(text)) if t == want and len(t.split()) >= 2]
-    if not want or not matched:
+        parts = [sentence(t) for t in SENTENCE_END.split(text)]
+        spots = [n for n, t in enumerate(parts) if t == want and len(t.split()) >= 2]
+        first = next((t for t in parts if t), '')
+        if sentence(text) == want:  # a whole prompt is judged by its own words
+            held = own_hold
+        elif spots:
+            held = own_hold or any(opens_hold(t) for t in parts[spots[-1] + 1:])
+        elif held is not None and opens_hold(first):  # a later prompt that opens with a hold word takes the yes back
+            held = True
+    if not want or held is None:
         return NOT_FOUND
-    if all(HOLD_WORDS & set(re.findall(r"[\w']+", m)) for m in matched):
-        return WAIT
-    return None
+    return WAIT if held else None

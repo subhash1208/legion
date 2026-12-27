@@ -50,14 +50,14 @@ scopes:
   - classic
   - workshop
 inputs: functional design artifacts, requirements.md, RE artifacts
-outputs: performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json under .legion/construction/nfr-requirements/ (a category file that has no requirements holds one line, "Not needed: <reason>")
+outputs: performance-requirements.md, security-requirements.md, scalability-requirements.md, reliability-requirements.md, observability-requirements.md, tech-stack-decisions.md, traceability.json under .solis/construction/nfr-requirements/ (a category file that has no requirements holds one line, "Not needed: <reason>")
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: 85cee4a40a46d7f838b83f8b6f942a158f1964a5 -->
 # NFR Requirements
 
-Lead: `architect`, supported by `legion-devsecops`, `legion-compliance` and `legion-tester`. Turn the quality targets (speed, security, scale, reliability, observability) and the tech stack into measurable requirements. If there are no NFR requirements and the stack is already settled, run `legion run skip nfr-requirements --reason "<plain reason>"` and stop.
+Lead: `architect`, supported by `solis-devsecops`, `solis-compliance` and `solis-tester`. Turn the quality targets (speed, security, scale, reliability, observability) and the tech stack into measurable requirements. If there are no NFR requirements and the stack is already settled, run `solis run skip nfr-requirements --reason "<plain reason>"` and stop.
 
 Construction runs once for the whole project. If the work has units of work, give each unit its own section in each artifact; targets shared by every unit go in one shared section.
 
@@ -66,10 +66,10 @@ Construction runs once for the whole project. If the work has units of work, giv
 ### Step 1: Read the Prior Artifacts
 
 Read, when they exist:
-- `.legion/construction/functional-design/` (entities, rules, functional spec)
-- `.legion/inception/requirements-analysis/requirements.md`
-- `.legion/inception/contract-design/contract-summary.md` (its SLAs, retry and timeout settings and integration mechanisms constrain the NFR targets)
-- For brownfield work, `.legion/inception/reverse-engineering/` (including the existing technology stack)
+- `.solis/construction/functional-design/` (entities, rules, functional spec)
+- `.solis/inception/requirements-analysis/requirements.md`
+- `.solis/inception/contract-design/contract-summary.md` (its SLAs, retry and timeout settings and integration mechanisms constrain the NFR targets)
+- For brownfield work, `.solis/inception/reverse-engineering/` (including the existing technology stack)
 
 Smaller work types skip functional design by design. When its artifacts are absent, derive the NFR context from the requirements and the reverse-engineering artifacts. Never invent the content of a missing artifact.
 
@@ -86,11 +86,11 @@ Look at the work across these categories:
 
 For each unclear area, write the question and the answer you can support under `## Assumptions` in `tech-stack-decisions.md` (or in the category file the question belongs to). Focus on quantifiable targets and specific constraints. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
-Scan the answers for vague wording ("fast enough", "highly available", "secure") and for contradictions between targets, and replace each with a number or a stated assumption. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. A stack choice the user has not approved yet is one of these: ask before you record it as decided.
+Scan the answers for vague wording ("fast enough", "highly available", "secure") and for contradictions between targets, and replace each with a number or a stated assumption. This stage decides for itself. Only a problem you cannot infer, a budget, a stack choice, or a security choice goes to the user, through `solis run wait "<question>"`. A stack choice the user has not approved yet is one of these: ask before you record it as decided.
 
 ### Step 4: Write the Artifacts
 
-Write these under `.legion/construction/nfr-requirements/`:
+Write these under `.solis/construction/nfr-requirements/`:
 
 - **performance-requirements.md**: response time targets, throughput, latency budgets, resource limits, benchmarks
 - **security-requirements.md**: authentication, authorization model, data protection, compliance, threat considerations
@@ -116,8 +116,8 @@ Write `traceability.json` in the same folder. It lists in `upstream_ids` every i
 
 ### Step 5: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: the categories covered and the key targets. Then run `legion run done nfr-requirements`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary: the categories covered and the key targets. Then run `solis run done nfr-requirements`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

@@ -1,4 +1,4 @@
-"""`legion deploy`: records where this project is live, its budget and whether the user declined. Exit codes: 0 ok, 1 check failed, 2 bad input."""
+"""`solis deploy`: records where this project is live, its budget and whether the user declined. Exit codes: 0 ok, 1 check failed, 2 bad input."""
 import json, math, os, re, sys
 from urllib.parse import urlsplit
 
@@ -9,7 +9,7 @@ BUDGET_MAX = deploy.BUDGET_MAX
 
 
 def parser():
-    p = Quiet(prog='legion deploy', description='Record where this project is live.')
+    p = Quiet(prog='solis deploy', description='Record where this project is live.')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Quiet)
     st = sub.add_parser('status', help='show whether this project is live')
     st.add_argument('--json', action='store_true')
@@ -27,7 +27,7 @@ def parser():
 
 
 def bad(message) -> int:
-    print(f'legion deploy: {message}', file=sys.stderr)
+    print(f'solis deploy: {message}', file=sys.stderr)
     return 2
 
 

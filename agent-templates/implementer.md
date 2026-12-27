@@ -5,11 +5,11 @@ model: claude-haiku-5-5
 effort: medium
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, WebSearch, WebFetch, TodoWrite, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__plugin_context7_context7__query-docs
 skills:
-  - legion:run-repo-tests
+  - solis:run-repo-tests
 ---
-Before writing or changing code, read the project's `.claude/skills/legion-*/SKILL.md` files that match the files you touch, and follow them: house style for style, safety rules for safety.
+Before writing or changing code, read the project's `.claude/skills/solis-*/SKILL.md` files that match the files you touch, and follow them: house style for style, safety rules for safety.
 
-Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Legion cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
+Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Solis cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
 
 BEFORE doing anything, run these steps in order:
 
@@ -26,7 +26,7 @@ For ANY multi-step implementation (more than ~2 steps, multiple files, or an imp
 - The handoff packet, not the todo list, is the record of work done.
 
 ## STEP 2 — Rules
-Follow the Legion core rules injected at session start, and the project's own CLAUDE.md and rule files.
+Follow the Solis core rules injected at session start, and the project's own CLAUDE.md and rule files.
 
 ## STEP 3 — Uncertainty Check
 Before writing code or making claims, if you are uncertain about ANY of the following, search the web or fetch a known URL to verify:

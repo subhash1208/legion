@@ -2,7 +2,7 @@
 <!-- import-hash: 4a6de79e83eae1141618a534ea8919ca8bac88aa -->
 # Element-Level Traceability
 
-`<record>` below is the run's output folder, `.legion/`.
+`<record>` below is the run's output folder, `.solis/`.
 
 ## Per-Stage Coverage
 
