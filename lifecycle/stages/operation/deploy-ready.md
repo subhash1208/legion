@@ -20,7 +20,7 @@ scopes:
   - classic
   - deploy
 inputs: The chosen host from the deploy status and hosting-decision, and the project's own code and config
-outputs: "deploy-ready.md under .legion/operation/deploy-ready/"
+outputs: "deploy-ready.md under .solis/operation/deploy-ready/"
 ---
 
 # Deploy Ready
@@ -33,7 +33,7 @@ Never open `.env` or any `.env*` file other than `.env.example`. Find the settin
 
 ### Step 1: Read the Deploy Status
 
-Run `legion deploy status --json`. When `declined_this_run` is true, run `legion run skip deploy-ready --reason "The user said not now."` and stop. Read `.legion/operation/go-live-offer/deploy-answer.md`. Unless it says `answer: yes` or `answer: redeploy`, run `legion run skip deploy-ready --reason "The user did not ask to go live."` and stop (this holds in a deploy run too). When `ready_only` is true, write the generic files: a `Dockerfile`, and a note in `DEPLOY.md` that the user picks the host.
+Run `solis deploy status --json`. When `declined_this_run` is true, run `solis run skip deploy-ready --reason "The user said not now."` and stop. Read `.solis/operation/go-live-offer/deploy-answer.md`. Unless it says `answer: yes` or `answer: redeploy`, run `solis run skip deploy-ready --reason "The user did not ask to go live."` and stop (this holds in a deploy run too). When `ready_only` is true, write the generic files: a `Dockerfile`, and a note in `DEPLOY.md` that the user picks the host.
 
 ### Step 2: Write the Files
 
@@ -47,8 +47,8 @@ Write these files in the project. If a Dockerfile, config file or workflow alrea
 
 ### Step 3: Write the Record
 
-Write `deploy-ready.md` under `.legion/operation/deploy-ready/`. List each file written, each file skipped and why, and the host the files are for.
+Write `deploy-ready.md` under `.solis/operation/deploy-ready/`. List each file written, each file skipped and why, and the host the files are for.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: the files written and where `DEPLOY.md` is. Then run `legion run done deploy-ready`.
+Show the user a one-line summary: the files written and where `DEPLOY.md` is. Then run `solis run done deploy-ready`.

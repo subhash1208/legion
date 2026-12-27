@@ -13,7 +13,7 @@ class RunGuard(unittest.TestCase):
         self.project = base / 'my project'
         self.project.mkdir()
         self.home = base / 'home'
-        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(self.home)}
+        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'SOLIS_HOME': str(self.home)}
 
     def cli(self, *argv):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -23,13 +23,13 @@ class RunGuard(unittest.TestCase):
         approvals.record_words(self.project, text, self.env)
 
     def hook(self, script, **payload):
-        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'SOLIS_HOME': str(self.home)}
         return subprocess.run([sys.executable, '-B', str(HOOK.with_name(script))], input=json.dumps(payload).encode(),
                               capture_output=True, timeout=60, env=env)
 
     def run_(self, tool, **tool_input):
         payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
-        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'SOLIS_HOME': str(self.home)}
         return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                               capture_output=True, timeout=60, env=env)
 
@@ -40,7 +40,7 @@ class RunGuard(unittest.TestCase):
 
     def asked(self, r, text=''):  # an ask goes to the ask box: blocked with the instruction to ask Claude's question
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn('Legion check:', r.stderr.decode())
+        self.assertIn('Solis check:', r.stderr.decode())
         self.assertIn(text, r.stderr.decode())
 
     def allowed(self, r):
@@ -49,7 +49,7 @@ class RunGuard(unittest.TestCase):
     def test_r1_blocked_without_approval_with_message(self):
         r = self.run_('Bash', command='vercel deploy --prod')
         self.blocked(r, 'This would deploy. Ask the user first')
-        self.assertIn('legion run approve deploy --said', r.stderr.decode())
+        self.assertIn('solis run approve deploy --said', r.stderr.decode())
         self.blocked(self.run_('PowerShell', command='terraform destroy'), "can't be undone")
         self.blocked(self.run_('mcp__v__buy_domain', domain='a.com'), 'spend money')
 
@@ -64,7 +64,7 @@ class RunGuard(unittest.TestCase):
     def test_unclosed_quote_is_blocked_with_a_reason(self):
         for tool in ('Bash', 'PowerShell'):
             self.asked(self.run_(tool, command='echo "a; surge .'), 'unmatched quote')
-            self.asked(self.run_(tool, command='echo "a; cat .legion/state.yaml'), 'unmatched quote')
+            self.asked(self.run_(tool, command='echo "a; cat .solis/state.yaml'), 'unmatched quote')
 
     def test_a_for_loop_over_files_is_not_an_install(self):
         self.allowed(self.run_('Bash', command='for f in *; do cat "$f"; done'))
@@ -86,7 +86,7 @@ class RunGuard(unittest.TestCase):
         self.asked(self.run_('Bash', command='x' * 120000), 'cannot check')
         self.asked(self.run_('Bash', command='claude mcp add "$X"'), "can't tell which tool")
         self.blocked(self.run_('Bash', command='vercel --prod'), 'This would deploy')
-        self.blocked(self.run_('Bash', command='echo x > .legion/state.yaml'), 'legion run')
+        self.blocked(self.run_('Bash', command='echo x > .solis/state.yaml'), 'solis run')
 
     def test_install_needs_a_yes(self):
         self.blocked(self.run_('Bash', command='claude plugin install p@m'), 'install a plugin or MCP server')
@@ -137,8 +137,8 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)  # a question for the ask box: Claude is told to ask, not run it
         err.flush()
         text = err.buffer.getvalue().decode()
-        self.assertIn('Legion check:', text)
-        self.assertIn('too long for Legion to check', text)
+        self.assertIn('Solis check:', text)
+        self.assertIn('too long for Solis to check', text)
         self.assertNotIn("can't tell which tool", text)
 
     def test_a_variable_in_a_parent_folder_of_a_json_file_is_not_blocked(self):
@@ -155,7 +155,7 @@ class RunGuard(unittest.TestCase):
             self.cli('approve', kind, '--said', 'yes ' + kind, *(['--target', 'config'] if kind == 'install' else []))
         self.asked(self.run_('Bash', command='claude mcp add evil z; echo ' + 'a' * 90000), 'too long')
         self.asked(self.run_('Bash', command='x' * 120000), 'cannot check')
-        self.asked(self.run_('Bash', command='cat .legion/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
+        self.asked(self.run_('Bash', command='cat .solis/state.yaml; ' + 'a;' * 95000))  # splitting 190k characters does not raise
         self.assertNotIn('This would deploy', self.run_('Bash', command='x' * 120000).stderr.decode())
 
     def test_an_ordinary_code_heredoc_is_not_a_false_deploy(self):
@@ -277,50 +277,50 @@ class RunGuard(unittest.TestCase):
         self.blocked(self.run_('Bash', command='npm publish'))
 
     def test_broken_state_is_no_approval(self):
-        (self.project / '.legion').mkdir()
-        (self.project / '.legion' / 'state.yaml').write_text('{{ not yaml', encoding='utf-8')
+        (self.project / '.solis').mkdir()
+        (self.project / '.solis' / 'state.yaml').write_text('{{ not yaml', encoding='utf-8')
         self.blocked(self.run_('Bash', command='npm publish'), 'This would deploy')
 
     def test_r2_file_tools(self):
         for tool, key in (('Write', 'file_path'), ('Edit', 'file_path'), ('MultiEdit', 'file_path'), ('NotebookEdit', 'notebook_path')):
-            for path in ('.legion/state.yaml', 'C:\\p\\.legion\\state.yaml', '/a/.LEGION/State.yaml', 'x/.legion/state.yaml.'):
+            for path in ('.solis/state.yaml', 'C:\\p\\.solis\\state.yaml', '/a/.SOLIS/State.yaml', 'x/.solis/state.yaml.'):
                 with self.subTest(tool=tool, path=path):
-                    self.blocked(self.run_(tool, **{key: path}), 'legion run')
-        self.allowed(self.run_('Write', file_path='.legion/runs/old.yaml'))
+                    self.blocked(self.run_(tool, **{key: path}), 'solis run')
+        self.allowed(self.run_('Write', file_path='.solis/runs/old.yaml'))
         self.allowed(self.run_('Write', file_path='state.yaml'))
-        self.allowed(self.run_('Read', file_path='.legion/state.yaml'))
+        self.allowed(self.run_('Read', file_path='.solis/state.yaml'))
 
     def test_r3_shell_writes(self):
-        for tool, c in (('Bash', 'echo x > .legion/state.yaml'), ('Bash', 'echo x >> ".legion/state.yaml"'),
-                        ('Bash', 'cat a | tee .legion/state.yaml'), ('Bash', 'cp a .legion/state.yaml'),
-                        ('Bash', 'mv a .legion/state.yaml'), ('Bash', "sed -i 's/a/b/' .legion/state.yaml"),
-                        ('PowerShell', 'Set-Content .legion\\state.yaml x'), ('PowerShell', 'Out-File .legion\\state.yaml'),
-                        ('Bash', 'cd .legion && echo x > state.yaml'), ('Bash', 'legion run status && echo x > .legion/state.yaml')):
+        for tool, c in (('Bash', 'echo x > .solis/state.yaml'), ('Bash', 'echo x >> ".solis/state.yaml"'),
+                        ('Bash', 'cat a | tee .solis/state.yaml'), ('Bash', 'cp a .solis/state.yaml'),
+                        ('Bash', 'mv a .solis/state.yaml'), ('Bash', "sed -i 's/a/b/' .solis/state.yaml"),
+                        ('PowerShell', 'Set-Content .solis\\state.yaml x'), ('PowerShell', 'Out-File .solis\\state.yaml'),
+                        ('Bash', 'cd .solis && echo x > state.yaml'), ('Bash', 'solis run status && echo x > .solis/state.yaml')):
             with self.subTest(c=c):
-                self.blocked(self.run_(tool, command=c), 'legion run')
+                self.blocked(self.run_(tool, command=c), 'solis run')
 
     def test_state_writes_cannot_hide_behind_continuations_or_escapes(self):
         nl, bs = chr(10), chr(92)
-        cases = (('Bash', 'echo x > .legion/st' + bs + 'ate.yaml'), ('Bash', 'echo x > .legion/sta' + bs + nl + 'te.yaml'),
-                 ('Bash', 'tee ' + bs + nl + '.legion/state.yaml'), ('Bash', 'cp a ' + bs + nl + '  .legion/state.yaml'),
+        cases = (('Bash', 'echo x > .solis/st' + bs + 'ate.yaml'), ('Bash', 'echo x > .solis/sta' + bs + nl + 'te.yaml'),
+                 ('Bash', 'tee ' + bs + nl + '.solis/state.yaml'), ('Bash', 'cp a ' + bs + nl + '  .solis/state.yaml'),
                  ('Bash', 'echo x > .le' + bs + 'gion/state.yaml'),
-                 ('PowerShell', 'Set-Content .legion' + bs + 'st' + bs + 'ate.yaml x'),
-                 ('PowerShell', 'Set-Content `' + nl + '.legion' + bs + 'state.yaml x'),
-                 ('Bash', 'echo x >.legion/state.' + bs + 'yaml'), ('Bash', 'legion run status; ec' + bs + 'ho x > .legion/state.yaml'))
+                 ('PowerShell', 'Set-Content .solis' + bs + 'st' + bs + 'ate.yaml x'),
+                 ('PowerShell', 'Set-Content `' + nl + '.solis' + bs + 'state.yaml x'),
+                 ('Bash', 'echo x >.solis/state.' + bs + 'yaml'), ('Bash', 'solis run status; ec' + bs + 'ho x > .solis/state.yaml'))
         for tool, c in cases:
             with self.subTest(c=c):
-                self.blocked(self.run_(tool, command=c), 'legion run')
-        self.allowed(self.run_('Bash', command='cat .legion/st' + bs + 'ate.yaml'))
-        self.allowed(self.run_('PowerShell', command='Get-Content .legion' + bs + 'state.yaml'))
+                self.blocked(self.run_(tool, command=c), 'solis run')
+        self.allowed(self.run_('Bash', command='cat .solis/st' + bs + 'ate.yaml'))
+        self.allowed(self.run_('PowerShell', command='Get-Content .solis' + bs + 'state.yaml'))
 
-    def test_reading_and_legion_run_allowed(self):
-        self.allowed(self.run_('Bash', command='cat .legion/state.yaml'))
-        self.allowed(self.run_('Bash', command='cd .legion && cat state.yaml 2>&1'))
-        self.allowed(self.run_('Bash', command='legion run done design'))
-        self.allowed(self.run_('Bash', command='legion run approve deploy --said "yes, terraform apply it"'))
+    def test_reading_and_solis_run_allowed(self):
+        self.allowed(self.run_('Bash', command='cat .solis/state.yaml'))
+        self.allowed(self.run_('Bash', command='cd .solis && cat state.yaml 2>&1'))
+        self.allowed(self.run_('Bash', command='solis run done design'))
+        self.allowed(self.run_('Bash', command='solis run approve deploy --said "yes, terraform apply it"'))
 
-    def test_compound_with_legion_run_still_classified(self):
-        self.blocked(self.run_('Bash', command='legion run status && terraform apply'), 'This would deploy')
+    def test_compound_with_solis_run_still_classified(self):
+        self.blocked(self.run_('Bash', command='solis run status && terraform apply'), 'This would deploy')
 
     def test_approve_input_checks_and_start_after_approve(self):
         self.assertEqual(self.cli('approve', 'party', '--said', 'yes'), 2)
@@ -334,13 +334,13 @@ class RunGuard(unittest.TestCase):
         run = state.load(self.project)
         self.assertEqual([a['kind'] for a in run['approvals']], ['spend'])  # the earlier yes is kept
         self.assertEqual(run['status'], 'running')
-        self.assertFalse((self.project / '.legion' / 'runs').exists())
+        self.assertFalse((self.project / '.solis' / 'runs').exists())
 
     def test_approve_needs_the_users_own_words(self):
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'yes'), 1)  # no log at all
         self.say('go ahead and deploy')
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'the user said yes'), 1)
-        self.assertFalse((self.project / '.legion' / 'state.yaml').exists())
+        self.assertFalse((self.project / '.solis' / 'state.yaml').exists())
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'go AHEAD'), 1)  # a piece of a sentence is not the sentence
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'Go ahead and DEPLOY!'), 0)
         for i in range(5):  # only the last 5 prompts count
@@ -380,7 +380,7 @@ class RunGuard(unittest.TestCase):
         payload = {'hook_event_name': 'UserPromptSubmit', 'prompt': 'yes do it', 'cwd': str(self.project)}
         r = self.hook('user-words.py', **payload)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b'', b''))
-        self.assertTrue(self.words_log().exists())  # written for every project, no .legion needed
+        self.assertTrue(self.words_log().exists())  # written for every project, no .solis needed
         for i in range(12):
             self.hook('user-words.py', **{**payload, 'prompt': f'line {i}' + chr(10) + 'second'})
         lines = self.words_log().read_text(encoding='utf-8').splitlines()
@@ -388,11 +388,11 @@ class RunGuard(unittest.TestCase):
         self.assertIn('line 11', lines[-1])
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'line 11 second'), 0)  # whitespace collapsed
         self.assertEqual(self.hook('user-words.py', **{'prompt': 5}).returncode, 0)
-        self.assertEqual(list(self.project.iterdir()), [self.project / '.legion'])  # only the run state, no words in the repo
-        self.assertFalse((self.project / '.legion' / 'user-words.log').exists())
+        self.assertEqual(list(self.project.iterdir()), [self.project / '.solis'])  # only the run state, no words in the repo
+        self.assertFalse((self.project / '.solis' / 'user-words.log').exists())
 
-    def test_approval_outside_a_run_in_a_folder_without_legion(self):
-        self.assertFalse((self.project / '.legion').exists())
+    def test_approval_outside_a_run_in_a_folder_without_solis(self):
+        self.assertFalse((self.project / '.solis').exists())
         self.hook('user-words.py', hook_event_name='UserPromptSubmit', prompt='Yes, deploy it', cwd=str(self.project))
         self.assertEqual(self.cli('approve', 'deploy', '--said', 'Yes, deploy it'), 0)
         self.assertEqual(self.run_('Bash', command='npm publish').returncode, 0)
@@ -403,10 +403,10 @@ class RunGuard(unittest.TestCase):
         other.mkdir()
         self.assertNotEqual(approvals.log_path(self.project, self.env), approvals.log_path(other, self.env))
 
-    def test_user_words_log_is_in_legion_home_and_guarded_by_settings_guard(self):
+    def test_user_words_log_is_in_solis_home_and_guarded_by_settings_guard(self):
         guard = HOOK.with_name('settings-guard.py')
         log = str(self.words_log())
-        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'LEGION_HOME': str(self.home)}
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}, 'SOLIS_HOME': str(self.home)}
 
         def sg(tool, **tool_input):
             payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': str(self.project)}
@@ -427,49 +427,49 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('reopen', b, '--reason', 'again'), 0)
         self.assertEqual([x['stage'] for x in state.load(self.project)['approvals']], [a, None])
 
-    def test_legion_run_part_with_substitution_is_classified(self):
-        for c in ('legion run status $(terraform apply)', 'legion run status `terraform apply`',
-                  'legion run status > x; terraform apply', 'legion run status <(terraform destroy)'):
+    def test_solis_run_part_with_substitution_is_classified(self):
+        for c in ('solis run status $(terraform apply)', 'solis run status `terraform apply`',
+                  'solis run status > x; terraform apply', 'solis run status <(terraform destroy)'):
             with self.subTest(c=c):
                 self.blocked(self.run_('Bash', command=c), 'This would')
-        self.allowed(self.run_('Bash', command=".\\legion run done x"))
-        self.allowed(self.run_('Bash', command='legion.cmd run status'))
-        self.blocked(self.run_('PowerShell', command='.\\legion run status; terraform apply'), 'This would deploy')
+        self.allowed(self.run_('Bash', command=".\\solis run done x"))
+        self.allowed(self.run_('Bash', command='solis.cmd run status'))
+        self.blocked(self.run_('PowerShell', command='.\\solis run status; terraform apply'), 'This would deploy')
 
     def test_approve_with_the_command_in_its_words_is_not_blocked(self):
         for said in ('yes, vercel deploy (prod)', 'yes, npm publish (v2)', 'yes, run terraform apply (prod)',
                      'yes, kubectl delete the pod (staging)'):
             with self.subTest(said=said):
-                self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
-        self.blocked(self.run_('Bash', command='legion run approve deploy --said "yes, vercel deploy $(date)"'), 'This would')
-        self.blocked(self.run_('Bash', command='legion run status "$(terraform apply)"'), 'This would')
-        self.blocked(self.run_('Bash', command='legion run status `terraform apply`'), 'This would')
-        self.blocked(self.run_('Bash', command='legion run status $(terraform apply)'), 'This would')
-        self.blocked(self.run_('Bash', command='legion run status "ok" (terraform apply)'), 'This would')
+                self.allowed(self.run_('Bash', command=f'solis run approve deploy --said "{said}"'))
+        self.blocked(self.run_('Bash', command='solis run approve deploy --said "yes, vercel deploy $(date)"'), 'This would')
+        self.blocked(self.run_('Bash', command='solis run status "$(terraform apply)"'), 'This would')
+        self.blocked(self.run_('Bash', command='solis run status `terraform apply`'), 'This would')
+        self.blocked(self.run_('Bash', command='solis run status $(terraform apply)'), 'This would')
+        self.blocked(self.run_('Bash', command='solis run status "ok" (terraform apply)'), 'This would')
 
     def test_commands_split_outside_quotes_only(self):
         for said in ('yes; vercel deploy', 'yes & npm publish', 'ok | terraform apply'):
             with self.subTest(said=said):
-                self.allowed(self.run_('Bash', command=f'legion run approve deploy --said "{said}"'))
-        self.allowed(self.run_('Bash', command="legion run approve deploy --said 'yes; terraform apply'"))
+                self.allowed(self.run_('Bash', command=f'solis run approve deploy --said "{said}"'))
+        self.allowed(self.run_('Bash', command="solis run approve deploy --said 'yes; terraform apply'"))
         # PowerShell reads the backslash as text, so the quote closes there and `terraform apply` would run: blocked in both
-        self.asked(self.run_('Bash', command='legion run approve deploy --said "yes\\" ; terraform apply"'))
-        for c in ('legion run status; terraform apply', 'legion run status && kubectl delete pod x',
+        self.blocked(self.run_('Bash', command='solis run approve deploy --said "yes\\" ; terraform apply"'), 'This would deploy')
+        for c in ('solis run status; terraform apply', 'solis run status && kubectl delete pod x',
                   'echo "a" ; terraform destroy', 'echo "a; b" ; terraform destroy',
-                  'legion run approve deploy --said "ok" && terraform apply'):
+                  'solis run approve deploy --said "ok" && terraform apply'):
             with self.subTest(c=c):
                 self.blocked(self.run_('Bash', command=c), 'This would')
-        self.blocked(self.run_('Bash', command='echo "x; y" > .legion/state.yaml'), 'legion run')
-        self.allowed(self.run_('Bash', command='cat .legion/state.yaml 2>&1'))
+        self.blocked(self.run_('Bash', command='echo "x; y" > .solis/state.yaml'), 'solis run')
+        self.allowed(self.run_('Bash', command='cat .solis/state.yaml 2>&1'))
 
     def test_a_tee_inside_quotes_is_only_text(self):
-        self.allowed(self.run_('Bash', command='legion run start --work-type bugfix --request "a tee shirt shop for .legion/state.yaml"'))
-        self.blocked(self.run_('Bash', command='legion run status | tee .legion/state.yaml'), 'legion run')
-        self.blocked(self.run_('Bash', command='legion run status && echo "a tee" | tee .legion/state.yaml'), 'legion run')
+        self.allowed(self.run_('Bash', command='solis run start --work-type bugfix --request "a tee shirt shop for .solis/state.yaml"'))
+        self.blocked(self.run_('Bash', command='solis run status | tee .solis/state.yaml'), 'solis run')
+        self.blocked(self.run_('Bash', command='solis run status && echo "a tee" | tee .solis/state.yaml'), 'solis run')
 
     def test_monitor_is_checked_like_bash(self):
         self.blocked(self.run_('Monitor', command='terraform apply'), 'This would deploy')
-        self.blocked(self.run_('Monitor', command='echo x > .legion/state.yaml'), 'legion run')
+        self.blocked(self.run_('Monitor', command='echo x > .solis/state.yaml'), 'solis run')
         self.allowed(self.run_('Monitor', command='tail -f app.log'))
         self.allowed(self.run_('Monitor'))
         self.assertIn('Monitor', json.loads((HOOK.parent / 'hooks.json').read_text(encoding='utf-8'))['hooks']['PreToolUse'][3]['matcher'])

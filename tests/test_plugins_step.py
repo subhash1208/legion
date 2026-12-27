@@ -14,27 +14,27 @@ from installer.ui import Ui  # noqa: E402
 
 MANDATORY = set(plugins.DATA['mandatory'])
 SUPERPOWERS, PSTACK = 'superpowers@claude-plugins-official', 'pstack@legion'
-SCRATCH = tempfile.TemporaryDirectory(prefix='legion-plugins-test-')  # empty; keeps the real home out of reach
+SCRATCH = tempfile.TemporaryDirectory(prefix='solis-plugins-test-')  # empty; keeps the real home out of reach
 atexit.register(SCRATCH.cleanup)
-KEEP = 'Keep Legion up to date automatically?'
+KEEP = 'Keep Solis up to date automatically?'
 
 
-def fresh_legion() -> str:
-    """A new LEGION_HOME per call, so the install record never carries over between tests."""
+def fresh_solis() -> str:
+    """A new SOLIS_HOME per call, so the install record never carries over between tests."""
     return tempfile.mkdtemp(dir=SCRATCH.name)
 
 
-def go(fake, answers=(), interactive=False, home=None, legion=None, **opts):
+def go(fake, answers=(), interactive=False, home=None, solis=None, **opts):
     said, answers = [], list(answers)
     ui = Ui(False, interactive, out=said.append, read=lambda q: answers.pop(0))
-    env = {'CLAUDE_CONFIG_DIR': str(home or SCRATCH.name), 'LEGION_HOME': legion or fresh_legion()}
+    env = {'CLAUDE_CONFIG_DIR': str(home or SCRATCH.name), 'SOLIS_HOME': solis or fresh_solis()}
     return plugins.step_plugins(Context(ui, fake, env, Options(**opts))), said
 
 
-def go_asking(fake, home, answer='n', legion=None, **opts):
+def go_asking(fake, home, answer='n', solis=None, **opts):
     prompts = []
     ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answer)[1])
-    env = {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': legion or fresh_legion()}
+    env = {'CLAUDE_CONFIG_DIR': str(home), 'SOLIS_HOME': solis or fresh_solis()}
     return plugins.step_plugins(Context(ui, fake, env, Options(**opts))), prompts
 
 
@@ -71,11 +71,11 @@ class PluginsTest(unittest.TestCase):
         go(f)
         self.assertIn(['claude', 'plugin', 'marketplace', 'add', 'subhash1208/legion#main', '--scope', 'user'], f.mutations)
 
-    def test_marketplace_source_flag_used_for_legion(self):
+    def test_marketplace_source_flag_used_for_solis(self):
         f = FakeClaude()
-        go(f, marketplace_source=r'C:\dev\legion')
+        go(f, marketplace_source=r'C:\dev\solis')
         adds = [m[4] for m in f.mutations if m[:4] == ['claude', 'plugin', 'marketplace', 'add']]
-        self.assertIn(r'C:\dev\legion', adds)
+        self.assertIn(r'C:\dev\solis', adds)
         self.assertNotIn('subhash1208/legion', adds)
 
     def test_optional_only_with_flag_or_yes_answer(self):
@@ -115,14 +115,14 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(o.status, Status.DONE)
         self.assertIn('ponytail@legion', f.plugins)
 
-    def test_legion_override_expects_the_override(self):
+    def test_solis_override_expects_the_override(self):
         f = FakeClaude(marketplaces=['legion'])  # points at subhash1208/legion
-        o, _ = go(f, marketplace_source=r'C:\dev\legion')
+        o, _ = go(f, marketplace_source=r'C:\dev\solis')
         self.assertIn('already points to', o.message)
-        self.assertIn(r'C:\dev\legion', o.message)
-        self.assertNotIn('legion@legion', f.plugins)
-        f = FakeClaude(marketplaces=['legion'], sources={'legion': 'c:/dev/legion'})
-        self.assertNotIn('already points to', go(f, marketplace_source=r'C:\dev\legion')[0].message)
+        self.assertIn(r'C:\dev\solis', o.message)
+        self.assertNotIn('solis@legion', f.plugins)
+        f = FakeClaude(marketplaces=['legion'], sources={'legion': 'c:/dev/solis'})
+        self.assertNotIn('already points to', go(f, marketplace_source=r'C:\dev\solis')[0].message)
 
     def test_unknown_optional_name_is_a_problem(self):
         f = FakeClaude()
@@ -145,9 +145,9 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(o.status, Status.DONE)
 
     def test_installed_version_not_downgraded_or_reinstalled(self):
-        f = FakeClaude(plugins=['legion@legion', 'ponytail@legion'], marketplaces=['legion'])
+        f = FakeClaude(plugins=['solis@legion', 'ponytail@legion'], marketplaces=['legion'])
         go(f)
-        for pid in ('legion@legion', 'ponytail@legion'):
+        for pid in ('solis@legion', 'ponytail@legion'):
             self.assertFalse([m for m in f.mutations if pid in m])
 
     def test_same_plugin_name_from_any_marketplace_is_left_alone(self):
@@ -162,14 +162,14 @@ class PluginsTest(unittest.TestCase):
         f = FakeClaude(plugins=['pstack@pstack-claude'], marketplaces=['pstack-claude'])
         prompts, answers = [], ['n', 'n']
         ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
-        plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name, 'LEGION_HOME': fresh_legion()}, Options()))
+        plugins.step_plugins(Context(ui, f, {'CLAUDE_CONFIG_DIR': SCRATCH.name, 'SOLIS_HOME': fresh_solis()}, Options()))
         self.assertEqual(len([q for q in prompts if 'Also install' in q]), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
 
 
 class StepAutoUpdateTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix='legion-step-test-')
+        tmp = tempfile.TemporaryDirectory(prefix='solis-step-test-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         self.settings = self.home / 'settings.json'
@@ -202,7 +202,7 @@ class StepAutoUpdateTest(unittest.TestCase):
         self.assertFalse(self.settings.exists())
 
     def test_local_marketplace_source_is_not_offered(self):
-        o, prompts = go_asking(FakeClaude(), self.home, marketplace_source=r'C:\dev\legion')
+        o, prompts = go_asking(FakeClaude(), self.home, marketplace_source=r'C:\dev\solis')
         self.assertFalse([q for q in prompts if KEEP in q])
         self.assertNotIn('Automatic updates', o.message)
 
@@ -210,44 +210,44 @@ class StepAutoUpdateTest(unittest.TestCase):
 class RecordTest(unittest.TestCase):
     """The install record lists only what this run added, and never a dry run."""
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix='legion-record-test-')
+        tmp = tempfile.TemporaryDirectory(prefix='solis-record-test-')
         self.addCleanup(tmp.cleanup)
-        self.home, self.legion = Path(tmp.name) / 'claude', Path(tmp.name) / 'legion'
-        self.record = self.legion / 'installed.json'
+        self.home, self.solis = Path(tmp.name) / 'claude', Path(tmp.name) / 'solis'
+        self.record = self.solis / 'installed.json'
 
     def rec(self):
         return json.loads(self.record.read_text(encoding='utf-8')) if self.record.exists() else {}
 
     def test_plugins_and_marketplaces_recorded_only_when_added_now(self):
-        go(FakeClaude(plugins=['ponytail@legion'], marketplaces=['legion']), home=self.home, legion=str(self.legion))
+        go(FakeClaude(plugins=['ponytail@legion'], marketplaces=['legion']), home=self.home, solis=str(self.solis))
         self.assertEqual(set(self.rec()['plugins']), MANDATORY - {'ponytail@legion'})
         self.assertEqual(self.rec()['marketplaces'], ['claude-plugins-official'])
 
     def test_failed_plugin_install_not_recorded(self):
         f = FakeClaude(fail=[('claude', 'plugin', 'install', 'ponytail@legion')])
-        go(f, home=self.home, legion=str(self.legion))
+        go(f, home=self.home, solis=str(self.solis))
         self.assertEqual(set(self.rec()['plugins']), MANDATORY - {'ponytail@legion'})
 
     def test_failed_marketplace_add_not_recorded(self):
-        go(FakeClaude(fail=[('claude', 'plugin', 'marketplace', 'add')]), home=self.home, legion=str(self.legion))
+        go(FakeClaude(fail=[('claude', 'plugin', 'marketplace', 'add')]), home=self.home, solis=str(self.solis))
         self.assertNotIn('marketplaces', self.rec())
         self.assertFalse([p for p in self.rec().get('plugins', []) if p.endswith('@legion')])
 
     def test_dry_run_records_nothing(self):
-        go(FakeClaude(), home=self.home, legion=str(self.legion), dry_run=True)
+        go(FakeClaude(), home=self.home, solis=str(self.solis), dry_run=True)
         self.assertFalse(self.record.exists())
 
-    def test_auto_update_recorded_when_legion_marketplace_is_new(self):
-        go_asking(FakeClaude(), self.home, legion=str(self.legion), auto_update=True)
+    def test_auto_update_recorded_when_solis_marketplace_is_new(self):
+        go_asking(FakeClaude(), self.home, solis=str(self.solis), auto_update=True)
         self.assertIs(self.rec()['auto_update'], True)
         self.assertNotIn('backup', self.rec())
 
-    def test_auto_update_on_existing_legion_entry_records_backup_not_flag(self):
+    def test_auto_update_on_existing_solis_entry_records_backup_not_flag(self):
         self.home.mkdir()
         (self.home / 'settings.json').write_text(json.dumps({'extraKnownMarketplaces': {'legion': {'source': {'source': 'github'}}}}), encoding='utf-8')
-        go_asking(FakeClaude(), self.home, legion=str(self.legion), auto_update=True)
+        go_asking(FakeClaude(), self.home, solis=str(self.solis), auto_update=True)
         self.assertNotIn('auto_update', self.rec())
-        self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.legion-backup')])
+        self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.solis-backup')])
 
 
 

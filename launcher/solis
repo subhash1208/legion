@@ -1,5 +1,5 @@
 #!/bin/sh
-# legion: shows and changes Legion's settings. Runs with the Python the installer pinned in $LEGION_HOME/python,
+# solis: shows and changes Solis's settings. Runs with the Python the installer pinned in $SOLIS_HOME/python,
 # else the first Python 3.9+ on PATH (same order as hooks/run.sh). Input is passed through on purpose: the command
 # checks for a terminal before it loosens anything.
 dir=${0%/*}
@@ -7,9 +7,19 @@ dir=${0%/*}
 root=$(cd "$dir/.." && { pwd -W 2>/dev/null || pwd; })  # pwd -W: a Windows path for a Windows Python (Git Bash)
 probe='import sys; sys.exit(sys.version_info < (3, 9))'
 # -P (no cwd on sys.path) needs Python 3.11; dropping the "" entry (before importing anything) does the same on 3.9+.
-run='import sys; sys.path[0] == "" and sys.path.pop(0); import runpy; runpy.run_module("installer.legion_cli", run_name="__main__", alter_sys=True)'
+run='import sys; sys.path[0] == "" and sys.path.pop(0); import runpy; runpy.run_module("installer.solis_cli", run_name="__main__", alter_sys=True)'
 pin=
-{ IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"${LEGION_HOME:-$HOME/.legion}/python"
+# the folder paths.solis_home picks: ~/.solis, else ~/.legion, when it holds one of Solis's own files
+home=${SOLIS_HOME:-${LEGION_HOME:-}}
+if [ -z "$home" ]; then
+  home=$HOME/.solis
+  for d in "$HOME/.solis" "$HOME/.legion"; do
+    for f in app/VERSION profile.json security.json installed.json applied.json; do
+      if [ -e "$d/$f" ]; then home=$d; break 2; fi
+    done
+  done
+fi
+{ IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"$home/python"
 pin=${pin%"$(printf '\r')"}
 case $pin in
   /*|[A-Za-z]:/*)
@@ -22,5 +32,5 @@ for py in python3 python py; do
     PYTHONPATH="$root" exec "$py" -B -c "$run" "$@"
   fi
 done
-echo "legion: no Python 3.9 or newer was found. Run the Legion installer again." >&2
+echo "solis: no Python 3.9 or newer was found. Run the Solis installer again." >&2
 exit 1

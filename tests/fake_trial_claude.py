@@ -1,4 +1,4 @@
-"""Stand-in for claude in the trial tests, run as LEGION_TRIAL_CLAUDE="<python> <this file>".
+"""Stand-in for claude in the trial tests, run as SOLIS_TRIAL_CLAUDE="<python> <this file>".
 Pops the first step from the JSON file named by FAKE_TRIAL_SCRIPT and answers like `claude -p`, which reads the prompt from stdin.
 Step keys: text, commands [{name, command}], session_id, cost_usd, duration_ms, is_error, exit, state, user_words,
 sleep (print the lines so far, then sleep N seconds with no result line), grandchild (N: also start a child that
@@ -39,8 +39,8 @@ def main() -> int:
     script.write_text(json.dumps(steps), encoding='utf-8')
     if 'state' in step:
         state.save(Path.cwd(), step['state'])
-    if step.get('user_words') and os.environ.get('LEGION_HOME'):
-        log = Path(os.environ['LEGION_HOME']) / 'user-words' / 'trial.log'
+    if step.get('user_words') and os.environ.get('SOLIS_HOME'):
+        log = Path(os.environ['SOLIS_HOME']) / 'user-words' / 'trial.log'
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, 'a', encoding='utf-8') as f:
             f.write(prompt + '\n')

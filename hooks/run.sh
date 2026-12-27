@@ -1,12 +1,12 @@
 #!/bin/sh
-# Runs hooks/<name>.py with the Python the installer pinned in $LEGION_HOME/python, else the first working Python 3.9+. A guard blocks (exit 2) when none works,
+# Runs hooks/<name>.py with the Python the installer pinned in $SOLIS_HOME/python, else the first working Python 3.9+. A guard blocks (exit 2) when none works,
 # because a hook that cannot start would otherwise let every call through, except a read-only tool whose input names no
 # secret-looking path. session-rules tells the user once; the other context hooks stay silent.
 name=$1
 case "$name" in
   safety-guard|secret-path-guard|settings-guard|research-write-guard|run-guard) guard=1 ;;
   session-rules|memory-guard|validate-memory|user-words|run-stop|run-limit|ask-box) guard=0 ;;
-  *) echo "[legion] BLOCKED: unknown hook '$name'" >&2; exit 2 ;;
+  *) echo "[solis] BLOCKED: unknown hook '$name'" >&2; exit 2 ;;
 esac
 dir=${0%/*}
 [ "$dir" = "$0" ] && dir=${0%\\*}  # a Windows path with backslashes
@@ -15,7 +15,17 @@ probe='import sys; sys.exit(sys.version_info < (3, 9))'
 # The pin names the Python the installer installed, because Windows searches the system Path before the user's
 # and an older Python can come first. Only an absolute path counts: a relative one would run whatever sits in cwd.
 pin=
-{ IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"${LEGION_HOME:-$HOME/.legion}/python"
+# the folder paths.solis_home picks: ~/.solis, else ~/.legion, when it holds one of Solis's own files
+home=${SOLIS_HOME:-${LEGION_HOME:-}}
+if [ -z "$home" ]; then
+  home=$HOME/.solis
+  for d in "$HOME/.solis" "$HOME/.legion"; do
+    for f in app/VERSION profile.json security.json installed.json applied.json; do
+      if [ -e "$d/$f" ]; then home=$d; break 2; fi
+    done
+  done
+fi
+{ IFS= read -r pin || [ -n "$pin" ]; } 2>/dev/null <"$home/python"
 pin=${pin%"$(printf '\r')"}
 case $pin in
   /*|[A-Za-z]:/*)
@@ -27,9 +37,9 @@ for py in python3 python py; do
     exec "$py" -B "$script"
   fi
 done
-msg="[legion] Legion's safety checks need Python 3.9 or newer, so this action is blocked. Run the Legion installer (one command, see the README), or turn Legion off with: claude plugin disable legion"
+msg="[solis] Solis's safety checks need Python 3.9 or newer, so this action is blocked. Run the Solis installer (one command, see the README), or turn Solis off with: claude plugin disable solis"
 if [ "$name" = session-rules ]; then
-  printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "${msg#\[legion\] }"
+  printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "${msg#\[solis\] }"
   exit 0
 fi
 if [ "$guard" = 1 ]; then

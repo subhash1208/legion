@@ -1,7 +1,7 @@
-"""Finds the user's typed "yes <id>" in the chat transcript, for a Legion check that has no answer box (no AskUserQuestion tool).
+"""Finds the user's typed "yes <id>" in the chat transcript, for a Solis check that has no answer box (no AskUserQuestion tool).
 
 Claude Code writes every chat message to the transcript. settings-guard blocks ordinary writes to it from a session, so a
-yes found here is very likely typed by the user after Legion's check was in the chat. Any doubt means not approved.
+yes found here is very likely typed by the user after Solis's check was in the chat. Any doubt means not approved.
 The check's question is built here too, so the text Claude shows and the text looked for cannot differ.
 """
 import html
@@ -56,6 +56,17 @@ def _voids(name):
     return isinstance(name, str) and name.startswith("mcp__hearthbot__") and ("edit" in name or "delete" in name)
 
 
+ANOTHER_CHECK = "Another check also asks: "  # the lead of a check whose yes other checks of the call already hold
+
+
+def shown_reason(record):
+    """The reason as every question shows it and a typed yes is matched against: a check that other checks' yes is held for names them."""
+    also = record.get("also")
+    if not also:
+        return record["reason"]
+    return f"{ANOTHER_CHECK}{record['reason']}. Your yes also covers what you already approved for this command: {'; '.join(also)}"
+
+
 def question(pid, reason, tool, target):
     """The check's question as the user sees it, and the text the yes is looked for in."""
     word = "command" if tool in SHELL else "call"
@@ -64,7 +75,7 @@ def question(pid, reason, tool, target):
     longest = max((len(run) for run in re.findall("`+", shown)), default=0)
     fence = "`" * max(3, longest + 1)  # longer than any backtick run in the command, so the command cannot close it
     cut = f"\n(This is the first {CHAT_SHOWN} of {len(text)} characters. The rest is not shown.)" if len(text) > CHAT_SHOWN else ""
-    return (f"Legion check {pid}: {reason}. The {word}:\n{fence}\n{shown}\n{fence}{cut}\n"
+    return (f"Solis check {pid}: {reason}. The {word}:\n{fence}\n{shown}\n{fence}{cut}\n"
             f"Reply yes {pid} to run it once, or no to skip it.")
 
 
@@ -226,7 +237,7 @@ def _scan(entries, records):
     created = _time(record["created"])
     if created is None or at <= created:
         return None
-    need = _lines(question(record["id"], record["reason"], record["tool"], record["target"]))
+    need = _lines(question(record["id"], shown_reason(record), record["tool"], record["target"]))
     thread = entries[position].get("projectsUserTurn") is True
     return record if _shown(entries[:position], need, created, thread) else None
 
@@ -272,12 +283,12 @@ def _why_not(entries, records):
         return None
     code = attempt.group(1).lower()
     record = next((r for r in records if r["id"] == code), None)
-    if not record and any(_names(e, f"Legion check {code}:") for e in entries):
+    if not record and any(_names(e, f"Solis check {code}:") for e in entries):
         return None  # another check of this chat: its yes may well have counted
     if record and passed_on:
         return "it was typed in another chat and passed on. Type it here, in this thread."
     if record:
-        need = _lines(question(record["id"], record["reason"], record["tool"], record["target"]))
+        need = _lines(question(record["id"], shown_reason(record), record["tool"], record["target"]))
         # a queued message carries no thread flag of its own, so any message in the chat may give it
         thread = any(e.get("projectsUserTurn") is True for e in (entries if _queued(entry) else [entry]))
         if not _shown(entries[:position], need, _time(record["created"]), thread):

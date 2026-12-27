@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from engine import asks  # noqa: E402
-from installer import legion_cli  # noqa: E402
+from installer import solis_cli  # noqa: E402
 
 EMPTY = []
 
@@ -13,7 +13,7 @@ class RulesTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name) / 'home'  # a temp LEGION_HOME; asks create it
+        self.home = Path(tmp.name) / 'home'  # a temp SOLIS_HOME; asks create it
         self.project = Path(tmp.name) / 'proj'
         self.project.mkdir()
         self.key = asks.project_key(self.project)
@@ -97,8 +97,8 @@ class DescribeRulesTest(RulesTest):
         self.assertEqual(lines[1:], [
             '  1. exact: git status', '  2. exact part: grep foo', 'All projects:', '  3. rule: git *',
             'Sessions: 0 with saved rules',
-            "To clear one: legion security forget <number or rule>. All of this project's: legion security forget. "
-            "Everything: legion security forget --all."])
+            "To clear one: solis security forget <number or rule>. All of this project's: solis security forget. "
+            "Everything: solis security forget --all."])
 
 
 class CliForgetTest(RulesTest):
@@ -108,9 +108,9 @@ class CliForgetTest(RulesTest):
 
     def cli(self, *argv):
         out = io.StringIO()
-        env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        env = {'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
         with contextlib.redirect_stdout(out):
-            code = legion_cli.main(list(argv), env=env, stdin=io.StringIO(''))
+            code = solis_cli.main(list(argv), env=env, stdin=io.StringIO(''))
         return code, out.getvalue()
 
     def test_security_forget_number_removes_one_rule_and_returns_0(self):
@@ -125,17 +125,17 @@ class CliForgetTest(RulesTest):
 
     def test_security_forget_no_match_returns_1_with_message(self):
         self.assertEqual(self.cli('security', 'forget', 'zzz'),
-                         (1, 'No saved rule matches zzz. See them with: legion security rules\n'))
+                         (1, 'No saved rule matches zzz. See them with: solis security rules\n'))
         self.assertEqual(len(self.values()), 2)
 
     def test_security_forget_rule_with_rules_mode_returns_2(self):
         self.assertEqual(self.cli('security', 'rules', '2'),
-                         (2, 'A rule goes only with forget: legion security forget <rule>\n'))
+                         (2, 'A rule goes only with forget: solis security forget <rule>\n'))
         self.assertEqual(len(self.values()), 2)
 
     def test_security_forget_rule_with_security_mode_returns_2(self):
         code, out = self.cli('security', 'sandboxed', '2')
-        self.assertEqual((code, out), (2, 'A rule goes only with forget: legion security forget <rule>\n'))
+        self.assertEqual((code, out), (2, 'A rule goes only with forget: solis security forget <rule>\n'))
 
     def test_security_forget_rule_with_all_returns_2(self):
         self.assertEqual(self.cli('security', 'forget', '2', '--all'), (2, 'Use either a rule or --all, not both.\n'))

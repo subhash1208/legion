@@ -2,14 +2,14 @@
 import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
-from installer.command import SCRIPT_MARK
+from installer.command import SCRIPT_MARKS
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'session-rules.py'
 LENGTH_BUDGET = 5700  # characters of the installed start text without a profile, the budget test_session_rules also checks
 PLUGIN_ONLY_BUDGET = 6300  # the plugin-only text holds the installer path, whose length varies; Claude Code's hook limit is 10,000
-CLOUD_NOTE = "Legion's answers are not saved in this cloud session"
-BASH_LINE = 'Run `legion` commands with the Bash tool.'  # said exactly when Claude needs the legion function
+CLOUD_NOTE = "Solis's answers are not saved in this cloud session"
+BASH_LINE = 'Run `solis` commands with the Bash tool.'  # said exactly when Claude needs the solis function
 
 
 def installer_line():
@@ -23,22 +23,22 @@ class StartText(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        self.legion, self.bin, self.claude = tmp / 'legion', tmp / 'bin', tmp / 'claude'
+        self.solis, self.bin, self.claude = tmp / 'solis', tmp / 'bin', tmp / 'claude'
         self.envfile = tmp / 'env.sh'  # the file Claude sources at each Bash call
-        self.legion.mkdir()
+        self.solis.mkdir()
 
     def installed(self):
-        """The full setup: a legion command the installer wrote into the (temp) bin folder."""
+        """The full setup: a solis command the installer wrote into the (temp) bin folder."""
         self.bin.mkdir(parents=True, exist_ok=True)
-        for name in ('legion', 'legion.cmd'):  # legion.cmd is what Windows finds on PATH
-            (self.bin / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARK}\n', encoding='utf-8')
+        for name in ('solis', 'solis.cmd'):  # solis.cmd is what Windows finds on PATH
+            (self.bin / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARKS[0]}\n', encoding='utf-8')
             (self.bin / name).chmod(0o755)
 
     def start(self, remote=None, path=None, env_file=True):
         """The additionalContext of one SessionStart run. The developer's own cloud flag and env file never leak in."""
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}
-        env.update({'LEGION_HOME': str(self.legion), 'LEGION_BIN': str(self.bin), 'CLAUDE_CONFIG_DIR': str(self.claude),
-                    'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'})
+        env.update({'SOLIS_HOME': str(self.solis), 'SOLIS_BIN': str(self.bin), 'CLAUDE_CONFIG_DIR': str(self.claude),
+                    'CLAUDE_PROJECT_DIR': str(self.solis / 'project'), 'SOLIS_NO_UPDATE_CHECK': '1'})
         if env_file:
             env['CLAUDE_ENV_FILE'] = str(self.envfile)
         if remote is not None:
@@ -50,13 +50,13 @@ class StartText(unittest.TestCase):
         return json.loads(r.stdout)['hookSpecificOutput']['additionalContext']
 
     def profile(self, **data):
-        (self.legion / 'profile.json').write_text(json.dumps(data), encoding='utf-8')
+        (self.solis / 'profile.json').write_text(json.dumps(data), encoding='utf-8')
 
     def test_installed_on_path_gets_the_short_nudge_and_no_bash_line(self):
         self.installed()
         text = self.start(path=str(self.bin) + os.pathsep + os.environ.get('PATH', ''))
-        self.assertIn('Legion is not set up yet', text)
-        self.assertNotIn('Only the Legion plugin is installed', text)
+        self.assertIn('Solis is not set up yet', text)
+        self.assertNotIn('Only the Solis plugin is installed', text)
         self.assertNotIn(BASH_LINE, text)  # Claude finds the command on PATH, no function needed
         self.assertNotIn(CLOUD_NOTE, text)
 
@@ -68,7 +68,7 @@ class StartText(unittest.TestCase):
         self.profile(agent_name='Ava', address='boss', plan='pro', lite=False)
         self.assertIn(BASH_LINE, self.start(path=os.path.dirname(sys.executable)))
         self.assertIn(BASH_LINE, self.start(remote='true', path=os.path.dirname(sys.executable)))
-        (self.legion / 'profile.json').write_text('{bad', encoding='utf-8')
+        (self.solis / 'profile.json').write_text('{bad', encoding='utf-8')
         self.assertIn(BASH_LINE, self.start(path=os.path.dirname(sys.executable)))
         self.assertIn(BASH_LINE, self.start(remote='true', path=os.path.dirname(sys.executable)))
 
@@ -86,10 +86,10 @@ class StartText(unittest.TestCase):
 
     def test_plugin_only_names_the_installer_and_the_bash_tool(self):
         text = self.start()
-        self.assertIn('Legion is not set up yet', text)
-        self.assertIn('Tell the user once, in plain words: Only the Legion plugin is installed.', text)
+        self.assertIn('Solis is not set up yet', text)
+        self.assertIn('Tell the user once, in plain words: Only the Solis plugin is installed.', text)
         self.assertIn('To add it, they run this in their own terminal: ' + installer_line() + '.', text)
-        self.assertIn('Run `legion` commands with the Bash tool.', text)
+        self.assertIn('Run `solis` commands with the Bash tool.', text)
 
     def test_plugin_only_start_text_within_length_budget(self):
         self.assertLessEqual(len(self.start()), PLUGIN_ONLY_BUDGET)
@@ -98,38 +98,38 @@ class StartText(unittest.TestCase):
         text = self.start(remote='true')
         self.assertIn(CLOUD_NOTE, text)
         self.assertIn('docs/cloud.md', text)
-        self.assertNotIn('Legion is not set up yet', text)
+        self.assertNotIn('Solis is not set up yet', text)
 
     def test_cloud_wins_over_plugin_only(self):
         text = self.start(remote='true')
-        self.assertNotIn('Only the Legion plugin is installed', text)
+        self.assertNotIn('Only the Solis plugin is installed', text)
         self.assertNotIn(installer_line(), text)
 
     def test_cloud_with_the_full_setup_is_still_cloud(self):
         self.installed()
         text = self.start(remote='true')
         self.assertIn(CLOUD_NOTE, text)
-        self.assertNotIn('Legion is not set up yet', text)
+        self.assertNotIn('Solis is not set up yet', text)
 
     def test_only_the_exact_value_true_is_cloud(self):
         for remote in ('false', '1', 'TRUE', ''):
             text = self.start(remote=remote)
-            self.assertIn('Legion is not set up yet', text, remote)
+            self.assertIn('Solis is not set up yet', text, remote)
             self.assertNotIn(CLOUD_NOTE, text, remote)
 
     def test_broken_profile_says_it_could_not_be_read(self):
-        (self.legion / 'profile.json').write_text('{bad', encoding='utf-8')
+        (self.solis / 'profile.json').write_text('{bad', encoding='utf-8')
         text = self.start()
-        self.assertIn('The Legion profile could not be read.', text)
-        self.assertNotIn('Legion is not set up yet', text)
-        self.assertNotIn('Only the Legion plugin is installed', text)
+        self.assertIn('The Solis profile could not be read.', text)
+        self.assertNotIn('Solis is not set up yet', text)
+        self.assertNotIn('Only the Solis plugin is installed', text)
 
     def test_with_profile_gives_identity_and_no_setup_lines(self):
         self.profile(agent_name='Ava', user_name='Sam', address='boss', plan='pro', lite=False)
         text = self.start()
         self.assertIn("Your name is Ava. The user's name is Sam. Call the user boss.", text)
-        self.assertNotIn('Legion is not set up yet', text)
-        self.assertNotIn('Only the Legion plugin is installed', text)
+        self.assertNotIn('Solis is not set up yet', text)
+        self.assertNotIn('Only the Solis plugin is installed', text)
 
     def test_with_profile_in_cloud_keeps_identity_and_no_cloud_note(self):
         self.profile(agent_name='Ava', address='boss', plan='pro', lite=False)

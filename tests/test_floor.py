@@ -1,5 +1,6 @@
-import json, re, tempfile, unittest
+import json, os, re, tempfile, unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from unittest import mock
 
 from installer import floor
 from installer.runner import Result, Runner
@@ -35,7 +36,7 @@ class PyRunner(Runner):
 
 
 def env_of(home: Path) -> dict:
-    return {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': str(home.parent / 'legion')}
+    return {'CLAUDE_CONFIG_DIR': str(home), 'SOLIS_HOME': str(home.parent / 'solis')}
 
 
 def ctx(home: Path, dry_run=False, runner=None, env=None) -> Context:
@@ -58,8 +59,8 @@ class FloorData(unittest.TestCase):
         self.assertTrue(any(r.startswith('Edit(') and 'settings*.json' in r for r in weak))
         self.assertTrue(any('--dangerously-skip-permissions' in r for r in weak))
         # Edit rules cover Write and shell redirects/tee (docs); a Write(path) rule would never match
-        self.assertTrue(any(r.startswith('Edit(') and r.endswith('.legion/security.json)') for r in weak))
-        self.assertIn('Edit(~/.legion/python)', weak)
+        self.assertTrue(any(r.startswith('Edit(') and r.endswith('.solis/security.json)') for r in weak))
+        self.assertIn('Edit(~/.solis/python)', weak)
 
     def test_secret_rules_block_env_but_not_example(self):
         res = [glob_re(r[5:-1]) for r in floor.load_floor()['secrets'] if r.startswith('Read(')]
@@ -144,7 +145,7 @@ class StepTests(unittest.TestCase):
         self.home = Path(self._t.name) / 'claude'
         self.home.mkdir()
         self.f = self.home / 'settings.json'
-        self.bak = self.home / 'settings.json.legion-backup'
+        self.bak = self.home / 'settings.json.solis-backup'
 
     def test_step_creates_missing_file(self):
         o = floor.step_floor(ctx(self.home))
@@ -223,7 +224,7 @@ class StepTests(unittest.TestCase):
         self.assertFalse(self.bak.exists())
 
     def test_step_writes_the_python_pin_once(self):
-        pin = self.home.parent / 'legion' / 'python'
+        pin = self.home.parent / 'solis' / 'python'
         self.assertIs(floor.step_floor(ctx(self.home)).status, Status.DONE)
         self.assertEqual(pin.read_bytes(), (PIN + '\n').encode())
         before = (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns)
@@ -232,7 +233,7 @@ class StepTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in pin.parent.iterdir()), ['installed.json', 'python'])  # no temp file left
 
     def test_step_rewrites_a_stale_pin(self):
-        pin = self.home.parent / 'legion' / 'python'
+        pin = self.home.parent / 'solis' / 'python'
         pin.parent.mkdir(); pin.write_text('C:/Old/python.exe\n')
         floor.step_floor(ctx(self.home))
         self.assertEqual(pin.read_text(), PIN + '\n')
@@ -240,33 +241,33 @@ class StepTests(unittest.TestCase):
     def test_step_dry_run_writes_no_pin(self):
         o = floor.step_floor(ctx(self.home, dry_run=True))
         self.assertIn('Would', o.message)
-        self.assertFalse((self.home.parent / 'legion').exists())
+        self.assertFalse((self.home.parent / 'solis').exists())
         self.assertFalse(self.f.exists())
 
     def test_pin_only_change_is_reported_when_rules_are_in_place(self):
         floor.step_floor(ctx(self.home))
-        (self.home.parent / 'legion' / 'python').unlink()
+        (self.home.parent / 'solis' / 'python').unlink()
         o = floor.step_floor(ctx(self.home))
         self.assertIs(o.status, Status.DONE)
-        self.assertTrue((self.home.parent / 'legion' / 'python').exists())
+        self.assertTrue((self.home.parent / 'solis' / 'python').exists())
 
     def test_pin_that_does_not_run_is_a_problem_and_not_written(self):
         for runner in (PyRunner(pinned_version='Python 3.8.0'), PyRunner(exe='python'), PyRunner(version='Python 3.8.0')):
             o = floor.step_floor(ctx(self.home, runner=runner))
             self.assertIs(o.status, Status.FAILED)
             self.assertIn('3.9', o.message)
-            self.assertFalse((self.home.parent / 'legion' / 'python').exists())
+            self.assertFalse((self.home.parent / 'solis' / 'python').exists())
 
     def test_write_json_atomic_leaves_no_temp_files(self):
         floor.write_json_atomic(self.home / 'sub' / 'x.json', {'a': 1})
         self.assertEqual([p.name for p in (self.home / 'sub').iterdir()], ['x.json'])
 
     def test_custom_folders_get_edit_rules(self):
-        legion = Path(self._t.name) / 'my legion'
-        c = ctx(self.home, env={'CLAUDE_CONFIG_DIR': str(self.home), 'LEGION_HOME': str(legion)})
+        solis = Path(self._t.name) / 'my solis'
+        c = ctx(self.home, env={'CLAUDE_CONFIG_DIR': str(self.home), 'SOLIS_HOME': str(solis)})
         floor.step_floor(c)
         deny = json.loads(self.f.read_text('utf-8'))['permissions']['deny']
-        a, b = floor.abs_rule(self.home / 'settings*.json'), floor.abs_rule(legion / 'security.json')
+        a, b = floor.abs_rule(self.home / 'settings*.json'), floor.abs_rule(solis / 'security.json')
         self.assertIn(a, deny); self.assertIn(b, deny)
         self.assertTrue(a.startswith('Edit(//') and b.startswith('Edit(//'))
         self.assertNotIn('\\', a + b)
@@ -274,11 +275,13 @@ class StepTests(unittest.TestCase):
         self.assertEqual(json.loads(self.f.read_text('utf-8'))['permissions']['deny'], deny)
 
     def test_default_folders_add_no_extra_rules(self):
-        self.assertEqual(floor.custom_rules({}), [])
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'USERPROFILE': home, 'HOME': home}):
+            self.assertEqual(floor.custom_rules({}), [])
+            self.assertEqual(floor.custom_rules({'SOLIS_HOME': str(Path(home) / '.solis')}), [])
 
     def test_abs_rule_windows_form(self):
         self.assertEqual(floor.abs_rule(PureWindowsPath(r'D:\x y\z') / 'security.json'), 'Edit(//d/x y/z/security.json)')
-        self.assertEqual(floor.abs_rule(PurePosixPath('/home/a/.legion/security.json')), 'Edit(//home/a/.legion/security.json)')
+        self.assertEqual(floor.abs_rule(PurePosixPath('/home/a/.solis/security.json')), 'Edit(//home/a/.solis/security.json)')
 
     def test_step_registered_shape(self):
         self.assertEqual((floor.STEP.key, floor.STEP.mandatory), ('floor', True))

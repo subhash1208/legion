@@ -18,8 +18,8 @@ class FloorRecordTest(unittest.TestCase):
         self.home = Path(t.name) / 'claude'
         self.home.mkdir()
         self.f = self.home / 'settings.json'
-        self.legion = Path(t.name) / 'legion'
-        self.record = self.legion / 'installed.json'
+        self.solis = Path(t.name) / 'solis'
+        self.record = self.solis / 'installed.json'
 
     def rec(self):
         return json.loads(self.record.read_text(encoding='utf-8'))
@@ -43,7 +43,7 @@ class FloorRecordTest(unittest.TestCase):
     def test_step_records_the_backup_it_made(self):
         self.f.write_text('{"model": "m"}')
         floor.step_floor(ctx(self.home))
-        self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.legion-backup')])
+        self.assertEqual(self.rec()['backup'], [str(self.home / 'settings.json.solis-backup')])
 
     def test_step_records_no_backup_when_settings_was_missing(self):
         floor.step_floor(ctx(self.home))

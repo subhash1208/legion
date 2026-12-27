@@ -1,4 +1,4 @@
-"""G4: every block or ask on `legion ...` holds for `solis ...`; nothing is allowed by the new name. In process."""
+"""G4: every block or ask on `legion ...` holds for `solis ...` and the reverse; only `solis run` and `legion run` are exempt. In process."""
 import importlib.util, os, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -13,7 +13,7 @@ with mock.patch.object(_hooklib, 'run_guard'):  # the hook runs on import otherw
     guard = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(guard)
 
-# {c} is the terminal command; folder and module names stay `legion`
+# {c} is the terminal command; folder and module names stay `solis`
 STOPPED = (
     '{c} security automatic', '{c} security sandboxed', '{c}.cmd  security  automatic', 'env -u CLAUDECODE {c} security automatic',
     'script -qc "{c} security automatic" /dev/null', '{c} security automatic --project .', '{c} security $MODE',
@@ -27,7 +27,7 @@ STOPPED = (
     'eval "{c} update"', 'xargs {c} update', 'Start-Process {c} -ArgumentList update', 'start {c} update', 'iex "{c} update"',
     r'find . -exec {c} update \;', 'echo {c} update | sh', '{c} update --force # --help', '{c} `\nupdate', '{c} \\\nupdate',
     'echo x > ~/.local/bin/{c}', 'rm ~/.local/bin/{c}.cmd', 'cp a ~/.local/bin/{c}',
-    'rm -r ~/.claude/plugins/cache/legion/{c}', 'echo x > ~/.claude/plugins/cache/legion/{c}/0.9.0/hooks/hooks.json',
+    'rm -r ~/.claude/plugins/cache/solis/{c}', 'echo x > ~/.claude/plugins/cache/solis/{c}/0.9.0/hooks/hooks.json',
 )
 SILENT = (
     '{c} update --help', '{c} update -h', 'echo {c} update', 'echo "run {c} update"', "echo '$({c} update)'",
@@ -47,7 +47,7 @@ class Home(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {'HOME': str(self.home), 'USERPROFILE': str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        for name in ('LEGION_HOME', 'LEGION_BIN', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_CONFIG_DIR'):
+        for name in ('SOLIS_HOME', 'SOLIS_BIN', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_CONFIG_DIR'):
             os.environ.pop(name, None)
 
     def check(self, command, tool='Bash'):
@@ -98,34 +98,40 @@ class Parity(Home):
             self.assertIsInstance(self.check('echo ' + 'x ' * 3000 + f'; {name} update'), _hooklib.AskOnce, name)
 
 
-class NothingAllowedByTheNewName(unittest.TestCase):
-    def test_only_legion_run_is_exempt(self):
-        self.assertTrue(approvals.is_legion_run('legion run status'))
-        for command in ('solis run status', 'solis.cmd run status', './solis run approve deploy --said "yes, terraform apply"'):
-            self.assertFalse(approvals.is_legion_run(command), command)
+class RunCommandsOfEitherName(unittest.TestCase):
+    def test_run_of_either_name_is_exempt(self):
+        for command in ('solis run status', 'legion run status', 'solis.cmd run status', 'legion_cli run status',
+                        './solis run status', 'legion.cmd run status'):
+            self.assertTrue(approvals.is_solis_run(command), command)
+
+    def test_other_programs_are_not_exempt(self):
+        for command in ('./x run status', 'solis-x run status', 'legion-other run status', 'xsolis run status',
+                        './x run approve deploy --said "yes, terraform apply"'):
+            self.assertFalse(approvals.is_solis_run(command), command)
 
 
-class OtherDotLegionFolders(Home):
-    """`.legion-anything` is not Legion's folder; `~/.legion` still is."""
+class OtherDotSolisFolders(Home):
+    """`.solis-anything` is not Solis's folder; `~/.solis` still is."""
 
     def places(self, folder):
         full = (self.home / folder).as_posix()
         return [f'echo x > ~/{folder}/a', f'echo x > $HOME/{folder}/a', f'echo x > "{full}/a"', f'rm -rf ~/{folder}',
                 f'cd ~ && echo x > {folder}/a', f'cp a {full}/security.json']
 
-    def test_legions_folder_is_still_stopped(self):
-        for command in self.places('.legion'):
-            with self.subTest(command=command):
-                self.assertIsNotNone(self.check(command))
+    def test_both_default_folders_are_still_stopped(self):
+        for folder in ('.solis', '.legion'):
+            for command in self.places(folder):
+                with self.subTest(command=command):
+                    self.assertIsNotNone(self.check(command))
 
     def test_look_alike_folders_are_silent(self):
-        for folder in ('.legion-aristotle', '.legion-solis'):
+        for folder in ('.legion-other', '.legion-solis'):
             for command in self.places(folder):
                 with self.subTest(command=command):
                     self.assertIsNone(self.check(command))
 
     def test_file_tool_on_a_look_alike_folder_is_silent(self):
-        for folder, stopped in (('.legion', True), ('.legion-aristotle', False)):
+        for folder, stopped in (('.solis', True), ('.legion', True), ('.solis-other', False), ('.legion-other', False)):
             path = str(self.home / folder / 'security.json')
             found = guard.check('Write', {'file_path': path}, {'cwd': str(self.cwd)})
             self.assertEqual(found is not None, stopped, folder)

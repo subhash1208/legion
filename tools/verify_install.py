@@ -6,11 +6,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from installer import mcp as installer_mcp  # noqa: E402
-from installer.paths import legion_home  # noqa: E402
+from installer.paths import env_value, solis_home  # noqa: E402
 
 DATA = ROOT / 'installer' / 'data'
 INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "legion-verify", "version": "0"}}}
+    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "solis-verify", "version": "0"}}}
 
 
 def claude(*args: str) -> str:
@@ -54,8 +54,8 @@ def handshake(argv: list[str], env: dict[str, str], timeout: float = 60) -> bool
 
 
 def pinned_python_problem() -> str | None:
-    """The hooks run the Python named in <legion home>/python; it must exist and run as 3.9 or newer."""
-    home = Path(os.environ.get('LEGION_HOME') or Path.home() / '.legion')
+    """The hooks run the Python named in <solis home>/python; it must exist and run as 3.9 or newer."""
+    home = solis_home(os.environ)
     try: exe = (home / 'python').read_text(encoding='utf-8').strip()
     except OSError: return f'{home / "python"} is missing, so the hooks have no pinned Python.'
     try:
@@ -64,16 +64,16 @@ def pinned_python_problem() -> str | None:
     return None if r.returncode == 0 else f'the pinned Python {exe} does not run, or is older than 3.9.'
 
 
-def legion_command_problem() -> str | None:
-    """The terminal `legion` command runs, and the routed agents exist for the first session."""
-    bins = Path(os.environ.get('LEGION_BIN') or Path.home() / '.local' / 'bin')
-    shim = bins / ('legion.cmd' if os.name == 'nt' else 'legion')
-    if not shim.exists(): return f'the legion command was not written to {shim}.'
+def solis_command_problem() -> str | None:
+    """The terminal `solis` command runs, and the routed agents exist for the first session."""
+    bins = Path(env_value(os.environ, 'BIN') or Path.home() / '.local' / 'bin')
+    shim = bins / ('solis.cmd' if os.name == 'nt' else 'solis')
+    if not shim.exists(): return f'the solis command was not written to {shim}.'
     argv = ['cmd', '/c', str(shim), 'profile'] if os.name == 'nt' else ['sh', str(shim), 'profile']
     r = subprocess.run(argv, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
-    if 'No Legion profile yet' not in r.stdout: return f'`legion profile` did not run: {r.stdout}{r.stderr}'
+    if 'No Solis profile yet' not in r.stdout: return f'`solis profile` did not run: {r.stdout}{r.stderr}'
     claude_dir = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
-    if not (claude_dir / 'agents' / 'legion-reviewer.md').exists(): return "Legion's agents were not written."
+    if not (claude_dir / 'agents' / 'solis-reviewer.md').exists(): return "Solis's agents were not written."
     return None
 
 
@@ -89,8 +89,8 @@ def server_up(name: str, s: dict, listed: str) -> bool:
     if 'Not checked' not in line: return False
     if server_config_problem(name, s): return False
     node = shutil.which('node')
-    home = legion_home(os.environ)
-    env = {k: v.replace('{legion_home}', str(home)) for k, v in s.get('env', {}).items()}
+    home = solis_home(os.environ)
+    env = {k: v.replace('{solis_home}', str(home)) for k, v in s.get('env', {}).items()}
     return bool(node) and handshake([node, str(installer_mcp.entry_path(home, s['package'], s['entry']))], env)
 
 
@@ -101,7 +101,7 @@ def main() -> int:
     listed = claude('mcp', 'list')
     missing = [p for p in want if p not in have]
     down = [n for n in servers if not server_up(n, servers[n], listed)]
-    pin = pinned_python_problem() or legion_command_problem()
+    pin = pinned_python_problem() or solis_command_problem()
     if pin: print(f'WHAT: {pin}')
     bad = [p for n in servers if (p := server_config_problem(n, servers[n]))]
     for p in bad: print(f'WHAT: {p}')
@@ -110,7 +110,7 @@ def main() -> int:
     if missing or down or pin or bad:
         print(listed)
         return 1
-    print(f'install verified: {len(want)} plugins, {len(servers)} MCP servers connected, legion command runs')
+    print(f'install verified: {len(want)} plugins, {len(servers)} MCP servers connected, solis command runs')
     return 0
 
 

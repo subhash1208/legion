@@ -32,7 +32,7 @@ scopes:
   - feature
   - mvp
 inputs: Intent statement from intent-capture stage, market research from market-research stage (if executed)
-outputs: feasibility-assessment.md, constraint-register.md, raid-log.md, feasibility-questions.md under .legion/ideation/<slug>/
+outputs: feasibility-assessment.md, constraint-register.md, raid-log.md, feasibility-questions.md under .solis/ideation/<slug>/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -45,13 +45,13 @@ Lead: `architect`, with `compliance` for regulatory points and `aws-platform` on
 
 ### Step 1: Load Prior Context
 
-- Read the intent statement from `.legion/ideation/intent-capture/`
-- Read market research from `.legion/ideation/market-research/` (if it ran)
-- Read the project memory, `.legion/memory/project.md`, if it exists
+- Read the intent statement from `.solis/ideation/intent-capture/`
+- Read market research from `.solis/ideation/market-research/` (if it ran)
+- Read the project memory, `.solis/memory/project.md`, if it exists
 
 ### Step 2: Settle the Open Points
 
-Write `.legion/ideation/feasibility/feasibility-questions.md`. List each point below, the answer you can find in the code, the request or the earlier artifacts, and the assumption you make where you cannot find one:
+Write `.solis/ideation/feasibility/feasibility-questions.md`. List each point below, the answer you can find in the code, the request or the earlier artifacts, and the assumption you make where you cannot find one:
 - What existing systems must this work with?
 - Are there regulatory or compliance rules (PCI, HIPAA, SOC2, data residency)?
 - What is the team's tech stack and skill profile?
@@ -59,7 +59,7 @@ Write `.legion/ideation/feasibility/feasibility-questions.md`. List each point b
 - Are there organizational blockers (a change freeze, competing priorities)?
 - When the host is AWS: which AWS services and accounts are in use?
 
-The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `legion run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+The stage decides for itself and writes down what it assumed. It does not hand the user a questionnaire. Only a problem it cannot infer, a budget, a stack choice, or a security choice goes to the user, through `solis run wait "<question>"`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 ### Step 3: Analyze
 
@@ -67,13 +67,13 @@ Check the assumptions for contradictions and for vagueness ("probably", "mix of"
 
 ### Step 4: Write the Artifacts
 
-Under `.legion/ideation/feasibility/`:
+Under `.solis/ideation/feasibility/`:
 - `feasibility-assessment.md`: technical viability and risk analysis
 - `constraint-register.md`: technical, organizational and regulatory constraints
 - `raid-log.md`: Risks, Assumptions, Issues, Dependencies
 
-Ask `legion-compliance` to scan for regulatory requirements. When the host is AWS, ask `legion-aws-platform` to assess the AWS landscape. Merge what they return into the artifacts.
+Ask `solis-compliance` to scan for regulatory requirements. When the host is AWS, ask `solis-aws-platform` to assess the AWS landscape. Merge what they return into the artifacts.
 
 ### Last Step: Finish
 
-Show the user a one-line summary of what was decided. Then run `legion run done feasibility`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary of what was decided. Then run `solis run done feasibility`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

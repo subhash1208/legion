@@ -7,16 +7,16 @@ sys.path.insert(0, str(ROOT / 'hooks'))
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 import _askbox  # noqa: E402
-from hookenv import TEST_LEGION_HOME, hook_env  # noqa: E402
+from hookenv import TEST_SOLIS_HOME, hook_env  # noqa: E402
 from engine import asks  # noqa: E402
-from installer import legion_cli  # noqa: E402
+from installer import solis_cli  # noqa: E402
 
 LONG = 'git log ' + 'x' * 100000  # longer than the guard checks: run-guard asks for it, whatever it says
 
 
 def hook(name, payload, home, project):
-    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME', 'CLAUDE_PROJECT_DIR')}
-    env.update(LEGION_HOME=str(home), CLAUDE_PROJECT_DIR=str(project))
+    env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'SOLIS_HOME', 'CLAUDE_PROJECT_DIR')}
+    env.update(SOLIS_HOME=str(home), CLAUDE_PROJECT_DIR=str(project))
     return subprocess.run([sys.executable, '-B', str(ROOT / 'hooks' / f'{name}.py')], input=json.dumps(payload).encode(),
                           capture_output=True, timeout=120, env=env)
 
@@ -88,16 +88,16 @@ class Box(unittest.TestCase):
 
     def test_single_command_shape(self):
         box = _askbox.ask_box(self.record('Bash', 'git log --oneline'))
-        self.assertEqual([q['header'] for q in box['questions']], ['Legion ab12', 'Rule', 'Where'])
+        self.assertEqual([q['header'] for q in box['questions']], ['Solis ab12', 'Rule', 'Where'])
         self.assertEqual(self.labels(box, 0), ['Run once', 'Always allow', "Don't run"])
         self.assertEqual(self.labels(box, 1), ['This exact command', 'Subcommand', 'Base command'])
         self.assertEqual(self.labels(box, 2), ['This project', 'All projects', 'This session'])
-        self.assertTrue(box['questions'][0]['question'].startswith('Legion check: test. Run this? git log'))
+        self.assertTrue(box['questions'][0]['question'].startswith('Solis check: test. Run this? git log'))
         self.assertNotIn('answers', box)
 
     def test_two_parts_get_one_question_each(self):
         box = _askbox.ask_box(self.record('Bash', 'git log | grep x'))
-        self.assertEqual([q['header'] for q in box['questions']], ['Legion ab12', 'Part 1', 'Part 2', 'Where'])
+        self.assertEqual([q['header'] for q in box['questions']], ['Solis ab12', 'Part 1', 'Part 2', 'Where'])
         self.assertEqual(self.labels(box, 1), ['Exact', 'Subcommand', 'Base command'])
         self.assertEqual(box['questions'][1]['question'], 'Which rule for part 1: git log?')
         self.assertEqual(self.labels(box, 2), ['Exact', 'Subcommand', 'Base command'])
@@ -166,7 +166,7 @@ class Asks(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         record = self.pending()  # the pending record of this very call
         canonical = json.dumps(_askbox.ask_box(record), separators=(',', ':'), ensure_ascii=False)
-        self.assertIn(b'Legion check: Legion cannot check this command', result.stderr)
+        self.assertIn(b'Solis check: Solis cannot check this command', result.stderr)
         self.assertIn(canonical.encode(), result.stderr)
 
     def test_pre_rejects_changed_question_and_answers(self):
@@ -181,23 +181,30 @@ class Asks(unittest.TestCase):
         filled = {**box, 'answers': {'x': 'y'}}
         self.assertEqual(hook('ask-box', {**pre, 'tool_input': filled}, self.home, self.project).returncode, 2)
 
-    def test_run_once_is_valid_for_two_minutes_for_every_guard(self):
+    def records(self):
+        return [json.loads(p.read_text(encoding='utf-8')) for p in (self.home / 'asks').glob('*.json') if not p.name.startswith('once-')]
+
+    def test_run_once_covers_only_its_own_reason_each_needs_its_own_yes(self):
         xargs = 'ls | xargs rm -rf ' + 'x' * 100000  # run-guard and safety-guard both ask about this one
-        record = self.ask_first_command(xargs)
-        self.assertEqual(self.answer(record, {self.questions(record)[0]: 'Run once'}).returncode, 0)
+        first = self.ask_first_command(xargs)
+        self.assertEqual(self.answer(first, {self.questions(first)[0]: 'Run once'}).returncode, 0)
         self.assertEqual(self.guard(xargs).returncode, 0)
         self.assertEqual(self.guard(xargs).returncode, 0)  # the token is not used up by the first pass
+        self.assertEqual(hook('safety-guard', bash(xargs, self.project), self.home, self.project).returncode, 2)
+        second = next(r for r in self.records() if r['reason'] != first['reason'])
+        self.assertEqual(self.answer(second, {self.questions(second)[0]: 'Run once'}).returncode, 0)
         self.assertEqual(hook('safety-guard', bash(xargs, self.project), self.home, self.project).returncode, 0)
 
     def test_run_once_asks_again_after_two_minutes(self):
-        target = LONG
+        record = self.ask_first()
+        reason = record['reason']
         stale = (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=3)).isoformat()
         with mock.patch.object(asks, 'now_iso', return_value=stale):
-            asks.make_once(self.home, self.key, target)
+            asks.make_once(self.home, self.key, LONG, reason)
         self.assertEqual(self.guard().returncode, 2)
-        self.assertFalse(asks.once_path(self.home, self.key, target).exists())  # expired and cleaned up
+        self.assertFalse(asks.once_path(self.home, self.key, LONG, reason).exists())  # expired and cleaned up
         with mock.patch.object(asks, 'now_iso', return_value=(datetime.datetime.now().astimezone() - datetime.timedelta(minutes=1)).isoformat()):
-            asks.make_once(self.home, self.key, target)
+            asks.make_once(self.home, self.key, LONG, reason)
         self.assertEqual(self.guard().returncode, 0)
 
     def test_approved_call_says_allow_so_claude_does_not_ask_again(self):
@@ -264,7 +271,7 @@ class Asks(unittest.TestCase):
         """What the guard checks: True when a saved rule or a once-token lets the command run."""
         key = project or self.key
         return (_askbox.approved(asks.read_store(self.home), key, session, 'Bash', command)
-                or asks.take_once(self.home, key, command))
+                or asks.take_once(self.home, key, command, 'test'))  # the reason short_ask writes
 
     def test_session_scope_only_for_its_session(self):
         record = self.short_ask('git log -5')
@@ -286,11 +293,11 @@ class Asks(unittest.TestCase):
         q = self.questions(record)
         self.assertEqual(len(q), 4)  # run question, Part 1, Part 2, Where
         result = self.answer(record, {q[0]: 'Always allow', q[1]: 'Subcommand', q[2]: 'Base command', q[3]: 'This project'})
-        self.assertIn(b'Legion check: more parts to choose. Call AskUserQuestion with exactly this input, unchanged:', result.stdout)
+        self.assertIn(b'Solis check: more parts to choose. Call AskUserQuestion with exactly this input, unchanged:', result.stdout)
         progress = self.pending()  # kept for the second box, nothing saved yet
         box2 = _askbox.ask_box(progress)['questions']
         self.assertEqual([x['question'] for x in box2], ['Which rule for part 3: ls -l?'])
-        self.assertEqual(box2[0]['header'], f"Legion {progress['id']}")
+        self.assertEqual(box2[0]['header'], f"Solis {progress['id']}")
         self.answer(progress, {box2[0]['question']: 'Base command'})
         self.assertTrue(self.allowed(trio))
         self.assertTrue(self.allowed('git log -5; grep bar; ls -a'))
@@ -303,7 +310,7 @@ class Asks(unittest.TestCase):
         self.answer(record, {q[0]: 'Always allow', q[1]: 'Base command', q[2]: 'Base command', q[3]: 'This project'})
         progress = self.pending()
         box2 = _askbox.ask_box(progress)['questions']
-        self.assertEqual([x['header'] for x in box2], [f"Legion {progress['id']}", 'Part 4', 'Part 5'])
+        self.assertEqual([x['header'] for x in box2], [f"Solis {progress['id']}", 'Part 4', 'Part 5'])
         self.answer(progress, {x['question']: 'Base command' for x in box2})
         self.assertTrue(self.allowed(penta))
         self.assertTrue(self.allowed('git status; cat b.txt; echo yo; ls -a; grep q'))
@@ -346,7 +353,7 @@ class Asks(unittest.TestCase):
         self.assertEqual(len(q), 1)
         self.answer(record, {q[0]: 'Run once'})
         self.assertEqual(self.guard().returncode, 0)
-        once = asks.once_path(self.home, self.key, LONG)
+        once = asks.once_path(self.home, self.key, LONG, record['reason'])
         stale = {'created': (datetime.datetime.now().astimezone() - datetime.timedelta(minutes=3)).isoformat()}
         once.write_text(json.dumps(stale), encoding='utf-8')
         self.assertEqual(self.guard().returncode, 2)
@@ -367,18 +374,18 @@ class Asks(unittest.TestCase):
     def test_forget_clears_this_project(self):
         asks.save(self.home, 'project', self.key, '', exact=[LONG], patterns=['git *'])
         out = io.StringIO()
-        env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        env = {'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
         with contextlib.redirect_stdout(out):
-            code = legion_cli.main(['security', 'forget'], env=env, stdin=io.StringIO(''))
+            code = solis_cli.main(['security', 'forget'], env=env, stdin=io.StringIO(''))
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().strip(), 'Forgot 2 remembered approvals for this project.')
         self.assertEqual(self.guard().returncode, 2)
 
     def rules(self):
         out = io.StringIO()
-        env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        env = {'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
         with contextlib.redirect_stdout(out):
-            code = legion_cli.main(['security', 'rules'], env=env, stdin=io.StringIO(''))
+            code = solis_cli.main(['security', 'rules'], env=env, stdin=io.StringIO(''))
         self.assertEqual(code, 0)
         return out.getvalue().strip()
 
@@ -389,8 +396,8 @@ class Asks(unittest.TestCase):
         self.assertEqual(lines[1:4], ['  1. exact: git log -5', '  2. rule: git *', '  3. exact part: grep foo'])
         self.assertIn('All projects:', lines)
         self.assertIn('Sessions: 0 with saved rules', lines)
-        self.assertEqual(lines[-1], "To clear one: legion security forget <number or rule>. All of this project's: "
-                                    "legion security forget. Everything: legion security forget --all.")
+        self.assertEqual(lines[-1], "To clear one: solis security forget <number or rule>. All of this project's: "
+                                    "solis security forget. Everything: solis security forget --all.")
 
     def test_security_rules_empty_says_none_saved(self):
         self.assertEqual(self.rules(), 'None saved.')
@@ -398,18 +405,18 @@ class Asks(unittest.TestCase):
 
 class Isolation(unittest.TestCase):
     def test_hook_env_points_asks_at_a_test_folder(self):
-        self.assertNotEqual(Path(hook_env()['LEGION_HOME']).resolve(), (Path.home() / '.legion').resolve())
+        self.assertNotEqual(Path(hook_env()['SOLIS_HOME']).resolve(), (Path.home() / '.solis').resolve())
 
     def test_guard_ask_with_the_default_env_never_writes_the_real_folder(self):
-        real = Path.home() / '.legion' / 'asks'
+        real = Path.home() / '.solis' / 'asks'
         before = sorted(os.listdir(real)) if real.is_dir() else []
         with tempfile.TemporaryDirectory() as tmp:
-            env = hook_env()  # the shared default: no LEGION_HOME passed by the test
+            env = hook_env()  # the shared default: no SOLIS_HOME passed by the test
             env.pop('CLAUDE_PROJECT_DIR', None)
             result = subprocess.run([sys.executable, '-B', str(ROOT / 'hooks' / 'run-guard.py')],
                                     input=json.dumps(bash(LONG, Path(tmp))).encode(), capture_output=True, timeout=120, env=env)
         self.assertEqual(result.returncode, 2, result.stderr)  # it asked, so a pending file was written somewhere
-        self.assertTrue(any(TEST_LEGION_HOME.joinpath('asks').glob('*.json')))
+        self.assertTrue(any(TEST_SOLIS_HOME.joinpath('asks').glob('*.json')))
         self.assertEqual(sorted(os.listdir(real)) if real.is_dir() else [], before)
 
 

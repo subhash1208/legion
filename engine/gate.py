@@ -2,7 +2,7 @@
 import json, re
 from pathlib import Path
 
-from engine import deploy, graph
+from engine import deploy, graph, state
 from engine.skill_install import skill_problems
 
 PLACEHOLDER = re.compile(r'\b(TODO|TBD|FIXME|XXX)\b')
@@ -79,7 +79,7 @@ def _check_one(path, rel, name, lifecycle):
         try:
             wanted = re.findall(r'^## (.*)$', template.read_text(encoding='utf-8-sig'), re.M)
         except (UnicodeDecodeError, OSError):
-            return problems + [f'The template {template.name} in the lifecycle templates could not be read. Reinstall Legion.']
+            return problems + [f'The template {template.name} in the lifecycle templates could not be read. Reinstall Solis.']
         for h in wanted:
             if next(iter(_headings('## ' + h))) not in have:
                 problems.append(f'{rel} is missing the section "{h.strip()}".')
@@ -196,7 +196,7 @@ def check(project, stage, lifecycle) -> list:
     problems = []
     for names, required in ((stage.produces, True), (stage.optional_produces, False)):
         for name in names:
-            rel = f'.legion/{stage.phase}/{stage.slug}/{graph.artifact_file(name)}'
+            rel = f'{state.folder_name(project)}/{stage.phase}/{stage.slug}/{graph.artifact_file(name)}'
             path = Path(project) / rel
             if path.is_file():
                 found = _check_one(path, rel, name, lifecycle)

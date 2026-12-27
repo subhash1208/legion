@@ -47,7 +47,7 @@ class Printable(unittest.TestCase):
 class Question(unittest.TestCase):
     def test_shell_question_has_the_fence_and_the_reply_line(self):
         self.assertEqual(_chat_yes.question('abcd', 'why', 'Bash', 'ls'),
-                         'Legion check abcd: why. The command:\n```\nls\n```\nReply yes abcd to run it once, or no to skip it.')
+                         'Solis check abcd: why. The command:\n```\nls\n```\nReply yes abcd to run it once, or no to skip it.')
 
     def test_file_or_mcp_call_says_call(self):
         for tool in ('Write', 'mcp__x__y'):

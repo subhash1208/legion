@@ -36,8 +36,8 @@ class InstallClaudeCodePs1(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def isolated(self):
-        return {'LEGION_HOME': str(self.tmp / 'legion'), 'CLAUDE_CONFIG_DIR': str(self.tmp / 'claude'),
-                'LEGION_BIN': str(self.tmp / 'bin'), 'USERPROFILE': str(self.tmp)}
+        return {'SOLIS_HOME': str(self.tmp / 'solis'), 'CLAUDE_CONFIG_DIR': str(self.tmp / 'claude'),
+                'SOLIS_BIN': str(self.tmp / 'bin'), 'USERPROFILE': str(self.tmp)}
 
     def installer_args(self):
         f = self.tmp / 'args.txt'
@@ -47,7 +47,7 @@ class InstallClaudeCodePs1(unittest.TestCase):
         """Dot-source install.ps1 for its functions only, then run body."""
         f = self.tmp / 'drv.ps1'
         f.write_text(". '%s' -TestOnly\n" % SCRIPT + body, encoding='ascii')
-        r = ps(['-File', str(f)], {'LEGION_FAKE_MISSING': 'claude', **self.isolated()})
+        r = ps(['-File', str(f)], {'SOLIS_FAKE_MISSING': 'claude', **self.isolated()})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
 
@@ -60,7 +60,7 @@ class InstallClaudeCodePs1(unittest.TestCase):
         copy = self.tmp / 'run' / 'install.ps1'
         copy.parent.mkdir(exist_ok=True)
         copy.write_bytes(SCRIPT.read_bytes().replace(MARKER, stubs.encode('ascii') + b'\n' + MARKER))
-        return ps(['-File', str(copy), '-Yes'], {'LEGION_FAKE_MISSING': missing, **self.isolated()})
+        return ps(['-File', str(copy), '-Yes'], {'SOLIS_FAKE_MISSING': missing, **self.isolated()})
 
     def test_official_installer_output_is_not_the_return_value(self):
         out = self.driver(official(0) + "$r = Install-ClaudeCode\n'count=' + @($r).Count\n'value=' + $r\n"

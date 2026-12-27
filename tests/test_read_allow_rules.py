@@ -30,7 +30,7 @@ class ReadAllowRules(Base):
     def decision(self, result):
         if result.returncode == 0 and result.stdout == b'':
             return 'allow'
-        return 'ask' if b'Legion check:' in result.stderr else 'block'
+        return 'ask' if b'Solis check:' in result.stderr else 'block'
 
 
 if __name__ == '__main__':

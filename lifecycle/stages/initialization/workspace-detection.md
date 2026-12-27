@@ -39,7 +39,7 @@ Decide whether this is a greenfield project (nothing built yet) or a brownfield 
 
 ### Step 1: Scan the Workspace
 
-Look at the top-level files and the usual source folders (`src/`, `app/`, `lib/`, `pages/`, `components/`, `tests/`). Skip `node_modules/`, `.git/`, `dist/`, `build/`, `.next/`, `target/`, `vendor/`, `.legion/`, and the assistant's own folders (`.claude/` and similar).
+Look at the top-level files and the usual source folders (`src/`, `app/`, `lib/`, `pages/`, `components/`, `tests/`). Skip `node_modules/`, `.git/`, `dist/`, `build/`, `.next/`, `target/`, `vendor/`, `.solis/`, and the assistant's own folders (`.claude/` and similar).
 
 Look for:
 - Folder structure, top level and key subfolders
@@ -68,7 +68,7 @@ If nothing shows at the top level, look up to three levels down in container fol
 - No package manifest, or one with only scaffolding and dev tooling
 - No application source folders
 
-These do not make a project brownfield: a README, `.gitignore`, a LICENSE, editor config, empty folders, CI boilerplate without application code, and Legion's own `.legion/` folder.
+These do not make a project brownfield: a README, `.gitignore`, a LICENSE, editor config, empty folders, CI boilerplate without application code, and Solis's own `.solis/` folder.
 
 ### Step 3: Respect the User's Word
 
@@ -76,7 +76,7 @@ If the user has said in their own words that this is existing code, or that it i
 
 ### Step 4: Note the Technology
 
-Write down the languages (main and secondary), frameworks, build tools and package managers, and test setup (frameworks, runners, coverage tools). Later stages read this from the conductor's summary and from `.legion/inception/reverse-engineering/` when it exists.
+Write down the languages (main and secondary), frameworks, build tools and package managers, and test setup (frameworks, runners, coverage tools). Later stages read this from the conductor's summary and from `.solis/inception/reverse-engineering/` when it exists.
 
 ### Step 5: Submodule Warning
 
@@ -88,4 +88,4 @@ Write `workspace-detection.md` (its path is in the stage's `Writes` line). Its f
 
 ### Step 7: Continue
 
-State the result in one line, for example "Existing code found: TypeScript, Next.js, Jest." Then continue with `legion run done workspace-detection`. This stage has no approval.
+State the result in one line, for example "Existing code found: TypeScript, Next.js, Jest." Then continue with `solis run done workspace-detection`. This stage has no approval.

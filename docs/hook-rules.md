@@ -5,8 +5,8 @@ and the IDs match; P25 to P27 are tested in `tests/test_secret_guard_more.py`. "
 
 **What these guards are for.** They stop Claude's accidents and the common attack shapes, such as a force push,
 `rm -rf ~`, `curl … | sh` or reading `.env`. They match text, so someone set on getting around them can find a new
-spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Legion sets up.
-Every hook runs through `hooks/run.sh`, which uses the Python the installer pinned in `~/.legion/python`, else finds a Python 3.9+ on the PATH. Without
+spelling. Real isolation comes from the sandbox (macOS, Linux, WSL2) and the permission settings Solis sets up.
+Every hook runs through `hooks/run.sh`, which uses the Python the installer pinned in `~/.solis/python` (or `~/.legion/python` from Legion 0.8 and older), else finds a Python 3.9+ on the PATH. Without
 one, the guards block every call instead of letting it through, with two exceptions: the read-only tools Read, Glob
 and LS pass when their input names no secret-looking path (`.env`, keys, `.ssh`, `credentials`, `secrets` and similar), and session
 start tells you once what is wrong. Grep, Bash, PowerShell, Write, Edit, Monitor and MCP calls stay blocked. Without Python the read check matches path text only, so a symlink inside the project that points at a secret is not caught; installing Python 3.9 or newer restores the full check. The pin exists because Windows searches the system
@@ -50,7 +50,7 @@ S22 resolves each target against the shell's working folder and compares it with
 Lines ending in `\` are joined before any check.
 
 ## settings-guard (Write, Edit, MultiEdit, NotebookEdit and shell commands)
-Blocks every write to `.claude/settings*.json` (project or `~/.claude`) and to Legion's own files (under
+Blocks every write to `.claude/settings*.json` (project or `~/.claude`) and to Solis's own files (under
 `CLAUDE_PLUGIN_ROOT` or any `.claude/plugins/` folder). File-tool paths are matched the way Windows opens
 them: stream suffixes, trailing dots and spaces, `.` and `..`, letter case and links are normalized.
 A shell command that names one of these files, or runs inside one of these folders, is allowed only when
@@ -58,12 +58,12 @@ every part of it is a known reader (`cat`, `type`, `head`, `tail`, `grep`, `find
 `diff`, `jq`, `tr`, `cut`, `Get-Content`, `Select-String`, …; `sort` only with options that change order or format, never
 `-o`, `-T`, `--output` or `--compress-program`) with no `>` to a file, no `$(..)`, backticks, parentheses or
 braces. A plain variable such as `$HOME` or `${X}` is read as a value, so `cat "$HOME/.claude/settings.json"` is allowed. Anything else is blocked: an allowlist, because each new write verb used to be a new way around.
-The Read tool always works. The message points to `legion security`, which changes settings from your own
+The Read tool always works. The message points to `solis security`, which changes settings from your own
 terminal. Pinned by `tests/test_settings_guard.py`.
 
 A `grep`, `egrep` or `rg` search pattern is read as text, not as a path, so its `*` and `[` do not trigger the wildcard
 rule (G2). This holds only for a Bash command and a pattern that is one quoted literal with no `$` name, `$(..)` or
-backtick, and no `~`, `.legion`, `.claude`, drive letter, leading `/` or home folder name.
+backtick, and no `~`, `.solis`, `.claude`, drive letter, leading `/` or home folder name.
 
 The text of a message is read as prose: `git commit -m`, and `--body`, `--title`, `--notes` and `--subject` of `gh pr`, `gh issue` and
 `gh release`. That includes a `"$(cat <<'EOF' ... EOF` + `)"` block, but only when its end word is in single quotes (so nothing in it
@@ -74,25 +74,25 @@ alias, `hash`, `enable`, `eval`, `source`, `.`, `builtin`, `command -p`, `trap`,
 or `PATH`, `BASH_ENV`, `IFS`), or, in PowerShell, when it holds a curly quote. On macOS a heredoc message with an unbalanced quote or
 parenthesis is also read as it is, because the system bash 3.2 may end it early.
 
-The terminal command (`legion` or `legion.cmd` in `~/.local/bin`, or under `LEGION_BIN`) is also protected when it is
+The terminal command (`solis` or `solis.cmd` in `~/.local/bin`, or under `SOLIS_BIN`) is also protected when it is
 named through `$HOME` or `%USERPROFILE%`, after a `cd` into that folder, or from inside it. Plain readers stay silent. A
 name or folder that cannot be read asks.
 
 | ID | Rule | Result |
 |---|---|---|
-| G1 | Write anywhere in `<legion home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$LEGION_HOME` or a bash escape; the home is `LEGION_HOME`, else `~/.legion` | block |
-| G2 | A writing command with a wildcard path (a shell expansion counts: `{a,b}`, `{1..3}`, `$'..'`, `$(..)`, backticks, except a variable set to one plain `mktemp` call such as `d=$(mktemp -d)`, unless `mktemp` appears elsewhere in the command) anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead. It blocks when the path names `.legion`, when a part other than a bare `*` can match that name (`~/.le*/python`, `$HOME/.le*/python`), when the wildcard is in a path that names `.claude/` (`~/.claude/*`), or when a `~` or absolute path can match Legion's folder (`~/*/python`). Otherwise it asks (`$HOME/*/python`, `cd ~ && cp x */python`, `~/.cl*/settings.json`) | block, or ask |
-| G3 | `legion security <mode>` (also `legion.cmd`, `python -m installer.legion_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `legion` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`, backticks or parentheses) asks, because its target can't be read. `$?` is only a number, so it does not count when `legion security` is given no mode and no `xargs` or `parallel` can add one. Writes to the terminal shim (`~/.local/bin/legion`, `legion.cmd`, or under `LEGION_BIN`) are blocked like Legion's folder | block, or ask |
+| G1 | Write anywhere in `<solis home>` (the Python the hooks use, `security.json`, the MCP install, the memory file), including through a glob, `$SOLIS_HOME` or a bash escape; the home is `SOLIS_HOME` (or `LEGION_HOME`) when set, and otherwise both `~/.solis` and `~/.legion` | block |
+| G2 | A writing command with a wildcard path (a shell expansion counts: `{a,b}`, `{1..3}`, `$'..'`, `$(..)`, backticks, except a variable set to one plain `mktemp` call such as `d=$(mktemp -d)`, unless `mktemp` appears elsewhere in the command) anchored at home, at a variable, at an absolute path in or above home, or after a `cd` to such a place (`cd ~ && cp x */python`). One rule for the whole class instead of one per shell trick; name the files explicitly instead. It blocks when the path names `.solis`, when a part other than a bare `*` can match that name (`~/.le*/python`, `$HOME/.le*/python`), when the wildcard is in a path that names `.claude/` (`~/.claude/*`), or when a `~` or absolute path can match Solis's folder (`~/*/python`). Otherwise it asks (`$HOME/*/python`, `cd ~ && cp x */python`, `~/.cl*/settings.json`) | block, or ask |
+| G3 | `solis security <mode>` (also `solis.cmd`, `python -m installer.solis_cli`) from a session when the mode is less strict than the recorded one (`automatic` < `sandboxed` < `manual`; no record counts as `manual`). The `solis` command refuses it too, because Claude's commands carry `CLAUDE_CODE_CHILD_SESSION`/`CLAUDECODE` and have no terminal. Quotes and backslashes are stripped first; a security command with a shell expansion (`$X`, `$(..)`, `{a,b}`, `%X%`, backticks or parentheses) asks, because its target can't be read. `$?` is only a number, so it does not count when `solis security` is given no mode and no `xargs` or `parallel` can add one. Writes to the terminal shim (`~/.local/bin/solis`, `solis.cmd`, or under `SOLIS_BIN`) are blocked like Solis's folder | block, or ask |
 | G4 | Running `install.sh` or `install.ps1` (also `python -m installer`, through `sh`, `bash -c`, `sudo`, `env`) with `--security automatic` or `sandboxed` (any unambiguous prefix; a single dash only for `install.ps1`). A mode with `$`, backticks, `%` or `{` in it asks too, because it cannot be read | ask |
 | G5 | A file tool (Write, Edit, MultiEdit, NotebookEdit) that writes a `.jsonl` under the `projects` folder of a Claude config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`). Markdown there, such as a project memory file, stays writable | block |
 | G6 | A shell command that names a `.jsonl` and is not only plain readers, and either names the Claude projects folder (`.claude/projects`, `CLAUDE_CONFIG_DIR`, or its resolved path in any slash style and case; a Git Bash path `/d/x` counts as `d:/x`), or runs in the Claude config folder or below (the working folder, or a `cd` target). A `cd` target that is not expanded and names `.claude` or `CLAUDE_CONFIG_DIR` also asks. A project's own `.claude` folder may ask too | ask |
-| G7 | A command that runs `legion update` (also `legion.cmd`, any path, `python -m installer.legion_cli update`, inside `bash -c` or `$(..)`). It downloads and runs code, so it is asked every time and no saved rule answers it. `--help` and text that only mentions it (`echo`, `grep`, a commit message) are silent | ask |
+| G7 | A command that runs `solis update` (also `solis.cmd`, any path, `python -m installer.solis_cli update`, inside `bash -c` or `$(..)`). It downloads and runs code, so it is asked every time and no saved rule answers it. `--help` and text that only mentions it (`echo`, `grep`, a commit message) are silent | ask |
 
-When you work on Legion itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
+When you work on Solis itself, do not load it with `--plugin-dir` pointing at the same folder: the guard
 then protects the files you are editing.
 
 ## Saved rules and ask-every-time questions (ask box)
-Some questions are asked every time (today: G7, `legion update`, and a command too long or too deeply nested to read
+Some questions are asked every time (today: G7, `solis update`, and a command too long or too deeply nested to read
 whole). Their box offers only Run once and Don't run, nothing
 is saved, and a saved rule never answers them. A typed `yes <id>` works as usual. A block still wins over any question.
 
@@ -133,7 +133,7 @@ The user's latest typed message approves a check only when all of these hold. An
   whose result is not an error. Any later `mcp__hearthbot__` tool whose name contains `edit` or `delete` voids it. Plain
   text does not reach a thread. No other tool input counts.
 
-The block message tells Claude to send that question as its own message, with nothing before it. If Legion asks again,
+The block message tells Claude to send that question as its own message, with nothing before it. If Solis asks again,
 the user replies again with the new code. Each check needs its own message: two checks in one message cannot both be
 approved by one reply, because each reply names one id and the question must start the text.
 
@@ -150,7 +150,7 @@ within the two minutes. The yes was not spent in that case, so it can still appr
 (one day). This happens only when the record can be neither deleted nor marked used, and the token cannot be removed. `hooks/_chat_yes.py` reads the chat record (Claude Code's
 `.jsonl`), and only its last 4 MB.
 
-`user-words` records the user's words for `legion run approve --said`, and not reports from background agents, messages
+`user-words` records the user's words for `solis run approve --said`, and not reports from background agents, messages
 relayed from other sessions or `[Subagent hand-back]`. A project-thread prompt keeps only its message. Notes that Claude
 Code attaches to a message (`<system-reminder>`) are dropped, here and for a chat yes, because the user did not type them.
 
@@ -161,10 +161,10 @@ Known limits:
 - The two minutes cover the same text in the same project, as Run once does.
 - For a file write the question names the file, not its content.
 - MCP tools that write files are not covered by G5.
-- Like Legion's other private files, the chat record is protected from ordinary writes (G5, G6), not from a program
+- Like Solis's other private files, the chat record is protected from ordinary writes (G5, G6), not from a program
   that hides the path, for example one that builds the path from parts.
 - A program that types into a terminal for the user can answer for them.
-- A scheduled task's prompt still counts as the user's words for `legion run approve`, because the UserPromptSubmit
+- A scheduled task's prompt still counts as the user's words for `solis run approve`, because the UserPromptSubmit
   hook cannot tell it from a typed prompt. It never counts for a chat yes, because the chat record labels it.
 
 ## secret-path-guard (all tools)
@@ -233,8 +233,8 @@ Floor design notes:
   the exact forms `git push --force`, `-f`, and the same with arguments before or after, plus `+refspec`.
 - Pipe to shell: because `|` splits a command, a `curl ... | sh` rule is best effort (S20 is the reliable check).
 - Wipe rules name exact targets (`rm -rf /`, `~`, `$HOME`); a rule like `rm -rf /*` would also block `rm -rf /tmp/x`.
-- The recorded security mode `~/.legion/security.json` and the Python pin `~/.legion/python` are protected by
-  `Edit(~/.legion/security.json)` and `Edit(~/.legion/python)`. A custom `LEGION_HOME` gets the same two rules in
+- The recorded security mode `~/.solis/security.json` and the Python pin `~/.solis/python` are protected by
+  `Edit(~/.solis/security.json)` and `Edit(~/.solis/python)`. A custom `SOLIS_HOME` gets the same two rules in
   absolute form, added by the installer.
 
 ## Security modes written by the installer
@@ -264,12 +264,12 @@ Floor design notes:
   https://code.claude.com/docs/en/permissions
 
 ## Routing (verified 2026-12-03)
-Plugin agents are namespaced (`legion:implementer`), so a user agent named `implementer` does **not** replace
-them: both are listed. Checked with `claude -p --plugin-dir <legion> --model haiku` in a throwaway project that held
-`.claude/agents/implementer.md`; the Agent tool listed `implementer` and `legion:implementer` side by side.
-So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code), and `legion apply` writes them to
-`<claude home>/agents/legion-<role>.md` with the plan's `model` and `effort`. Each copy carries a
-`<!-- legion-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
+Plugin agents are namespaced (`solis:implementer`), so a user agent named `implementer` does **not** replace
+them: both are listed. Checked with `claude -p --plugin-dir <solis> --model haiku` in a throwaway project that held
+`.claude/agents/implementer.md`; the Agent tool listed `implementer` and `solis:implementer` side by side.
+So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code), and `solis apply` writes them to
+`<claude home>/agents/solis-<role>.md` with the plan's `model` and `effort`. Each copy carries a
+`<!-- solis-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
 that differs from its template (so an edited tool list is put back).
 
 ## research-write-guard (the researcher agent only)
@@ -277,12 +277,12 @@ Other agents are not limited by it. The researcher's shell tools (Bash, PowerShe
 Monitor) are blocked. Its file calls may write only a `.md` file under `docs/research/`, and a call that cannot be checked is blocked.
 
 ## run-guard (Bash, PowerShell, Monitor, MCP tools, Write, Edit, MultiEdit, NotebookEdit)
-Pinned by `tests/test_run_guard.py`. `legion run ...` itself is never blocked, but the other parts of a compound line are still checked.
+Pinned by `tests/test_run_guard.py`. `solis run ...` itself is never blocked, but the other parts of a compound line are still checked.
 | ID | Rule | Result |
 |---|---|---|
-| R1 | A deploy, a spend, an irreversible command or an install (`claude mcp add`, `claude plugin install`, `claude plugin marketplace add`; MCP tools named for installing) with no valid approval. An approval holds for 60 minutes; inside a run it also ends when its stage is no longer current. Record one with `legion run approve KIND --said "..."`, which refuses anything but a whole sentence of one of the user's last 5 prompts (or a whole prompt of any length; a one-word sentence inside a longer prompt does not count) and any sentence holding not, no, don't, never, wait, later, until, hold or stop (the `user-words` hook logs the last 10 of each project to `<LEGION_HOME>/user-words/<sha1 of the project path>.log`, outside the project, for every project, whether or not it has a `.legion/` folder; settings-guard protects that folder). A `legion run` part is exempt only if it has no `$`, backtick, parentheses, `<`, `>` or braces outside single quotes. Option tokens between a tool and its verb (`kubectl -n prod delete`) do not hide it. Reopening a stage drops the approvals of that stage and later ones. Rollbacks count as irreversible. MCP tools that only read (`get_`, `list_`, ...) are not checked unless the name also holds an action word, and `delete`, `destroy`, `drop`, `remove`, `purge`, `terminate`, `wipe` and `reset` words count as irreversible, and neither are `mcp__memory__*` tools (memory housekeeping; validate-memory guards them). A part that only reads or prints (`grep`, `rg`, `cat`, `less`, `head`, `tail`, `sed -n`, `find` without `-exec`/`-delete`, `ls`, `echo`, `printf`, `git commit\|log\|show\|diff\|grep\|status`) is not classified unless it holds a `$(`, backtick or `<(`. `vercel logs` and `vercel inspect` are not deploys. Monitor is checked like Bash | block |
-| R2 | Write, Edit, MultiEdit or NotebookEdit of a path ending `.legion/state.yaml` | block |
-| R3 | A shell command that names `.legion` and `state.yaml` and is not only reading it (redirect, `tee` outside quotes, `cp`, `mv`, `sed -i`, `Set-Content`, `Out-File`, anything but a known reader) | block |
+| R1 | A deploy, a spend, an irreversible command or an install (`claude mcp add`, `claude plugin install`, `claude plugin marketplace add`; MCP tools named for installing) with no valid approval. An approval holds for 60 minutes; inside a run it also ends when its stage is no longer current. Record one with `solis run approve KIND --said "..."`, which refuses anything but a whole sentence of one of the user's last 5 prompts (or a whole prompt of any length; a one-word sentence inside a longer prompt does not count) and any sentence holding not, no, don't, never, wait, later, until, hold or stop (the `user-words` hook logs the last 10 of each project to `<SOLIS_HOME>/user-words/<sha1 of the project path>.log`, outside the project, for every project, whether or not it has a `.solis/` folder; settings-guard protects that folder). A `solis run` part is exempt only if it has no `$`, backtick, parentheses, `<`, `>` or braces outside single quotes. Option tokens between a tool and its verb (`kubectl -n prod delete`) do not hide it. Reopening a stage drops the approvals of that stage and later ones. Rollbacks count as irreversible. MCP tools that only read (`get_`, `list_`, ...) are not checked unless the name also holds an action word, and `delete`, `destroy`, `drop`, `remove`, `purge`, `terminate`, `wipe` and `reset` words count as irreversible, and neither are `mcp__memory__*` tools (memory housekeeping; validate-memory guards them). A part that only reads or prints (`grep`, `rg`, `cat`, `less`, `head`, `tail`, `sed -n`, `find` without `-exec`/`-delete`, `ls`, `echo`, `printf`, `git commit\|log\|show\|diff\|grep\|status`) is not classified unless it holds a `$(`, backtick or `<(`. `vercel logs` and `vercel inspect` are not deploys. Monitor is checked like Bash | block |
+| R2 | Write, Edit, MultiEdit or NotebookEdit of a path ending `.solis/state.yaml` | block |
+| R3 | A shell command that names `.solis` and `state.yaml` and is not only reading it (redirect, `tee` outside quotes, `cp`, `mv`, `sed -i`, `Set-Content`, `Out-File`, anything but a known reader) | block |
 
 Commands that print hosting settings (for example `vercel env pull`, `heroku config`, `railway variables`,
 `netlify env list`, `fly secrets list`; the list is the `secret` patterns in `engine/approvals.py`) are always blocked. No yes lifts them.
@@ -291,17 +291,17 @@ Commands that print hosting settings (for example `vercel env pull`, `heroku con
 Pinned by `tests/test_run_hooks.py` and `tests/test_session_rules.py`. These hooks never block a tool; any unexpected error lets Claude stop. The IDs S1-S6 here are this section's own; they are not the safety-guard's S1-S26.
 | ID | Rule | Result |
 |---|---|---|
-| S1 | Stop while the run is `running`: Claude is told to carry on with `legion run next`. The same stage at the same progress for more than 3 consecutive stops sets the run `stuck` and lets Claude stop (`legion run continue` resets it) | block, then allow |
+| S1 | Stop while the run is `running`: Claude is told to carry on with `solis run next`. The same stage at the same progress for more than 3 consecutive stops sets the run `stuck` and lets Claude stop (`solis run continue` resets it) | block, then allow |
 | S2 | Stop with no run, or a run that is `done`, `waiting`, `paused` or `stuck` | allow |
-| S3 | Stop with a broken `.legion/state.yaml` | allow, with a message |
+| S3 | Stop with a broken `.solis/state.yaml` | allow, with a message |
 | S4 | A `rate_limit` stop failure while `running` sets the run `paused`; other errors and statuses change nothing | none |
-| S5 | Session start with a `running`, `waiting`, `paused` or `stuck` run adds one line saying where it is (and the question, if waiting) and what to run to go on (`legion run next`, or `legion run continue` when waiting or stuck); a broken state file adds a plain line | context |
+| S5 | Session start with a `running`, `waiting`, `paused` or `stuck` run adds one line saying where it is (and the question, if waiting) and what to run to go on (`solis run next`, or `solis run continue` when waiting or stuck); a broken state file adds a plain line | context |
 | S6 | Session start with source `startup` or `clear` (or none) and a `running` run sets it `paused`: a new chat starts only when the user says so. `resume` and `compact` leave it running | none |
 
-The `legion` command inside Claude (session-rules, not a rule ID): with only the plugin, or when the installer's
-command is not on PATH, the session start writes a `legion` shell function into `CLAUDE_ENV_FILE`. It is a function, not a
+The `solis` command inside Claude (session-rules, not a rule ID): with only the plugin, or when the installer's
+command is not on PATH, the session start writes a `solis` shell function into `CLAUDE_ENV_FILE`. It is a function, not a
 PATH entry, so it needs no execute bit. The function is not a plain assignment, so PowerShell commands get none of the
 variables that other plugins put in that file (Claude Code's own rule), and it is set only where it is needed.
-The file is only appended to, because other plugins write there too. A newer Legion line wins over an older one. When no
-function is needed any more, `unset -f legion` is appended once. The Bash-tool hint is given only when the function is
+The file is only appended to, because other plugins write there too. A newer Solis line wins over an older one. When no
+function is needed any more, `unset -f solis` is appended once. The Bash-tool hint is given only when the function is
 needed and `CLAUDE_ENV_FILE` is set.

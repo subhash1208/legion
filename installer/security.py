@@ -1,20 +1,20 @@
-"""Security mode: chosen in the terminal, recorded in LEGION_HOME, applied to user settings only."""
+"""Security mode: chosen in the terminal, recorded in SOLIS_HOME, applied to user settings only."""
 from __future__ import annotations
-import copy, datetime, json, shutil
+import copy, datetime, json
 from pathlib import Path
 
 from . import receipt
-from .floor import FloorError, read_settings, write_json_atomic
-from .paths import claude_home, legion_home
+from .floor import FloorError, backup_once, read_settings, write_json_atomic
+from .paths import claude_home, solis_home
 from .prereqs import platform_kind
 from .steps import Context, Outcome, Status, Step
 
 RERUN = 'Run the installer again in a terminal (or pass --security automatic|manual|sandboxed) to choose.'
 REMOTE = "Away from your computer? A remote desktop app lets you reach its terminal."
 LATER = ('You can tighten security from chat any time. Loosening it needs a command you run yourself in a '
-         'terminal (`legion security <mode>`). ' + REMOTE)
+         'terminal (`solis security <mode>`). ' + REMOTE)
 NO_SANDBOX_WINDOWS = ('The locked-box (sandboxed) mode does not run on plain Windows. You can install WSL2 and use '
-                      'it there. Meanwhile the safety rules and Legion hooks still apply in the other two modes.')
+                      'it there. Meanwhile the safety rules and Solis hooks still apply in the other two modes.')
 NO_SANDBOX_WSL1 = 'The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and hooks still apply.'
 
 
@@ -152,7 +152,7 @@ def _choose_mode(ctx: Context, kind: str, settings: dict) -> tuple[str | None, O
 
 
 def step_security(ctx: Context) -> Outcome:
-    home, path = legion_home(ctx.env), claude_home(ctx.env) / 'settings.json'
+    home, path = solis_home(ctx.env), claude_home(ctx.env) / 'settings.json'
     if read_record(home): return Outcome(Status.ALREADY)
     try:
         settings = read_settings(path)
@@ -178,16 +178,13 @@ def step_security(ctx: Context) -> Outcome:
     if ctx.options.dry_run:
         return Outcome(Status.DONE, f'Would set {mode} mode ({", ".join(changed) or "no settings changes"}) in {path}.{note}')
     if changed:
-        backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists():
-            shutil.copy2(path, backup)
-            receipt.note(home, backup=[str(backup)])
+        backup_once(home, path)
         write_json_atomic(path, merged, user_file=True)
         receipt.note(home, security=befores(settings, merged))
     write_record(home, mode, kept=clash)  # last, so a failed settings write leaves no record
     if mode != asked:
         return Outcome(Status.DONE, f'Manual mode is set.{note} Claude ran this installer, so it could not pick {asked}. '
-                                    f'To choose it yourself, run in your own terminal: legion security {asked}')
+                                    f'To choose it yourself, run in your own terminal: solis security {asked}')
     return Outcome(Status.DONE, f'{mode.capitalize()} mode is set.{note} {LATER}')
 
 
@@ -216,7 +213,7 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
     if mode not in available_modes(kind):
         return 2, NO_SANDBOX_WINDOWS if kind == 'windows' else NO_SANDBOX_WSL1 if kind == 'wsl1' else f'"{mode}" is not available here.'
     if project and mode == 'automatic':
-        return 2, 'Automatic mode only works for all projects; run `legion security automatic` in your terminal.'
+        return 2, 'Automatic mode only works for all projects; run `solis security automatic` in your terminal.'
     path = (project / '.claude' / 'settings.local.json') if project else claude_dir / 'settings.json'
     try:
         settings = read_settings(path)
@@ -232,7 +229,7 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
         current = max(current, settings_rank(settings))  # a project file can make it stricter, never lower the floor
     if RANK[mode] < current:
         if from_claude:
-            return 3, (f'Loosening security has to be done by you in your own terminal: `legion security {mode}`'
+            return 3, (f'Loosening security has to be done by you in your own terminal: `solis security {mode}`'
                        + (f' --project {project}' if project else '') + '. This is so text Claude reads can never talk '
                        'it into loosening your security. ' + REMOTE)
         if confirm and not confirm(f'This loosens security to {NAMES[mode]} mode. Type yes to go ahead: '):
@@ -246,13 +243,10 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
     except (FloorError, ModeError) as e:
         return 2, f'{path}: {e}'
     if merged != settings:
-        backup = path.with_name(path.name + '.legion-backup')
-        if path.exists() and not backup.exists():
-            shutil.copy2(path, backup)
-            receipt.note(home, backup=[str(backup)])
+        backup_once(home, path)
         write_json_atomic(path, merged, user_file=not project)  # a project file is not followed through a link
         if project:
-            from engine import asks  # lazy, as in legion_cli: user-level changes never need the engine
+            from engine import asks  # lazy, as in solis_cli: user-level changes never need the engine
             receipt.note(home, project_security={asks.project_key(project): befores(settings, merged)})
         else:
             receipt.note(home, security=befores(settings, merged))
@@ -265,5 +259,5 @@ def change(home: Path, claude_dir: Path, mode: str, *, from_claude: bool, kind: 
 def describe(home: Path) -> str:
     rec = read_record(home)
     if not rec:
-        return 'Security mode: not chosen yet. Run `legion security automatic|manual|sandboxed` in your terminal.'
+        return 'Security mode: not chosen yet. Run `solis security automatic|manual|sandboxed` in your terminal.'
     return f"Security mode: {NAMES.get(rec['mode'], rec['mode'])}, for all your projects, chosen on {rec.get('chosen_at', '?')}."

@@ -1,4 +1,4 @@
-"""G2 and G3: Legion's two addresses are one source; the version check tries the new one only after the old one fails."""
+"""G2 and G3: Solis's two addresses are one source; the version check tries the new one only after the old one fails."""
 import io, json, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -109,26 +109,10 @@ class LatestVersion(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(uc.urllib.request, 'urlopen', opener), \
                 mock.patch('sys.stdout', new_callable=io.StringIO) as out, mock.patch('sys.stderr', new_callable=io.StringIO) as err:
             lines = uc.check(ROOT, Path(tmp), {}, now=1_000_000.0)
-        self.assertIn('Legion 9.0.0 is out', lines[0])
-        self.assertNotIn('solis', lines[0])
+        self.assertIn('Solis 9.0.0 is out', lines[0])
+        self.assertIn('claude plugin update solis@legion', lines[0])
         self.assertEqual((out.getvalue(), err.getvalue()), ('', ''))
         self.assertEqual(self.urls, [self.url(OLD), self.url(NEW)])
-
-
-class NameNotShownYet(unittest.TestCase):
-    """Nothing a user reads today names the new product: only the code that needs solis to exist may."""
-
-    def test_only_these_code_files_name_it(self):
-        allowed = {'hooks/_hooklib.py', 'installer/legion_cli.py', 'installer/update_check.py'}
-        found = set()
-        for path in ROOT.rglob('*'):
-            parts = path.relative_to(ROOT).parts
-            if not path.is_file() or parts[0] in ('tests', 'mutants', 'node_modules') or '__pycache__' in parts or \
-                    any(p.startswith('.') and p not in ('.claude-plugin', '.github') for p in parts[:-1]):
-                continue
-            if b'solis' in path.read_bytes().lower():
-                found.add('/'.join(parts))
-        self.assertEqual(found, allowed)
 
 
 if __name__ == '__main__':

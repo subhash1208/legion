@@ -1,4 +1,4 @@
-"""Plugins step: Legion's marketplace pinned to main, same-source checks, saved settings repin, in temp folders."""
+"""Plugins step: Solis's marketplace pinned to main, same-source checks, saved settings repin, in temp folders."""
 import json, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -14,9 +14,9 @@ from installer.ui import Ui  # noqa: E402
 
 PINNED = 'subhash1208/legion#main'
 UNPINNED = {'source': 'github', 'repo': 'subhash1208/legion'}
-NOTE = "Pointed Legion's saved marketplace entry in settings.json at subhash1208/legion#main."
-FOLLOWS_DEFAULT = ("Your Legion install follows GitHub's default branch, not main. "
-                   'To move it to main: legion uninstall, then run the installer again.')
+NOTE = "Pointed Solis's saved marketplace entry in settings.json at subhash1208/legion#main."
+FOLLOWS_DEFAULT = ("Your Solis install follows GitHub's default branch, not main. "
+                   'To move it to main: solis uninstall, then run the installer again.')
 
 
 class SameSourceTest(unittest.TestCase):
@@ -26,16 +26,16 @@ class SameSourceTest(unittest.TestCase):
         self.assertTrue(plugins.same_source('o/r#dev', 'o/r#main'))
 
     def test_same_source_other_repo_is_different_even_with_ref(self):
-        self.assertFalse(plugins.same_source('me/legion#main', 'subhash1208/legion'))
+        self.assertFalse(plugins.same_source('me/solis#main', 'subhash1208/legion'))
 
 
 class Base(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix='legion-repin-test-')
+        tmp = tempfile.TemporaryDirectory(prefix='solis-repin-test-')
         self.addCleanup(tmp.cleanup)
-        self.home, self.legion = Path(tmp.name) / 'claude', Path(tmp.name) / 'legion'
+        self.home, self.solis = Path(tmp.name) / 'claude', Path(tmp.name) / 'solis'
         self.home.mkdir()
-        self.settings, self.backup = self.home / 'settings.json', self.home / 'settings.json.legion-backup'
+        self.settings, self.backup = self.home / 'settings.json', self.home / 'settings.json.solis-backup'
 
     def write_settings(self, data):
         self.settings.write_text(data if isinstance(data, str) else json.dumps(data), encoding='utf-8')
@@ -47,7 +47,7 @@ class Base(unittest.TestCase):
         return Ui(False, False, out=lambda _: None, read=lambda q: self.fail('prompted: ' + q))
 
     def ctx(self, fake=None, dry_run=False):
-        env = {'CLAUDE_CONFIG_DIR': str(self.home), 'LEGION_HOME': str(self.legion)}
+        env = {'CLAUDE_CONFIG_DIR': str(self.home), 'SOLIS_HOME': str(self.solis)}
         return Context(self.ui(), fake, env, Options(dry_run=dry_run))
 
     def step(self, fake):
@@ -76,7 +76,7 @@ class RepinTest(Base):
         text = json.dumps({'extraKnownMarketplaces': {'legion': {'source': UNPINNED}}})
         self.write_settings(text)
         self.assertEqual(plugins.repin_saved_source(self.ctx(dry_run=True), PINNED),
-                         "Would point Legion's saved marketplace entry in settings.json at subhash1208/legion#main.")
+                         "Would point Solis's saved marketplace entry in settings.json at subhash1208/legion#main.")
         self.assertEqual(self.settings.read_text(encoding='utf-8'), text)
         self.assertFalse(self.backup.exists())
 
@@ -146,9 +146,9 @@ class StepRepinTest(Base):
         o = self.step(f)
         self.assertEqual(o.status, Status.FAILED)
         self.assertIn('could not add marketplace legion', o.message)
-        self.assertIn('legion uninstall', o.message)
+        self.assertIn('solis uninstall', o.message)
 
-    def test_legion_already_registered_never_repins(self):
+    def test_solis_already_registered_never_repins(self):
         original = {'extraKnownMarketplaces': {'legion': {'source': UNPINNED}}}
         self.write_settings(original)
         with mock.patch.object(plugins, 'repin_saved_source') as repin:

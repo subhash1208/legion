@@ -1,4 +1,4 @@
-"""Shared by the legion CLIs: a parser that prints a plain error (exit 2), and UTF-8 console output."""
+"""Shared by the solis CLIs: a parser that prints a plain error (exit 2), and UTF-8 console output."""
 import argparse, sys
 
 

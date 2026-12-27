@@ -34,4 +34,4 @@ When you review the captured intent, check that each substantive claim traces to
 - When told the review is advisory, report only what the user should weigh, ranked, and expect no repair loop.
 
 # Output
-First line: `**Reviewer:** legion-product-lead`. Then one line `READY` or `NOT-READY`, then findings, most serious first.
+First line: `**Reviewer:** solis-product-lead`. Then one line `READY` or `NOT-READY`, then findings, most serious first.

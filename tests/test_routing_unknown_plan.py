@@ -3,7 +3,7 @@ import io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from installer import legion_cli, routing_apply as ra
+from installer import solis_cli, routing_apply as ra
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'session-rules.py'
@@ -15,19 +15,19 @@ PRO_AGENT = 'model: claude-haiku-5-5\n'
 class UnknownPlanRouting(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.plugin, self.claude, self.legion = tmp / 'plugin', tmp / 'claude', tmp / 'legion'
+        self.plugin, self.claude, self.solis = tmp / 'plugin', tmp / 'claude', tmp / 'solis'
         (self.plugin / 'agent-templates').mkdir(parents=True)
         (self.plugin / '.claude-plugin').mkdir()
-        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "legion", "version": "0.1.0"}', encoding='utf-8')
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text('{"name": "solis", "version": "0.1.0"}', encoding='utf-8')
         for n in ('implementer', 'reviewer'):
             (self.plugin / 'agent-templates' / f'{n}.md').write_text(AGENT.format(n=n), encoding='utf-8')
-        self.legion.mkdir()
+        self.solis.mkdir()
 
     def apply(self, plan):
-        return ra.apply(self.plugin, self.claude, self.legion, plan)
+        return ra.apply(self.plugin, self.claude, self.solis, plan)
 
     def record(self):
-        return json.loads((self.legion / 'applied.json').read_text(encoding='utf-8'))
+        return json.loads((self.solis / 'applied.json').read_text(encoding='utf-8'))
 
     def write_settings(self, data):
         self.claude.mkdir(parents=True, exist_ok=True)
@@ -37,8 +37,8 @@ class UnknownPlanRouting(unittest.TestCase):
         return (self.claude / 'settings.json').read_text(encoding='utf-8')
 
     def test_no_plan_writes_pro_agents_and_no_settings(self):
-        self.assertEqual(self.apply(None), ['Legion set up its helper agents.'])
-        self.assertIn(PRO_AGENT, (self.claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8'))
+        self.assertEqual(self.apply(None), ['Solis set up its helper agents.'])
+        self.assertIn(PRO_AGENT, (self.claude / 'agents' / 'solis-implementer.md').read_text(encoding='utf-8'))
         self.assertFalse((self.claude / 'settings.json').exists())
 
     def test_no_plan_leaves_existing_model_alone(self):
@@ -71,13 +71,13 @@ class UnknownPlanRouting(unittest.TestCase):
 class SessionRulesPlan(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.legion, self.claude, self.bin = tmp / 'legion', tmp / 'claude', tmp / 'bin'
-        self.legion.mkdir()
+        self.solis, self.claude, self.bin = tmp / 'solis', tmp / 'claude', tmp / 'bin'
+        self.solis.mkdir()
 
     def run_hook(self):
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}
-        env.update({'LEGION_HOME': str(self.legion), 'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_BIN': str(self.bin),
-                    'CLAUDE_PROJECT_DIR': str(self.legion / 'project'), 'LEGION_NO_UPDATE_CHECK': '1'})
+        env.update({'SOLIS_HOME': str(self.solis), 'CLAUDE_CONFIG_DIR': str(self.claude), 'SOLIS_BIN': str(self.bin),
+                    'CLAUDE_PROJECT_DIR': str(self.solis / 'project'), 'SOLIS_NO_UPDATE_CHECK': '1'})
         proc = subprocess.run([sys.executable, str(HOOK)], input=b'{}', capture_output=True, timeout=60, env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
@@ -85,26 +85,26 @@ class SessionRulesPlan(unittest.TestCase):
         self.claude.mkdir()
         (self.claude / 'settings.json').write_text('{"model": "claude-fable-5-2"}', encoding='utf-8')
         self.run_hook()
-        self.assertTrue((self.claude / 'agents' / 'legion-implementer.md').exists())
+        self.assertTrue((self.claude / 'agents' / 'solis-implementer.md').exists())
         self.assertEqual(json.loads((self.claude / 'settings.json').read_text(encoding='utf-8')), {'model': 'claude-fable-5-2'})
 
     def test_bad_profile_plan_does_not_set_the_model(self):
-        (self.legion / 'profile.json').write_text(json.dumps({'agent_name': 'Ava', 'address': 'boss', 'plan': 'Max'}), encoding='utf-8')
+        (self.solis / 'profile.json').write_text(json.dumps({'agent_name': 'Ava', 'address': 'boss', 'plan': 'Max'}), encoding='utf-8')
         self.run_hook()
         self.assertFalse((self.claude / 'settings.json').exists())
 
 
-class LegionApplyPlan(unittest.TestCase):
+class SolisApplyPlan(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
-        self.home, self.claude = tmp / 'legion', tmp / 'claude'
+        self.home, self.claude = tmp / 'solis', tmp / 'claude'
         self.home.mkdir()
-        self.env = {'LEGION_HOME': str(self.home), 'CLAUDE_CONFIG_DIR': str(self.claude)}
+        self.env = {'SOLIS_HOME': str(self.home), 'CLAUDE_CONFIG_DIR': str(self.claude)}
 
     def run_cli(self, *argv):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = legion_cli.main(list(argv), env=self.env, stdin=io.StringIO())
+            code = solis_cli.main(list(argv), env=self.env, stdin=io.StringIO())
         return code, out.getvalue()
 
     def test_apply_after_plan_saved_sets_main_model(self):

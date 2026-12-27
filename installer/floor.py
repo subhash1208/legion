@@ -4,11 +4,12 @@ import copy, json, os, re, shutil, stat, tempfile
 from pathlib import Path, PurePath
 
 from . import prereqs, receipt
-from .paths import claude_home, legion_home
+from .paths import claude_home, solis_home
 from .steps import Context, Outcome, Status, Step
 
 
-LEGION_BACKUP = '.legion-backup'  # suffix of the settings copy kept before Legion first edits it
+SOLIS_BACKUP = '.solis-backup'  # suffix of the settings copy kept before Solis first edits it
+OLD_BACKUP = '.legion-backup'  # the same copy made by Legion 0.8 and earlier; it counts as done
 
 
 class FloorError(Exception):
@@ -33,8 +34,8 @@ def custom_rules(env) -> list[str]:
     """Protect settings and the security record in custom config folders; the defaults are in floor.json."""
     rules = []
     if claude_home(env) != Path.home() / '.claude': rules.append(abs_rule(claude_home(env) / 'settings*.json'))
-    if legion_home(env) != Path.home() / '.legion':
-        rules += [abs_rule(legion_home(env) / n) for n in ('security.json', 'python')]
+    if solis_home(env) != Path.home() / '.solis':
+        rules += [abs_rule(solis_home(env) / n) for n in ('security.json', 'python')]
     return rules
 
 
@@ -42,7 +43,7 @@ def write_atomic(path: Path, text: str, user_file: bool = False) -> None:
     """Write next to the target, then replace, so a crash never leaves half a file.
 
     user_file: the user's settings or profile. A symlink is written through and the mode is kept.
-    Legion's own state leaves this off, so a planted link there is replaced, never followed.
+    Solis's own state leaves this off, so a planted link there is replaced, never followed.
     """
     if user_file: path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,6 +153,14 @@ def find_pin(ctx: Context) -> str | Outcome:
     return exe
 
 
+def backup_once(home: Path, path: Path) -> None:
+    """Keep one copy of the user's file before Solis first edits it; an old Legion copy counts as that copy."""
+    if not path.exists() or path.with_name(path.name + SOLIS_BACKUP).exists() or path.with_name(path.name + OLD_BACKUP).exists(): return
+    backup = path.with_name(path.name + SOLIS_BACKUP)
+    shutil.copy2(path, backup)
+    receipt.note(home, backup=[str(backup)])
+
+
 def step_floor(ctx: Context) -> Outcome:
     path = claude_home(ctx.env) / 'settings.json'
     try:
@@ -165,7 +174,7 @@ def step_floor(ctx: Context) -> Outcome:
         return Outcome(Status.FAILED, f'could not read {path} ({e}). Fix or delete it, then run the installer again.')
     pin = find_pin(ctx)
     if isinstance(pin, Outcome): return pin
-    pin_file = legion_home(ctx.env) / 'python'
+    pin_file = solis_home(ctx.env) / 'python'
     try: new_pin = pin_file.read_text(encoding='utf-8').strip() != pin
     except (OSError, UnicodeDecodeError): new_pin = True
     if not added and not fork and not new_pin: return Outcome(Status.ALREADY)
@@ -173,17 +182,14 @@ def step_floor(ctx: Context) -> Outcome:
     done = []
     if added or fork:
         if not dry:
-            backup = path.with_name(path.name + LEGION_BACKUP)
-            if path.exists() and not backup.exists():
-                shutil.copy2(path, backup)
-                receipt.note(legion_home(ctx.env), backup=[str(backup)])
+            backup_once(solis_home(ctx.env), path)
             write_json_atomic(path, merged, user_file=True)
-            receipt.note(legion_home(ctx.env), floor_rules=added, fork_env=fork or None)
+            receipt.note(solis_home(ctx.env), floor_rules=added, fork_env=fork or None)
     if added:
         done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
     if fork:
         done.append(f'{"Would set" if dry else "Set"} {FORK_KEY}=0 in {path}: helpers now finish before Claude carries on, '
-                    'because Legion turns off Claude Code\'s fork mode.')
+                    'because Solis turns off Claude Code\'s fork mode.')
     if new_pin:
         if not dry: write_atomic(pin_file, pin + '\n')
         done.append(f'{"Would pin" if dry else "Pinned"} the hooks to {pin} in {pin_file}.')

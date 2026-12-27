@@ -51,14 +51,14 @@ scopes:
   - classic
   - workshop
 inputs: NFR design artifacts, domain design components.md, functional design
-outputs: infrastructure-specification.md (deployment, services, shared; tabular), monitoring-design.md (tabular), cicd-pipeline.md, traceability.json under .legion/construction/infrastructure-design/
+outputs: infrastructure-specification.md (deployment, services, shared; tabular), monitoring-design.md (tabular), cicd-pipeline.md, traceability.json under .solis/construction/infrastructure-design/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
 <!-- import-hash: b1e582db84de33b57ca957da27c45d62220a0b12 -->
 # Infrastructure Design
 
-Lead: `architect`, supported by `legion-devsecops` and `legion-compliance`. This stage runs inline: the conductor dispatches the support agents for their parts. Map the design onto the infrastructure it needs, for whatever host the project runs on. Use `legion-aws-platform` only when the host is AWS. If there are no infrastructure changes and the infrastructure is already defined, run `legion run skip infrastructure-design --reason "<plain reason>"` and stop.
+Lead: `architect`, supported by `solis-devsecops` and `solis-compliance`. This stage runs inline: the conductor dispatches the support agents for their parts. Map the design onto the infrastructure it needs, for whatever host the project runs on. Use `solis-aws-platform` only when the host is AWS. If there are no infrastructure changes and the infrastructure is already defined, run `solis run skip infrastructure-design --reason "<plain reason>"` and stop.
 
 This is a design stage. Artifacts describe what infrastructure is needed and why, not code. Complete infrastructure-as-code, full function handlers and policy documents belong in code-generation, which runs after this stage. Keep code to short illustrative snippets (pseudocode or interface level, 15 lines at most).
 
@@ -69,12 +69,12 @@ Construction runs once for the whole project. If the work has units of work, giv
 ### Step 1: Read the Prior Artifacts
 
 Read, when they exist:
-- `.legion/construction/nfr-design/` and `.legion/construction/nfr-requirements/`
-- `.legion/construction/functional-design/`
-- `.legion/inception/domain-design/components.md`
-- `.legion/inception/contract-design/contract-summary.md` (sync, async or shared-store boundaries drive networking, messaging and shared resources)
+- `.solis/construction/nfr-design/` and `.solis/construction/nfr-requirements/`
+- `.solis/construction/functional-design/`
+- `.solis/inception/domain-design/components.md`
+- `.solis/inception/contract-design/contract-summary.md` (sync, async or shared-store boundaries drive networking, messaging and shared resources)
 
-When a smaller work type skipped those stages, derive the component topology from the requirements and, on brownfield, `.legion/inception/reverse-engineering/`. Never invent the content of a missing artifact.
+When a smaller work type skipped those stages, derive the component topology from the requirements and, on brownfield, `.solis/inception/reverse-engineering/`. Never invent the content of a missing artifact.
 
 ### Step 2: Settle the Open Points
 
@@ -86,7 +86,7 @@ Decide each of these from the inputs:
 - Secrets management (where secrets live, rotation)
 - Scaling policy (triggers, capacity limits, cost limits)
 
-Write each open point and the answer you can support under `## Assumptions` in `infrastructure-specification.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Replace vague answers ("cloud-based", "auto-scale", "standard monitoring") with something specific, and settle contradictions. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `legion run wait "<question>"`. Provisioning anything or spending money needs an approval and never happens in this stage.
+Write each open point and the answer you can support under `## Assumptions` in `infrastructure-specification.md`. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank. Replace vague answers ("cloud-based", "auto-scale", "standard monitoring") with something specific, and settle contradictions. This stage decides for itself. A budget, a stack choice or a security choice goes to the user through `solis run wait "<question>"`. Provisioning anything or spending money needs an approval and never happens in this stage.
 
 ### Step 3: Design the Infrastructure
 
@@ -97,7 +97,7 @@ Write each open point and the answer you can support under `## Assumptions` in `
 
 ### Step 4: Write the Artifacts
 
-Write these under `.legion/construction/infrastructure-design/`. Keep the content tabular: deployment, services and shared sections are tables, and monitoring is tabular wherever it can be. Prose is for rationale only.
+Write these under `.solis/construction/infrastructure-design/`. Keep the content tabular: deployment, services and shared sections are tables, and monitoring is tabular wherever it can be. Prose is for rationale only.
 
 **1. `infrastructure-specification.md`**: deployment, infrastructure services and shared resources in one document:
 - **Deployment**: `| Facet | Choice | Rationale |` with rows for compute model, networking, storage, environments, how the infrastructure is defined as code, and sizing.
@@ -127,8 +127,8 @@ Write `traceability.json` in the same folder. It lists in `upstream_ids` every `
 
 ### Step 5: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary of the infrastructure decisions and services chosen. Then run `legion run done infrastructure-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary of the infrastructure decisions and services chosen. Then run `solis run done infrastructure-design`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

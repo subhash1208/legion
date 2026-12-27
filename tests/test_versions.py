@@ -3,7 +3,7 @@ from pathlib import Path
 from tools.bump_version import bumped, main as bump
 from tools.check_version import main as check
 
-PLUGIN_TEXT = '{\n  "name": "legion",\n  "version": "0.3.4",\n  "license": "Apache-2.0",\n  "dependencies": [\n    "ponytail"\n  ]\n}\n'
+PLUGIN_TEXT = '{\n  "name": "solis",\n  "version": "0.3.4",\n  "license": "Apache-2.0",\n  "dependencies": [\n    "ponytail"\n  ]\n}\n'
 CHANGELOG_TEXT = '# Changelog\n\n## 0.3.4\n\n- fixed thing\n\n## 0.3.3\n\n- older\n'
 
 
@@ -162,7 +162,7 @@ class CheckTest(VersionTest):
         self.assertEqual(out.count('WHAT:'), 2)
 
     def test_check_non_semver_or_missing_version_fails(self):
-        for text in (PLUGIN_TEXT.replace('0.3.4', 'abc'), '{"name": "legion"}\n'):
+        for text in (PLUGIN_TEXT.replace('0.3.4', 'abc'), '{"name": "solis"}\n'):
             with self.subTest(text=text):
                 self.put(self.plugin, text)
                 code, out = self.run_main(check, self.base())

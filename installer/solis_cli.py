@@ -1,4 +1,4 @@
-"""The legion command: shows and changes Legion's settings. Inside Claude it can tighten but never loosen security."""
+"""The solis command: shows and changes Solis's settings. Inside Claude it can tighten but never loosen security."""
 from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
@@ -9,7 +9,7 @@ from .claude_cli import ClaudeCli
 from .paths import claude_home
 from .runner import Runner
 from . import security
-from .paths import legion_home
+from .paths import solis_home
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):  # a usage error gets a pointer to help, and still exits 2
@@ -18,9 +18,9 @@ class Parser(argparse.ArgumentParser):
         raise SystemExit(2)
 
 
-NO_PROFILE = 'No Legion profile yet. Open Claude Code and run /legion:start to set one up.'
-BAD_PROFILE = ('Your Legion profile could not be read. Run `legion profile set agent_name=... address=... plan=...` '
-               'to rewrite it, or /legion:start in Claude Code.')
+NO_PROFILE = 'No Solis profile yet. Open Claude Code and run /solis:start to set one up.'
+BAD_PROFILE = ('Your Solis profile could not be read. Run `solis profile set agent_name=... address=... plan=...` '
+               'to rewrite it, or /solis:start in Claude Code.')
 LABELS = {'agent_name': "Agent's name", 'user_name': 'Your name', 'address': 'I call you', 'plan': 'Claude plan',
           'approvals': 'Approval stops', 'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
 
@@ -54,30 +54,30 @@ def confirm(question: str) -> bool:
 
 
 def parse(argv):
-    p = Parser(prog='legion', description="Show or change Legion's settings.")
-    p.add_argument('--version', action='version', version=f'Legion {plugin_version(PLUGIN_ROOT) or "(unknown version)"}')
+    p = Parser(prog='solis', description="Show or change Solis's settings.")
+    p.add_argument('--version', action='version', version=f'Solis {plugin_version(PLUGIN_ROOT) or "(unknown version)"}')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Parser)
     prof = sub.add_parser('profile', help='show your answers, or change one with: profile set name=value')
     prof.add_argument('action', nargs='?', choices=['set'])
     prof.add_argument('pairs', nargs='*', metavar='name=value')
     mach = sub.add_parser('machine', help='check memory and disk, and suggest lite mode')
     mach.add_argument('--save', action='store_true', help='save the result and the lite-mode suggestion')
-    sub.add_parser('projects', help='list the folders where Legion has been used and what it left there')
+    sub.add_parser('projects', help='list the folders where Solis has been used and what it left there')
     sec = sub.add_parser('security', help='show the security mode, or change it (loosening only in your terminal)')
     sec.add_argument('mode', nargs='?', choices=list(security.RANK) + ['forget', 'rules'])
     sec.add_argument('--project', type=Path, default=None, help='only for this project folder (stricter only)')
     sec.add_argument('--all', action='store_true', help='with forget: clear the saved approvals of every project')
-    sec.add_argument('rule', nargs='?', metavar='rule', help='with forget: clear only this rule (its number from legion security rules, or its text)')
-    sub.add_parser('run', help='drive a lifecycle run: legion run --help')
-    sub.add_parser('setup', help='set up this project for Legion: legion setup --help')
-    sub.add_parser('deploy', help='record where this project is live: legion deploy --help')
-    sub.add_parser('apply', help="set Legion's agents and main model for your plan")
+    sec.add_argument('rule', nargs='?', metavar='rule', help='with forget: clear only this rule (its number from solis security rules, or its text)')
+    sub.add_parser('run', help='drive a lifecycle run: solis run --help')
+    sub.add_parser('setup', help='set up this project for Solis: solis setup --help')
+    sub.add_parser('deploy', help='record where this project is live: solis deploy --help')
+    sub.add_parser('apply', help="set Solis's agents and main model for your plan")
     cld = sub.add_parser('cloud', help='print the setup script for Claude Code cloud environments')
     cld.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default='automatic',
                      help='safety mode the script sets (default: automatic)')
-    upd = sub.add_parser('update', help='update Legion: the plugin, then the installer (ask Claude, or run it in your own terminal)')
-    upd.add_argument('--force', action='store_true', help='run the installer even when Legion is already up to date')
-    uni = sub.add_parser('uninstall', help='remove what Legion installed (run it in your own terminal)')
+    upd = sub.add_parser('update', help='update Solis: the plugin, then the installer (ask Claude, or run it in your own terminal)')
+    upd.add_argument('--force', action='store_true', help='run the installer even when Solis is already up to date')
+    uni = sub.add_parser('uninstall', help='remove what Solis installed (run it in your own terminal)')
     uni.add_argument('--all', action='store_true', help='remove every part without asking about each one')
     uni.add_argument('--dry-run', action='store_true', help='show what would be removed, change nothing')
     return p.parse_args(argv)
@@ -97,13 +97,13 @@ def show(home) -> int:
             print(f'{label}: {"yes" if value is True else "no" if value is False else value}')
     n = projects.count(home)
     if n > 0:
-        print(f'Projects: {n} (legion projects lists them)')
+        print(f'Projects: {n} (solis projects lists them)')
     return 0
 
 
 def set_fields(home, pairs) -> int:
     if not pairs:
-        print('Nothing to change. Example: legion profile set address=boss')
+        print('Nothing to change. Example: solis profile set address=boss')
         return 2
     try:
         changes = profile.parse_pairs(pairs)
@@ -126,7 +126,7 @@ def machine_check(home, env, save: bool) -> int:
         print('Lite mode means at most 2 agents at a time, and an offer to run heavy work in Claude cloud sessions.')
     if save:
         profile.write(home, {**(profile.read(home) or {}), 'machine': m, 'lite': lite})
-        print('Saved. Change it any time: legion profile set lite=yes (or no).')
+        print('Saved. Change it any time: solis profile set lite=yes (or no).')
     return 0
 
 
@@ -136,7 +136,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 def apply(home, env) -> int:
     plan = (profile.read(home) or {}).get('plan') or None  # before onboarding: None, Pro agents and the main model untouched
     if plan and plan not in ('pro', 'max'):
-        print(f'The plan in your Legion profile ("{plan}") is not pro or max. Fix it with `legion profile set plan=pro`.')
+        print(f'The plan in your Solis profile ("{plan}") is not pro or max. Fix it with `solis profile set plan=pro`.')
         return 1
     lines = routing_apply.apply(PLUGIN_ROOT, claude_home(env), home, plan)
     print(chr(10).join(lines) if lines else 'Already in place, nothing changed.')
@@ -173,13 +173,13 @@ def installed_version(home: Path) -> str | None:
 def claude_update_blocker(home: Path, runner: Runner) -> str | None:
     """Why Claude may not run the update, or None; anything that cannot be read blocks."""
     if installed_version(home) is None:
-        return 'the full Legion setup was not found on this computer'
+        return 'the full Solis setup was not found on this computer'
     if security.read_record(home) is None:
         return 'no security mode is recorded on this computer'
     want = plugins.DATA['legion_marketplace_source']
     have = ClaudeCli(runner).marketplace_sources().get('legion', '')
     if not plugins.same_source(have, want) or update_check.split_ref(have)[1] != update_check.split_ref(want)[1]:
-        return "Claude Code's legion marketplace could not be confirmed as Legion's released version"
+        return "Claude Code's legion marketplace could not be confirmed as Solis's released version"
     return None
 
 
@@ -187,21 +187,21 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
     """Update the plugin, then run the installer from the updated copy; inside Claude it runs without questions."""
     inside = security.from_claude_env(env)  # the guard has asked the owner before Claude gets here
     if not inside and from_claude(env, stdin):
-        print('Run legion update in your own terminal, not inside Claude: the installer asks you questions.')
+        print('Run solis update in your own terminal, not inside Claude: the installer asks you questions.')
         return 1
     runner = runner or Runner(busy=busy_factory(sys.stdout, not inside))
     if inside:
-        why = claude_update_blocker(legion_home(env), runner)
+        why = claude_update_blocker(solis_home(env), runner)
         if why:
-            print(f'Legion was not updated because {why}, so run legion update in your own terminal.')
+            print(f'Solis was not updated because {why}, so run solis update in your own terminal.')
             return 1
-    print('Updating the Legion plugin...')
+    print('Updating the Solis plugin...')
     cli = ClaudeCli(runner)
     markets = cli.marketplace_folders_or_none()  # None: the list call failed, so do not guess
     if markets is not None and 'legion' not in markets:
         installer = 'powershell -ExecutionPolicy Bypass -File install.ps1' if os.name == 'nt' else 'sh install.sh'
-        print("Legion's marketplace is not in Claude Code any more, so there is nothing to update.")
-        print('Install Legion again from a fresh copy (your settings in ~/.legion are kept):')
+        print("Solis's marketplace is not in Claude Code any more, so there is nothing to update.")
+        print('Install Solis again from a fresh copy (your settings in ~/.solis are kept):')
         print('  git clone --depth 1 --branch main https://github.com/subhash1208/legion')
         print('  cd legion')
         print(f'  {installer}')
@@ -209,43 +209,35 @@ def update(env, stdin, runner: Runner | None = None, call=subprocess.call, force
     r = runner.run(['claude', 'plugin', 'marketplace', 'update', 'legion'], changes=True)
     if r.code != 0:
         return _cli_failed(r)
-    moved = cli.offers((markets or {}).get('legion', ''), 'solis')  # a later version renames the plugin to solis
-    code = _update_from(env, runner, 'solis@legion' if moved else 'legion@legion', moved, call, inside, force)
-    if code and moved:  # the old plugin may already be switched off
-        print("The update did not finish and Legion's safety checks may be off, so run this in your own terminal: "
-              'legion update --force')
-        return 1
-    return code
+    return _update_from(env, runner, 'solis@legion', call, inside, force)
 
 
 def _cli_failed(r) -> int:
-    print(f'Could not update the Legion plugin: {(r.err or r.out).strip()}')
+    print(f'Could not update the Solis plugin: {(r.err or r.out).strip()}')
     return 1
 
 
-def _update_from(env, runner: Runner, plugin_id: str, install: bool, call, inside: bool, force: bool) -> int:
-    """Update (or first install) the plugin, then run the installer it ships."""
+def _update_from(env, runner: Runner, plugin_id: str, call, inside: bool, force: bool) -> int:
+    """Update the plugin, then run the installer it ships."""
     cli = ClaudeCli(runner)
-    if install and (r := cli.plugin_install(plugin_id)).code != 0:
-        return _cli_failed(r)
     r = runner.run(['claude', 'plugin', 'update', plugin_id], changes=True)
     if r.code != 0:
         return _cli_failed(r)
     root = cli.install_path(plugin_id)
     script = 'install.ps1' if os.name == 'nt' else 'install.sh'
     if root is None or not (Path(root) / script).exists():
-        print('Could not find the updated Legion plugin. Run the installer from a fresh download instead (docs/install.md).')
+        print('Could not find the updated Solis plugin. Run the installer from a fresh download instead (docs/install.md).')
         return 1
     new = plugin_version(root)
-    if not force and new and new == installed_version(legion_home(env)):
-        print(f'Legion is already up to date ({new}). To run the installer anyway: legion update --force')
+    if not force and new and new == installed_version(solis_home(env)):
+        print(f'Solis is already up to date ({new}). To run the installer anyway: solis update --force')
         return 0
     cmd = ['powershell', '-ExecutionPolicy', 'Bypass', '-File'] if os.name == 'nt' else ['sh']
-    print('Running the Legion installer from the updated plugin...', flush=True)
+    print('Running the Solis installer from the updated plugin...', flush=True)
     # no stdin inside Claude: nothing asks, but the setup script may still install a newer Python or Node
     code = call([*cmd, str(Path(root) / script)], **({'stdin': subprocess.DEVNULL} if inside else {}))
     if code == 0:
-        print('Chats that are already open keep the old Legion until you type /reload-plugins or start a new chat.')
+        print('Chats that are already open keep the old version. Type /reload-plugins in them, or start a new chat (on your phone, start a new chat).')
     return code
 
 
@@ -263,19 +255,19 @@ def main(argv=None, *, env=None, stdin=None) -> int:
         from engine import deploy_cli
         return deploy_cli.main(argv[1:], env=env)
     if argv == []:
-        code = show(legion_home(env))
-        print('Commands: legion profile, legion projects, legion security, legion machine, legion cloud, legion update, legion uninstall. All of them: legion --help')
+        code = show(solis_home(env))
+        print('Commands: solis profile, solis projects, solis security, solis machine, solis cloud, solis update, solis uninstall. All of them: solis --help')
         return code
     try:
         args = parse(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
-    home = legion_home(env)
+    home = solis_home(env)
     if args.cmd == 'profile':
         return set_fields(home, args.pairs) if args.action == 'set' else show(home)
     if args.cmd == 'security':
         if args.rule is not None and args.mode != 'forget':
-            print('A rule goes only with forget: legion security forget <rule>')
+            print('A rule goes only with forget: solis security forget <rule>')
             return 2
         if args.rule is not None and args.all:
             print('Use either a rule or --all, not both.')
@@ -286,7 +278,7 @@ def main(argv=None, *, env=None, stdin=None) -> int:
             if args.rule is not None:
                 lines = asks.forget_one(home, asks.project_key(project), args.rule)
                 if not lines:
-                    print(f'No saved rule matches {args.rule}. See them with: legion security rules')
+                    print(f'No saved rule matches {args.rule}. See them with: solis security rules')
                     return 1
                 print('\n'.join(lines))
                 return 0

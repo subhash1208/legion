@@ -19,10 +19,10 @@ class McpStepTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.home = Path(self.tmp.name) / 'First Last' / '.legion'
+        self.home = Path(self.tmp.name) / 'First Last' / '.solis'
 
     def go(self, fake, **opts):
-        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'LEGION_HOME': str(self.home)}, Options(**opts))
+        ctx = Context(Ui(True, False, out=lambda t: None), fake, {'SOLIS_HOME': str(self.home)}, Options(**opts))
         return mcp.step_mcp(ctx)
 
     def rec(self):

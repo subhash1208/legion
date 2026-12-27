@@ -9,7 +9,7 @@ def run(tool, **tool_input):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': tool, 'tool_input': tool_input, 'cwd': os.getcwd()}
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                           capture_output=True, timeout=60,
-                          env={**os.environ, 'LEGION_HOME': tempfile.mkdtemp(prefix='legion-ask-test-')})
+                          env={**os.environ, 'SOLIS_HOME': tempfile.mkdtemp(prefix='solis-ask-test-')})
 
 
 class WindowsSpellings(unittest.TestCase):

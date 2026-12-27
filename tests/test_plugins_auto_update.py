@@ -1,4 +1,4 @@
-"""Auto-update for Legion: merging the settings entry and the one-line offer, in temp folders."""
+"""Auto-update for Solis: merging the settings entry and the one-line offer, in temp folders."""
 import json, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -22,7 +22,7 @@ def ask_from(answers):
 
 def offer(home, answers=None, *, interactive=True, assume_yes=False, repo='subhash1208/legion', **opts):
     ui = Ui(assume_yes, interactive, out=lambda _: None, read=ask_from(answers or []))
-    env = {'CLAUDE_CONFIG_DIR': str(home), 'LEGION_HOME': str(Path(home) / 'legion')}
+    env = {'CLAUDE_CONFIG_DIR': str(home), 'SOLIS_HOME': str(Path(home) / 'solis')}
     return plugins.offer_auto_update(Context(ui, None, env, Options(**opts)), repo)
 
 
@@ -79,7 +79,7 @@ class MergeAutoUpdateTest(unittest.TestCase):
             plugins.merge_auto_update({'extraKnownMarketplaces': []}, self.REPO)
         self.assertIn('"extraKnownMarketplaces" is not an object', str(cm.exception))
 
-    def test_merge_auto_update_non_object_legion_entry_raises(self):
+    def test_merge_auto_update_non_object_solis_entry_raises(self):
         with self.assertRaises(floor.FloorError) as cm:
             plugins.merge_auto_update({'extraKnownMarketplaces': {'legion': 'x'}}, self.REPO)
         self.assertIn('"extraKnownMarketplaces.legion" is not an object', str(cm.exception))
@@ -87,10 +87,10 @@ class MergeAutoUpdateTest(unittest.TestCase):
 
 class OfferAutoUpdateTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix='legion-offer-test-')
+        tmp = tempfile.TemporaryDirectory(prefix='solis-offer-test-')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.settings, self.backup = self.home / 'settings.json', self.home / 'settings.json.legion-backup'
+        self.settings, self.backup = self.home / 'settings.json', self.home / 'settings.json.solis-backup'
 
     def test_offer_yes_writes_entry_and_backs_up_settings(self):
         original = '{"model": "opus"}\n'
@@ -101,8 +101,8 @@ class OfferAutoUpdateTest(unittest.TestCase):
         self.assertIs(data['extraKnownMarketplaces']['legion']['autoUpdate'], True)
         self.assertEqual(self.backup.read_text(encoding='utf-8'), original)
 
-    def test_offer_yes_note_tells_them_legion_update(self):
-        self.assertIn('ask Claude to update Legion, or run legion update in your own terminal, to refresh the legion command',
+    def test_offer_yes_note_tells_them_solis_update(self):
+        self.assertIn('ask Claude to update Solis, or run solis update in your own terminal, to refresh the solis command',
                       offer(self.home, ['y']))
 
     def test_offer_yes_creates_settings_when_missing(self):
@@ -141,11 +141,11 @@ class OfferAutoUpdateTest(unittest.TestCase):
     def test_offer_dry_run_says_would_and_writes_nothing(self):
         self.settings.write_text('{"model": "opus"}\n', encoding='utf-8')
         note = offer(self.home, None, interactive=True, auto_update=True, dry_run=True)
-        self.assertEqual(note, 'Would turn on automatic updates for Legion.')
+        self.assertEqual(note, 'Would turn on automatic updates for Solis.')
         self.assertEqual(self.settings.read_text(encoding='utf-8'), '{"model": "opus"}\n')
 
     def test_offer_local_or_non_github_source_is_silent_and_never_asks(self):
-        for repo in (r'C:\dev\legion', 'https://github.com/subhash1208/legion', 'legion', 'a/b/c'):
+        for repo in (r'C:\dev\solis', 'https://github.com/subhash1208/legion', 'solis', 'a/b/c'):
             with self.subTest(repo=repo):
                 self.assertEqual(offer(self.home, None, repo=repo, auto_update=True), '')
         self.assertFalse(self.settings.exists())

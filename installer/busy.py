@@ -4,16 +4,16 @@ import shutil, threading, time
 from typing import Callable
 
 TIPS = [
-    'Type `legion` in a terminal to see your settings.',
-    '`legion update` gets the newest Legion.',
-    'In Claude Code, `/legion:run` and what you want starts a full run.',
-    '`/legion:setup-project` teaches Legion your project\'s style.',
-    '`/legion:settings` changes your answers from inside Claude Code.',
-    'Only you can loosen security, with `legion security` in your own terminal.',
-    'Hit a usage limit? Say continue later and Legion picks up where it was.',
-    '`legion run status` shows where a run is.',
-    '`/legion:explain` explains the last question in plain words.',
-    '`legion --version` shows which Legion you have.',
+    'Type `solis` in a terminal to see your settings.',
+    '`solis update` gets the newest Solis.',
+    'In Claude Code, `/solis:run` and what you want starts a full run.',
+    '`/solis:setup-project` teaches Solis your project\'s style.',
+    '`/solis:settings` changes your answers from inside Claude Code.',
+    'Only you can loosen security, with `solis security` in your own terminal.',
+    'Hit a usage limit? Say continue later and Solis picks up where it was.',
+    '`solis run status` shows where a run is.',
+    '`/solis:explain` explains the last question in plain words.',
+    '`solis --version` shows which Solis you have.',
 ]
 MARKS = '|/-\\'
 

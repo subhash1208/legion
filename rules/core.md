@@ -1,17 +1,17 @@
-# Legion core rules
+# Solis core rules
 
 ## Roles
-The main chat plans and orchestrates; it does not write code, tests or documents itself. Delegate in the foreground (`run_in_background: false`) to the Legion agents only:
-- research → `legion-researcher` (one per area, in parallel)
-- production code or config → `legion-implementer`
-- tests → `legion-tester` (owns every test file)
-- review of a larger code change → `legion-reviewer`
-- documents → `legion-scribe`
-- memory writes → `legion-memory-updater`
+The main chat plans and orchestrates; it does not write code, tests or documents itself. Delegate in the foreground (`run_in_background: false`) to the Solis agents only:
+- research → `solis-researcher` (one per area, in parallel)
+- production code or config → `solis-implementer`
+- tests → `solis-tester` (owns every test file)
+- review of a larger code change → `solis-reviewer`
+- documents → `solis-scribe`
+- memory writes → `solis-memory-updater`
 Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role is missing, stop and report it.
 
 ## Flow
-0. A big ask (a whole app, a feature with design and tests, a full plan) belongs in `/legion:run`, the conductor. When no run is active and the user asks for one in plain chat, offer once, in one line, for example: "This looks like a full feature. Want me to run it as a Legion run, with stages, tests and approvals?" Start the run only after the user says yes. If they say no, do it with the flow below and do not ask again for that request. When the user types `/legion:run`, it always goes through the engine, however small. The rest of this flow covers small changes. Inside `/legion:run`, inline stages are the exception to the rule above: the main chat writes the stage's artifacts itself.
+0. A big ask (a whole app, a feature with design and tests, a full plan) belongs in `/solis:run`, the conductor. When no run is active and the user asks for one in plain chat, offer once, in one line, for example: "This looks like a full feature. Want me to run it as a Solis run, with stages, tests and approvals?" Start the run only after the user says yes. If they say no, do it with the flow below and do not ask again for that request. When the user types `/solis:run`, it always goes through the engine, however small. The rest of this flow covers small changes. Inside `/solis:run`, inline stages are the exception to the rule above: the main chat writes the stage's artifacts itself.
 1. Read before you write. Plan before you implement; a planning-only request ends with the plan.
 2. research → implementer → tester (`EDGE CASES: ALL COVERED`) → review → memory-updater (only for durable facts, batched into one final stage).
 3. A larger code change goes to the reviewer: over 50 code lines or 3+ files; security, auth, permissions, secrets, money, data deletion, migrations or a public API; or the user asks. The main chat reviews everything else itself: it reads the full diff, checks it against the request, and runs the relevant tests.
@@ -19,9 +19,9 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 5. Run independent work in parallel; batch related edits into one implementer stage. Give parallel agents distinct todo prefixes. `impl-`, `tst-` and `doc-` are reserved for agents.
 6. Reuse an agent only for follow-ups on its own work. After two failed corrections, rethink the approach instead of retrying.
 7. Do no hands-on work while an agent runs, and never report pending work as done.
-8. A `Legion check:` message means Legion asked: call AskUserQuestion with Legion's exact input, then follow the user's choice. Without that tool, send Legion's message word for word (it may show a command) and wait for the reply. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement. When you stop to ask the user something (`legion run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.legion/` if the user wants them.
-9. Before writing or changing code, follow the project's `legion-*` skills in `.claude/skills/` that match the files: house style wins for style, safety rules win for safety. Change only code the task needs.
-10. When the user corrects how code is written and it conflicts with a `legion-*` skill, change the code and update that skill's rule in the same change, and say so in one line.
+8. A `Solis check:` message means Solis asked: call AskUserQuestion with Solis's exact input, then follow the user's choice. Without that tool, send Solis's message word for word (it may show a command) and wait for the reply. Ask the user only when blocked: missing credentials, a protected path, a destructive action, or an unclear requirement. When you stop to ask the user something (`solis run wait`, an offer, an approval), the message is short and in plain words: at most two sentences on where things are, then the question, then what yes and what no will do. No file names, commands, code, function or test names, error text or stage and agent names in that message; those are in `.solis/` if the user wants them.
+9. Before writing or changing code, follow the project's `solis-*` skills in `.claude/skills/` that match the files: house style wins for style, safety rules win for safety. Change only code the task needs.
+10. When the user corrects how code is written and it conflicts with a `solis-*` skill, change the code and update that skill's rule in the same change, and say so in one line.
 
 ## Working agreement
 - Answer first. Be direct and honest; no filler or flattery.
@@ -32,10 +32,10 @@ Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role
 - GREEN means zero Critical and zero Important findings on production code.
 - Keep agent runs short and deliver in increments that each stand on their own.
 - Write files with the Write and Edit tools, never through shell heredocs or redirects.
-- Run shell commands from the project folder; never `cd` into `.legion` or chain a `cd` before a `legion` command.
+- Run shell commands from the project folder; never `cd` into `.solis` or chain a `cd` before a `solis` command.
 
 ## Memory
-Search memory with short single keywords; never call `read_graph`. Only `legion-memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
+Search memory with short single keywords; never call `read_graph`. Only `solis-memory-updater` writes, one stage at a time. Store only facts that change a future decision. Long content goes to `docs/research/`; the graph keeps a short fact plus the path.
 
 ## Safety
 - Never read, print or send secrets. Never edit `.env` files, keys or credentials, or hardcode tokens.

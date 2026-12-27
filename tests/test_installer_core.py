@@ -1,5 +1,5 @@
 """Installer core: plain-words output, runner, paths and the step loop."""
-import io, json, subprocess, sys, tempfile, unittest
+import io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -36,8 +36,8 @@ def fake(key, status, mandatory=True, log=None, message=''):
 
 
 def isolated_env(home: Path) -> dict:
-    """Legion, Claude and bin folders all under a temp folder, never the real home."""
-    return {'LEGION_HOME': str(home / 'legion'), 'CLAUDE_CONFIG_DIR': str(home / 'claude'), 'LEGION_BIN': str(home / 'bin')}
+    """Solis, Claude and bin folders all under a temp folder, never the real home."""
+    return {'SOLIS_HOME': str(home / 'solis'), 'CLAUDE_CONFIG_DIR': str(home / 'claude'), 'SOLIS_BIN': str(home / 'bin')}
 
 
 def run_main(step_list, argv=(), env=None):
@@ -150,9 +150,10 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((events, d.planned), ([], [['definitely-not-a-program', 'x']]))
 
     def test_paths_honor_env(self):
-        self.assertEqual(paths.claude_home({'CLAUDE_CONFIG_DIR': '/x'}), Path('/x'))
-        self.assertEqual(paths.legion_home({}), Path.home() / '.legion')
-        self.assertEqual(paths.legion_home({'LEGION_HOME': '/y'}), Path('/y'))
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'USERPROFILE': home, 'HOME': home}):
+            self.assertEqual(paths.claude_home({'CLAUDE_CONFIG_DIR': '/x'}), Path('/x'))
+            self.assertEqual(paths.solis_home({}), Path(home) / '.solis')
+            self.assertEqual(paths.solis_home({'SOLIS_HOME': '/y'}), Path('/y'))
 
 
 class MainTest(unittest.TestCase):
@@ -240,8 +241,8 @@ class MainTest(unittest.TestCase):
         probe = Step('p', 't', 'w', True, lambda ctx: (seen.append(ctx.options), Outcome(Status.DONE, ''))[1])
         run_main([probe])
         self.assertEqual(seen[0].marketplace_source, expected)
-        run_main([probe], ['--marketplace-source', r'C:\dev\legion'])
-        self.assertEqual(seen[1].marketplace_source, r'C:\dev\legion')
+        run_main([probe], ['--marketplace-source', r'C:\dev\solis'])
+        self.assertEqual(seen[1].marketplace_source, r'C:\dev\solis')
 
 
 def record_after(argv):
@@ -249,7 +250,7 @@ def record_after(argv):
     with tempfile.TemporaryDirectory() as home:
         env = isolated_env(Path(home))
         code, _ = run_main([fake('a', Status.DONE)], argv, env=env)
-        f = Path(env['LEGION_HOME']) / 'installed.json'
+        f = Path(env['SOLIS_HOME']) / 'installed.json'
         return code, json.loads(f.read_text(encoding='utf-8')) if f.exists() else None
 
 
@@ -283,7 +284,7 @@ class RecordTest(unittest.TestCase):
             env = isolated_env(Path(home))
             run_main([fake('a', Status.DONE)], ['--installed', 'git=winget'], env=env)
             run_main([fake('a', Status.DONE)], ['--installed', 'git=brew', '--installed', 'mise=brew'], env=env)
-            data = json.loads((Path(env['LEGION_HOME']) / 'installed.json').read_text(encoding='utf-8'))
+            data = json.loads((Path(env['SOLIS_HOME']) / 'installed.json').read_text(encoding='utf-8'))
         self.assertEqual(data['tools'], {'git': 'winget', 'mise': 'brew'})
 
     def test_help_does_not_mention_setup_flags(self):

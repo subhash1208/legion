@@ -2,6 +2,7 @@
 substitutions, braces and comments. One left-to-right pass, linear in the length of the command.
 Bash and PowerShell read the same text differently (a backslash escapes in Bash only; a backtick is an escape in PowerShell
 and a substitution in Bash), so callers split under both dialects and combine the results."""
+import re
 
 BASH, POWERSHELL = 'bash', 'powershell'
 DIALECTS = (BASH, POWERSHELL)
@@ -71,3 +72,39 @@ def split(command, dialect=BASH):
     if stack:
         raise Unclear(f'unclosed {stack[-1]!r}')
     return tuple(parts + [command[start:]]), tuple(seps)
+
+
+# A line that does nothing but let cat write the text below it to one file: `cat > FILE <<'WORD'` or `cat <<'WORD' > FILE`.
+# The end word is quoted, so the shell reads nothing in the text; FILE is plain or fully quoted; nothing else is on the line.
+_CAT = r"[ \t\n]*(?:(?:/usr)?/bin/)?cat[ \t]*"
+_FILE = r">>?[ \t]*(?:~?[\w./:-]+|\"[^\"$`\\\n]*\"|'[^'\n]*')"
+_WORD = r"<<(-?)[ \t]*(['\"])(\w+)\2"
+WRITE_LINES = [re.compile(p) for p in (rf"{_CAT}{_FILE}[ \t]+{_WORD}[ \t]*\n", rf"{_CAT}{_WORD}[ \t]*{_FILE}[ \t]*\n")]
+
+
+def written_text(command):
+    """(the command without the text of the file writes it starts with, what follows them), or None when it starts with none.
+    Anything the pattern above does not spell out counts as none: a \\, a substitution, a second heredoc, a CR."""
+    if '\r' in command or '\0' in command:
+        return None
+    heads, at = '', 0
+    while m := next(filter(None, (p.match(command, at) for p in WRITE_LINES)), None):
+        dash, word, line = m.group(1), m.group(3), None
+        pos = m.end()
+        while line != word:  # to the first line that is exactly the end word (after `<<-`: tabs before it are dropped)
+            if pos > len(command) - 1:
+                return None
+            end = command.find('\n', pos)
+            end = len(command) if end < 0 else end
+            line = command[pos:end].lstrip('\t') if dash else command[pos:end]
+            pos = end + 1
+        heads, at = heads + m.group(0), min(pos, len(command))
+    return (heads + command[at:], command[at:]) if heads else None
+
+
+def without_written_text(command):
+    """The command without the text it writes, when writing text to files is all it does; any other command as it is."""
+    found = written_text(command)
+    return found[0] if found and not found[1].strip(' \t\n') else command
+
+

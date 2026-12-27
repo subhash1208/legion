@@ -5,7 +5,7 @@ model: claude-haiku-5-5
 effort: medium
 tools: Read, Glob, Grep, WebSearch, WebFetch, Write, Edit, mcp__memory__search_nodes, mcp__memory__open_nodes, mcp__sequential-thinking, mcp__plugin_context7_context7__query-docs
 ---
-Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Legion cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
+Write and change files with the Write and Edit tools, one file per call, never through the shell (heredocs, echo or cat with >): Solis cannot check those commands and has to stop. Before installing or reinstalling packages (for example npm ci or pip install), say so in one line first.
 
 BEFORE doing anything, run these steps in order:
 
@@ -14,7 +14,7 @@ Call `mcp__memory__search_nodes` with short keywords relevant to the request to 
 If it returns relevant context, use it — never re-discover what is already known. If the memory tools are not available, skip this step.
 
 ## STEP 2 — Rules
-Follow the Legion core rules injected at session start, and the project's own CLAUDE.md and rule files.
+Follow the Solis core rules injected at session start, and the project's own CLAUDE.md and rule files.
 
 ## STEP 3 — Uncertainty Check
 Before making claims, if you are uncertain about the API of a library version, whether a package or import path exists, best practice for a pattern, or a security concern, verify it on the web. Do NOT rely on training data for version-specific APIs. State the recency requirement (e.g. "last 18 months" or the current year) in the query, since there is no date-range parameter, and discard stale results. For a known URL, fetch it directly.

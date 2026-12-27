@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / 'hooks' / 'settings-guard.py'
-ASK = 'Legion check:'
+ASK = 'Solis check:'
 BLOCK_MESSAGE = 'Loosening security is done only by you, in your own terminal'
 
 ASKS = [
@@ -52,12 +52,12 @@ SILENT = [
     'git log --oneline -- docs/cloud.md',
     'git commit -m "sh install.sh --security automatic"',
     'echo sh install.sh --cloud --security automatic',
-    'legion cloud --security automatic',
+    'solis cloud --security automatic',
     'sh install.sh --cloud --security manual',
     'sh install.sh --cloud',
     'sh ~/code/otherproject/install.sh --cloud',
     'python -m installer --security manual',
-    'env -u HOME legion cloud --security automatic',
+    'env -u HOME solis cloud --security automatic',
     'powershell -File install.ps1 -Security manual',
     'bash -c "echo sh install.sh --security automatic"',
     'grep -rn "security automatic" hooks',
@@ -71,15 +71,15 @@ class InstallerGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.legion = Path(tmp.name) / 'legion'
+        self.solis = Path(tmp.name) / 'solis'
         self.project = Path(tmp.name) / 'project'
-        self.legion.mkdir()
+        self.solis.mkdir()
         self.project.mkdir()
-        (self.legion / 'security.json').write_text(json.dumps({'mode': 'manual'}), encoding='utf-8')
+        (self.solis / 'security.json').write_text(json.dumps({'mode': 'manual'}), encoding='utf-8')
 
     def run_hook(self, command):
-        env = {k: v for k, v in os.environ.items() if k not in ('LEGION_HOME', 'CLAUDE_PLUGIN_DATA')}
-        env.update(LEGION_HOME=str(self.legion), CLAUDE_PLUGIN_DATA=str(self.legion / 'data'),
+        env = {k: v for k, v in os.environ.items() if k not in ('SOLIS_HOME', 'CLAUDE_PLUGIN_DATA')}
+        env.update(SOLIS_HOME=str(self.solis), CLAUDE_PLUGIN_DATA=str(self.solis / 'data'),
                    CLAUDE_PROJECT_DIR=str(self.project))
         payload = {'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': str(self.project),
                    'session_id': 'test-session'}
@@ -138,8 +138,8 @@ class InstallerGuard(InstallerGuardTest):
                 self.assertNotIn('could not check this call', result.stderr.decode('utf-8', 'replace'))
 
     def test_ask_never_downgrades_a_hard_block_on_the_same_line(self):
-        for command in ('sh install.sh --security automatic && legion security automatic',
-                        'legion security automatic; sh install.sh --cloud --security automatic',
+        for command in ('sh install.sh --security automatic && solis security automatic',
+                        'solis security automatic; sh install.sh --cloud --security automatic',
                         'sh install.sh --security automatic && cp a ~/.le*/python'):
             with self.subTest(command=command):
                 self.assert_hard_block(command)

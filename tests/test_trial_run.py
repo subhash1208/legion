@@ -50,7 +50,7 @@ class TrialRun(base.FakeClaudeCase):
         self.assertEqual(meta['end_reason'], 'done')
         self.assertEqual(meta['turns'], 3)
         self.assertAlmostEqual(meta['cost_usd'], 0.03)
-        for key in ('project', 'folder', 'legion_home', 'seed_commit', 'started', 'ended', 'resume', 'duration_s'):
+        for key in ('project', 'folder', 'solis_home', 'seed_commit', 'started', 'ended', 'resume', 'duration_s'):
             self.assertIn(key, meta)
         questions = json.loads((out / 'questions.json').read_text(encoding='utf-8'))
         self.assertIn({'turn': 2, 'waiting_for': 'plan', 'message': 'hi', 'reply': 'yes go'}, questions)
@@ -126,7 +126,7 @@ class TrialRun(base.FakeClaudeCase):
         self.assertTrue(meta['resume']['ok'], meta['resume'])
         resumed = self.stream_calls()[2]
         self.assertNotIn('--resume', resumed['argv'])
-        self.assertEqual(resumed['prompt'], 'continue my Legion run. carry on')
+        self.assertEqual(resumed['prompt'], 'continue my Solis run. carry on')
 
     def test_resume_check_fails_when_stage_redone(self):
         meta, _ = self.resume_run(turn(st('paused', 1)))
@@ -152,7 +152,7 @@ class TrialRun(base.FakeClaudeCase):
         self.assertTrue(meta['resume']['ok'], meta['resume'])
         resumed = self.stream_calls()[1]
         self.assertNotIn('--resume', resumed['argv'])
-        self.assertEqual(resumed['prompt'], 'continue my Legion run')
+        self.assertEqual(resumed['prompt'], 'continue my Solis run')
 
     def test_seed_is_committed(self):
         meta, _ = self.go(turn(st('done', 3)))
@@ -164,9 +164,9 @@ class TrialRun(base.FakeClaudeCase):
         self.assertNotIn('shop.py', status)
 
     def test_preflight(self):
-        self.steps({'text': 'Legion run status: none', 'user_words': True})
+        self.steps({'text': 'Solis run status: none', 'user_words': True})
         self.assertEqual(run.preflight(self.results)[0], True)
-        self.steps({'text': 'legion: command not found', 'user_words': True})
+        self.steps({'text': 'solis: command not found', 'user_words': True})
         self.assertFalse(run.preflight(self.results)[0])
         self.steps({'text': 'fine'})
         self.assertFalse(run.preflight(self.results)[0])
@@ -212,11 +212,11 @@ class TrialRun(base.FakeClaudeCase):
         (repo / 'launcher').mkdir()
         (repo / 'trials').mkdir()
         (repo / 'tests').mkdir()
-        for rel in ('.claude-plugin/plugin.json', 'launcher/legion', 'trials/checks.md', 'tests/t.py', 'tracked.txt', '.gitignore'):
+        for rel in ('.claude-plugin/plugin.json', 'launcher/solis', 'trials/checks.md', 'tests/t.py', 'tracked.txt', '.gitignore'):
             (repo / rel).write_text('ignored.txt\n' if rel == '.gitignore' else 'x\n', encoding='utf-8')
-        os.chmod(repo / 'launcher' / 'legion', 0o755)
+        os.chmod(repo / 'launcher' / 'solis', 0o755)
         run._git(repo, 'init', '-q')
-        run._git(repo, 'update-index', '--chmod=+x', '--add', 'launcher/legion')
+        run._git(repo, 'update-index', '--chmod=+x', '--add', 'launcher/solis')
         run._git(repo, 'add', '-A')
         run._git(repo, 'commit', '-q', '-m', 'x')
         return repo
@@ -231,13 +231,13 @@ class TrialRun(base.FakeClaudeCase):
         self.assertTrue((copy / 'untracked.txt').exists())
         for gone in ('ignored.txt', 'trials', 'tests'):
             self.assertFalse((copy / gone).exists(), gone)
-        self.assertTrue((copy / 'launcher' / 'legion').exists())
+        self.assertTrue((copy / 'launcher' / 'solis').exists())
         self.assertFalse((copy / 'bin').exists())  # the plugin has no bin/ folder
 
     @unittest.skipIf(os.name == 'nt', 'no executable bit on Windows')
     def test_plugin_copy_keeps_executable_bit(self):
         copy = run._plugin_copy(self.dir / 'root', self.fake_repo())
-        self.assertTrue(os.access(copy / 'launcher' / 'legion', os.X_OK))
+        self.assertTrue(os.access(copy / 'launcher' / 'solis', os.X_OK))
 
     def test_plugin_dirty_flag(self):
         repo = self.fake_repo()

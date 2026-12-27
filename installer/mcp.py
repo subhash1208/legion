@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import receipt
 from .claude_cli import ClaudeCli
-from .paths import legion_home
+from .paths import default_homes, solis_home
 from .prereqs import MIN_NODE, find_node
 from .steps import Context, Outcome, Status, Step
 
@@ -33,13 +33,25 @@ def _npm_ci(ctx: Context, home: Path) -> str | None:
     return None if r.code == 0 else (r.err.strip() or 'no details')
 
 
+def names_folder(folder: Path, text: str) -> bool:
+    """Whether the text (a server's details) runs from the folder: forward slashes, case-insensitive, trailing slash."""
+    needle = str(folder).replace('\\', '/').casefold().rstrip('/') + '/'
+    return needle in text.replace('\\', '/').casefold()
+
+
 def step_mcp(ctx: Context) -> Outcome:
-    home, cli = legion_home(ctx.env), ClaudeCli(ctx.run)
-    left, added, problems = [], [], []
-    todo = {}
+    home, cli = solis_home(ctx.env), ClaudeCli(ctx.run)
+    old = default_homes()[1]
+    left, added, problems, moving, todo, details = [], [], [], [], {}, {}
     for name, s in load_servers().items():
-        if cli.mcp_exists(name): left.append(name)
-        else: todo[name] = s
+        if not cli.mcp_exists(name):
+            todo[name] = s
+            continue
+        details[name] = cli.mcp_details(name)
+        if home != old and names_folder(old, details[name]):  # still runs from the old folder: register it again
+            todo[name] = s
+            moving.append(name)
+        else: left.append(name)
     node = find_node(ctx.run) if todo else None
     if todo and not node:
         return Outcome(Status.SKIPPED, 'Skipped two optional helpers (memory and step-by-step thinking): '
@@ -55,18 +67,22 @@ def step_mcp(ctx: Context) -> Outcome:
         if not entry.exists():
             problems.append(f'{name}: npm could not install {s["package"]} ({npm_err or "no details"})')
             continue
-        env = {k: v.replace('{legion_home}', str(home)) for k, v in s['env'].items()}
+        if name in moving and cli.mcp_remove(name).code != 0:  # the old registration goes only once its replacement is ready
+            problems.append(f'{name}: could not remove its old registration')
+            continue
+        env = {k: v.replace('{solis_home}', str(home)) for k, v in s['env'].items()}
         r = cli.mcp_add(name, node[0], [str(entry)], env)  # the exact Node found, not whichever comes first on PATH
         if r.code != 0:
             problems.append(f'{name}: Claude Code could not register it ({r.err.strip() or "no details"})')
         else: added.append(name)
-    # A server registered before this record, but running from Legion's folder, is Legion's too (uninstall asks the same).
-    needle = str(home).replace('\\', '/').casefold().rstrip('/') + '/'
-    owned = [n for n in left if needle in cli.mcp_details(n).replace('\\', '/').casefold()]
+    # A server registered before this record, but running from Solis's folder, is Solis's too (uninstall asks the same).
+    owned = [n for n in left if names_folder(home, details[n])]
     if not ctx.options.dry_run: receipt.note(home, mcp=added + owned)  # a dry run writes no record
     msg = ''
     if left: msg += f'Already set up, left as it is: {", ".join(left)}. '
     if added: msg += f'Added: {", ".join(added)}. '
+    moved = [n for n in added if n in moving]
+    if moved: msg += f'Moved to the new folder: {", ".join(moved)}. '
     if problems:
         return Outcome(Status.FAILED, '; '.join(problems) + '. Run the installer again to retry. ' + msg.strip())
     return Outcome(Status.DONE if added else Status.ALREADY, msg.strip())

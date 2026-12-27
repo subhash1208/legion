@@ -3,10 +3,10 @@ import io, json, tempfile, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from installer import companions, legion_cli, security, update_check
+from installer import companions, solis_cli, security, update_check
 
-ASK = 'To update, ask Claude to update Legion, or run legion update in your own terminal.'
-PLAIN = 'To update, run legion update in your own terminal.'
+ASK = 'To update, ask Claude to update Solis, or run solis update in your own terminal.'
+PLAIN = 'To update, run solis update in your own terminal.'
 REMOTE = 'Away from your computer? A remote desktop app lets you reach its terminal.'
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,7 +40,7 @@ class Messages(unittest.TestCase):
 
     def test_missing_helper_says_claude_can_add_it_after_a_yes(self):
         (self.tmp / 'plugins').mkdir()
-        (self.tmp / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {'legion@legion': [{'scope': 'user'}]}}), encoding='utf-8')
+        (self.tmp / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {'solis@legion': [{'scope': 'user'}]}}), encoding='utf-8')
         line, = companions.check(ROOT, self.tmp, self.tmp)
         self.assertIn('You can add them after they say yes, or they can run these themselves', line)
 
@@ -55,10 +55,10 @@ class Messages(unittest.TestCase):
     def test_update_help_offers_claude_and_uninstall_help_does_not(self):
         out = io.StringIO()
         with redirect_stdout(out), self.assertRaises(SystemExit):
-            legion_cli.parse(['--help'])
+            solis_cli.parse(['--help'])
         text = ' '.join(out.getvalue().split())
         self.assertIn('(ask Claude, or run it in your own terminal)', text)
-        self.assertIn('remove what Legion installed (run it in your own terminal)', text)
+        self.assertIn('remove what Solis installed (run it in your own terminal)', text)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""legion uninstall parts that live on this machine: the Windows user Path or the shell profile, the command, and Legion's folder."""
+"""solis uninstall parts that live on this machine: the Windows user Path or the shell profile, the command, and Solis's folder."""
 from __future__ import annotations
 import itertools, os, re, shutil, subprocess
 from dataclasses import dataclass
@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Callable
 
 from . import floor
-from .command import legion_scripts
-from .paths import legion_home
+from .command import solis_scripts
+from .paths import custom_home, default_homes, is_own, solis_home
 
-MARK = '# legion: mise shims'  # the block the installer adds to the shell profile
-END = '# legion: end mise shims'
+# the blocks the installer adds to the shell profile: this name's, then Legion 0.8's
+MARKS = (('# solis: mise shims', '# solis: end mise shims'), ('# legion: mise shims', '# legion: end mise shims'))
 DETACHED, NEW_GROUP = 0x00000008, 0x00000200  # Windows: a process that outlives this one and has no console
 
 
@@ -31,7 +31,7 @@ def _path_key(entry: str) -> str:
 
 
 def _user_path(entries: list[str]) -> list[str]:
-    """Take the folders Legion added out of the user Path in the registry (Windows only)."""
+    """Take the folders Solis added out of the user Path in the registry (Windows only)."""
     import winreg
     want = {_path_key(e) for e in entries}
     try:
@@ -39,30 +39,33 @@ def _user_path(entries: list[str]) -> list[str]:
             value, kind = winreg.QueryValueEx(key, 'Path')
             parts = value.split(';')
             keep = [e for e in parts if _path_key(e) not in want]
-            if len(keep) == len(parts): return ['Left: your Windows Path (the Legion folders are not in it).']
+            if len(keep) == len(parts): return ['Left: your Windows Path (the Solis folders are not in it).']
             winreg.SetValueEx(key, 'Path', 0, kind, ';'.join(keep))
     except OSError as e:
-        return [f'Could not: change your Windows Path ({e}). Remove the Legion folders from it by hand.']
+        return [f'Could not: change your Windows Path ({e}). Remove the Solis folders from it by hand.']
     return [f'Removed: {len(parts) - len(keep)} folder(s) from your Windows Path.']
 
 
 def _strip_block(text: str) -> str | None:
-    """The text without Legion's marked shims block, or None when there is no such block."""
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, l in enumerate(lines) if l.strip() == MARK), None)
-    end = next((i for i, l in enumerate(lines) if l.strip() == END), None)
-    if start is None or end is None or end < start: return None
-    return ''.join(lines[:start] + lines[end + 1:])
+    """The text without Solis's marked shims blocks (either name's), or None when there is none."""
+    out = None
+    for mark, end in MARKS:
+        lines = (text if out is None else out).splitlines(keepends=True)
+        start = next((i for i, l in enumerate(lines) if l.strip() == mark), None)
+        stop = next((i for i, l in enumerate(lines) if l.strip() == end), None)
+        if start is None or stop is None or stop < start: continue
+        out = ''.join(lines[:start] + lines[stop + 1:])
+    return out
 
 
 def _profile(prof: Path) -> list[str]:
     try:
         new = _strip_block(prof.read_text(encoding='utf-8'))
-        if new is None: return [f"Left: {prof} (Legion's block is not in it any more)."]
+        if new is None: return [f"Left: {prof} (Solis's block is not in it any more)."]
         floor.write_atomic(prof, new, user_file=True)
     except (OSError, UnicodeDecodeError):
-        return [f'Could not: remove the Legion block from {prof} (delete the lines from "{MARK}" to "{END}" by hand).']
-    return [f'Removed: the Legion block from {prof}.']
+        return [f'Could not: remove the Solis block from {prof} (delete the lines from "{MARKS[0][0]}" to "{MARKS[0][1]}" by hand).']
+    return [f'Removed: the Solis block from {prof}.']
 
 
 def path_part(rec: dict | None) -> Part | None:
@@ -70,10 +73,10 @@ def path_part(rec: dict | None) -> Part | None:
     if os.name == 'nt':
         entries = [str(e) for e in t.get('user_path') or []]
         if not entries: return None
-        return Part('path', f'The folders Legion added to your Windows Path ({len(entries)})', lambda: _user_path(entries))
+        return Part('path', f'The folders Solis added to your Windows Path ({len(entries)})', lambda: _user_path(entries))
     prof = t.get('profile')
     if not prof or _strip_block(_text(Path(prof))) is None: return None
-    return Part('path', 'The mise shims line Legion added to your shell profile', lambda: _profile(Path(prof)))
+    return Part('path', 'The mise shims line Solis added to your shell profile', lambda: _profile(Path(prof)))
 
 
 def _delete_script(p: Path) -> str:
@@ -88,33 +91,33 @@ def _delete_script(p: Path) -> str:
     return f'Removed: {p} (it goes once this command ends).'
 
 
-LEGION_FILES = ('app/VERSION', 'profile.json', 'security.json', 'installed.json')  # 'python' and 'applied.json' are too common
+SOLIS_FILES = ('app/VERSION', 'profile.json', 'security.json', 'installed.json')  # 'python' and 'applied.json' are too common
 PLUGIN_ONLY_FILES = ('applied.json', 'projects.json')  # a plugin-only install holds these two, and neither alone is enough
-# Every top-level name Legion writes in its folder; a plugin-only folder with any other entry is someone's own.
-LEGION_NAMES = re.compile(r'(?:app|app\.new|mcp|asks|user-words|python|profile\.json|security\.json|installed\.json'
-                          r'|applied\.json|projects\.json|update-check\.json|companions\.json|approvals-asks\.json'
+# Every top-level name Solis writes in its folder; a plugin-only folder with any other entry is someone's own.
+SOLIS_NAMES = re.compile(r'(?:app|app\.new|mcp|asks|user-words|python|profile\.json|security\.json|installed\.json'
+                          r'|applied\.json|projects\.json|update-check\.json|companions\.json|approvals-asks\.json|moved-from-legion'
                           r'|memory\.jsonl(?:\.lock|\.corrupt-bak-.*)?)(?:\.\w+\.tmp)?|\.DS_Store')  # \.\w+\.tmp: write_atomic leftovers
 
 
 def _plugin_only(home: Path) -> bool:
-    """True when both plugin-only files are there and no entry is one Legion does not write."""
+    """True when both plugin-only files are there and no entry is one Solis does not write."""
     try: names = [p.name for p in home.iterdir()]
     except OSError: return False
-    return all((home / n).exists() for n in PLUGIN_ONLY_FILES) and all(LEGION_NAMES.fullmatch(n) for n in names)
+    return all((home / n).exists() for n in PLUGIN_ONLY_FILES) and all(SOLIS_NAMES.fullmatch(n) for n in names)
 
 
-def _is_legion_home(home: Path) -> bool:
-    """True when the folder holds a Legion file or is a plugin-only Legion folder, has no .git entry, and is not the home folder, a folder above it, or a drive root."""
+def _is_solis_home(home: Path) -> bool:
+    """True when the folder holds a Solis file or is a plugin-only Solis folder, has no .git entry, and is not the home folder, a folder above it, or a drive root."""
     real, user = home.resolve(), Path.home().resolve()
     if real == user or real.parent == real or real in user.parents: return False
     if (home / '.git').exists(): return False
-    return any((home / name).exists() for name in LEGION_FILES) or _plugin_only(home)
+    return any((home / name).exists() for name in SOLIS_FILES) or _plugin_only(home)
 
 
 def _backup_memory(home: Path) -> tuple[str, bool]:
     """Copy memory.jsonl to the folder above home, never over an existing file: (result line, whether it was saved)."""
     for n in itertools.count(1):
-        dst = home.parent / ('legion-memory-backup.jsonl' if n == 1 else f'legion-memory-backup-{n}.jsonl')
+        dst = home.parent / ('solis-memory-backup.jsonl' if n == 1 else f'solis-memory-backup-{n}.jsonl')
         created = False
         try:
             with (home / 'memory.jsonl').open('rb') as src, dst.open('xb') as out:
@@ -126,29 +129,53 @@ def _backup_memory(home: Path) -> tuple[str, bool]:
             if created:
                 try: dst.unlink()
                 except OSError: left = f' The partial copy {dst} could not be removed: delete it by hand.'
-            return f"Could not: copy what Claude remembers to {dst} ({e}). Legion's folder is kept.{left}", False
+            return f"Could not: copy what Claude remembers to {dst} ({e}). Solis's folder is kept.{left}", False
         return f'Saved: what Claude remembers, copied to {dst}.', True
 
 
+def solis_folders(env) -> list[Path]:
+    """The folder in use, and the other default folder when that one is Solis's too. A custom folder is the only one."""
+    use = solis_home(env)
+    if custom_home(env): return [use]
+    return [use, *(p for p in default_homes() if p != use and is_own(p))]
+
+
+def _memory_to_save(folders: list[Path], use: Path) -> list[Path]:
+    """The folders whose memory.jsonl must be saved before deletion: the one in use, then any other that differs from it."""
+    out, first = [], None
+    for h in sorted(folders, key=lambda h: h != use):
+        f = h / 'memory.jsonl'
+        if not f.is_file(): continue
+        try: data = f.read_bytes()
+        except OSError: out.append(h); continue  # the copy reports the failure and nothing is deleted
+        if first is None or data != first: out.append(h)
+        if first is None: first = data
+    return out
+
+
 def home_part(env, state: dict) -> Part | None:
-    """The legion command files, then Legion's folder. state['settings_failed'] keeps both (a second run finishes)."""
-    home, scripts = legion_home(env), legion_scripts(env)
-    if not (scripts or (home.is_dir() and _is_legion_home(home))): return None
-    memory = (home / 'memory.jsonl').is_file() and _is_legion_home(home)
-    label = f"The legion command and Legion's folder at {home}" + (', including what Claude remembers' if memory else '')
+    """The solis command files, then Solis's folders. state['settings_failed'] keeps both (a second run finishes)."""
+    use, scripts, folders = solis_home(env), solis_scripts(env), solis_folders(env)
+    homes = [h for h in folders if h.is_dir() and _is_solis_home(h)]
+    if not (scripts or homes): return None
+    mems = _memory_to_save(homes, use)
+    where = ' and '.join(str(h) for h in homes) or str(use)
+    label = f"The solis command and Solis's folder{'s' if len(homes) > 1 else ''} at {where}" + (', including what Claude remembers' if mems else '')
 
     def remove() -> list[str]:
-        if state['settings_failed']: return [f'Left: {home} (your Claude settings could not be changed, so it is kept).']
+        if state['settings_failed']: return [f'Left: {where} (your Claude settings could not be changed, so it is kept).']
         out = []
-        if memory:  # copied before anything is deleted: if the copy fails, neither the command nor the folder goes
-            line, saved = _backup_memory(home)
+        for h in mems:  # copied before anything is deleted: if a copy fails, neither the command nor the folders go
+            line, saved = _backup_memory(h)
             out.append(line)
             if not saved: return out
         out += [_delete_script(p) for p in scripts]
-        if home.is_dir() and not _is_legion_home(home):
-            out.append(f"Left: {home} (Legion cannot tell that everything in it is Legion's, so it was not deleted).")
-        elif home.is_dir():
-            try: shutil.rmtree(home); out.append(f"Removed: Legion's folder ({home}).")
+        for home in folders:
+            if not home.is_dir(): continue
+            if not _is_solis_home(home):
+                out.append(f"Left: {home} (Solis cannot tell that everything in it is Solis's, so it was not deleted).")
+                continue
+            try: shutil.rmtree(home); out.append(f"Removed: Solis's folder ({home}).")
             except OSError: out.append(f'Could not remove {home}: close Claude Code and delete it by hand.')
         return out
     return Part('home', label, remove)

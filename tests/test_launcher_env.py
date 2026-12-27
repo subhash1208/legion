@@ -1,10 +1,10 @@
-"""hooks/session-rules.py writes the `legion` shell function to CLAUDE_ENV_FILE when only the plugin is installed."""
+"""hooks/session-rules.py writes the `solis` shell function to CLAUDE_ENV_FILE when only the plugin is installed."""
 import ast, json, os, random, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from installer.command import SCRIPT_MARK  # noqa: E402
+from installer.command import SCRIPT_MARKS  # noqa: E402
 
 HOOK = ROOT / 'hooks' / 'session-rules.py'
 SH = shutil.which('sh')
@@ -14,14 +14,14 @@ CORE = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
 
 def line_for(root):
     """The function line the hook writes for a plugin at `root`: the launcher path in single quotes, with ' escaped for sh."""
-    posix = (root / 'launcher' / 'legion').as_posix().replace("'", "'\\''")
-    return f"legion() {{ sh '{posix}' \"$@\"; }}"
+    posix = (root / 'launcher' / 'solis').as_posix().replace("'", "'\\''")
+    return f"solis() {{ sh '{posix}' \"$@\"; }}"
 
 
 def line_for_script(path):
     """The function line for the installer's sh shim at `path`."""
     posix = path.as_posix().replace("'", "'\\''")
-    return f"legion() {{ sh '{posix}' \"$@\"; }}"
+    return f"solis() {{ sh '{posix}' \"$@\"; }}"
 
 
 def launcher_env_for(root, env):
@@ -41,7 +41,7 @@ class LauncherEnvUnit(unittest.TestCase):
         self.target, self.bin = self.tmp / 'env.sh', self.tmp / 'bin'  # an empty bin folder: no installer command
 
     def env(self, **extra):
-        return {'CLAUDE_ENV_FILE': str(self.target), 'LEGION_BIN': str(self.bin), **extra}
+        return {'CLAUDE_ENV_FILE': str(self.target), 'SOLIS_BIN': str(self.bin), **extra}
 
     def write(self, text):
         with self.target.open('w', encoding='utf-8', newline='') as fh:  # no newline translation: CRLF stays CRLF
@@ -96,12 +96,12 @@ class LauncherEnvUnit(unittest.TestCase):
         self.assertIn("it'\\''s a plugin", self.raw())
 
     def shim(self):
-        """The installer's commands in the temp bin folder: the sh shim, and legion.cmd where Windows finds it on PATH."""
+        """The installer's commands in the temp bin folder: the sh shim, and solis.cmd where Windows finds it on PATH."""
         self.bin.mkdir(exist_ok=True)
-        for name in ('legion', 'legion.cmd'):
-            (self.bin / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARK}\n', encoding='utf-8')
+        for name in ('solis', 'solis.cmd'):
+            (self.bin / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARKS[0]}\n', encoding='utf-8')
             (self.bin / name).chmod(0o755)
-        return self.bin / 'legion'
+        return self.bin / 'solis'
 
     def test_writes_nothing_when_the_installer_command_is_on_path(self):
         self.shim()
@@ -117,7 +117,7 @@ class LauncherEnvUnit(unittest.TestCase):
         self.shim()
         self.write('export A=1\r\n' + line_for(ROOT) + '\nalias x=y')
         launcher_env_for(ROOT, self.env(PATH=str(self.bin)))
-        self.assertEqual(self.raw(), 'export A=1\r\n' + line_for(ROOT) + '\nalias x=y\nunset -f legion\n')
+        self.assertEqual(self.raw(), 'export A=1\r\n' + line_for(ROOT) + '\nalias x=y\nunset -f solis\n')
 
     def test_switching_from_the_plugin_launcher_to_the_installer_shim_appends_and_keeps_other_lines(self):
         shim = self.shim()
@@ -164,7 +164,7 @@ class LauncherEnvUnit(unittest.TestCase):
         self.assertEqual(self.target.stat().st_mtime_ns, stamp)
 
     def test_writes_nothing_and_fails_nothing_without_an_env_file(self):
-        launcher_env_for(ROOT, {'LEGION_BIN': str(self.bin)})
+        launcher_env_for(ROOT, {'SOLIS_BIN': str(self.bin)})
         self.assertFalse(self.target.exists())
 
 
@@ -178,33 +178,33 @@ class LauncherEnvSwitches(unittest.TestCase):
         self.target, self.bin, self.pathdir = self.tmp / 'env.sh', self.tmp / 'bin', self.tmp / 'onpath'
         self.plugin = self.tmp / 'plugin'
         (self.plugin / 'launcher').mkdir(parents=True)
-        (self.plugin / 'launcher' / 'legion').write_text('echo PLUGIN "$@"\n', encoding='utf-8')
+        (self.plugin / 'launcher' / 'solis').write_text('echo PLUGIN "$@"\n', encoding='utf-8')
         self.bin.mkdir()
         self.pathdir.mkdir()
         self.env_path = os.path.dirname(SH)
 
     def mark(self, folder, body):
         """A command the installer would write, with its mark (for the sh shim) and a .cmd form for Windows PATH lookup."""
-        for name in ('legion', 'legion.cmd'):
-            (folder / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARK}\n{body}\n', encoding='utf-8')
+        for name in ('solis', 'solis.cmd'):
+            (folder / name).write_text(f'#!/bin/sh\n# {SCRIPT_MARKS[0]}\n{body}\n', encoding='utf-8')
             (folder / name).chmod(0o755)
 
-    def run_legion(self, path):
-        r = subprocess.run([SH, '-c', '. "$ENVF"; legion'], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+    def run_solis(self, path):
+        r = subprocess.run([SH, '-c', '. "$ENVF"; solis'], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
                            env={'ENVF': self.target.as_posix(), 'PATH': path})
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
 
     def test_plugin_then_installer_off_path_then_installer_on_path(self):
-        env = {'CLAUDE_ENV_FILE': str(self.target), 'LEGION_BIN': str(self.bin)}
+        env = {'CLAUDE_ENV_FILE': str(self.target), 'SOLIS_BIN': str(self.bin)}
         launcher_env_for(self.plugin, {**env, 'PATH': self.env_path})
-        self.assertEqual(self.run_legion(self.env_path), 'PLUGIN')
+        self.assertEqual(self.run_solis(self.env_path), 'PLUGIN')
         self.mark(self.bin, 'echo INSTALLER-FUNCTION "$@"')
         self.assertTrue(launcher_env_for(self.plugin, {**env, 'PATH': self.env_path}))
-        self.assertEqual(self.run_legion(self.env_path), 'INSTALLER-FUNCTION')
+        self.assertEqual(self.run_solis(self.env_path), 'INSTALLER-FUNCTION')
         self.mark(self.pathdir, 'echo ON-PATH "$@"')
         self.assertFalse(launcher_env_for(self.plugin, {**env, 'PATH': f'{self.pathdir}{os.pathsep}{self.env_path}'}))
-        self.assertEqual(self.run_legion(f'{self.pathdir}{os.pathsep}{self.env_path}'), 'ON-PATH')
+        self.assertEqual(self.run_solis(f'{self.pathdir}{os.pathsep}{self.env_path}'), 'ON-PATH')
 
 
 @unittest.skipUnless(SH, 'needs sh')
@@ -225,7 +225,7 @@ class LauncherEnvEndToEnd(unittest.TestCase):
     def setUp(self):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work, True)
-        self.envfile, self.home = self.work / 'env.sh', self.work / 'legion'
+        self.envfile, self.home = self.work / 'env.sh', self.work / 'solis'
         self.home.mkdir()
         (self.home / 'python').write_text(Path(sys.executable).as_posix() + '\n', encoding='utf-8')  # the Python running the tests
         self.cwd = self.work / 'evil'
@@ -236,9 +236,9 @@ class LauncherEnvEndToEnd(unittest.TestCase):
 
     def hook(self, env_file=None):
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}
-        env.update({'LEGION_HOME': str(self.home), 'LEGION_BIN': str(self.work / 'bin'), 'CLAUDE_CONFIG_DIR': str(self.work / 'claude'),
-                    'CLAUDE_PROJECT_DIR': str(self.work / 'project'), 'LEGION_NO_UPDATE_CHECK': '1',
-                    'PATH': str(self.work / 'no-path')})  # a real `legion` on the developer's PATH must not count
+        env.update({'SOLIS_HOME': str(self.home), 'SOLIS_BIN': str(self.work / 'bin'), 'CLAUDE_CONFIG_DIR': str(self.work / 'claude'),
+                    'CLAUDE_PROJECT_DIR': str(self.work / 'project'), 'SOLIS_NO_UPDATE_CHECK': '1',
+                    'PATH': str(self.work / 'no-path')})  # a real `solis` on the developer's PATH must not count
         if env_file is not None:
             env['CLAUDE_ENV_FILE'] = str(env_file)
         r = subprocess.run([sys.executable, str(self.plugin / 'hooks' / 'session-rules.py')], input=b'{}', capture_output=True,
@@ -246,21 +246,21 @@ class LauncherEnvEndToEnd(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)['hookSpecificOutput']['additionalContext'] if r.stdout else ''
 
-    def test_written_function_runs_legion_profile_from_a_planted_cwd(self):
+    def test_written_function_runs_solis_profile_from_a_planted_cwd(self):
         text = self.hook(self.envfile)
         self.assertTrue(text.startswith(CORE))
         self.assertEqual(self.envfile.read_bytes().decode('utf-8'), line_for(self.plugin) + '\n')
-        r = subprocess.run([SH, '-c', '. "$ENVF" && legion profile'], capture_output=True, text=True, timeout=120,
+        r = subprocess.run([SH, '-c', '. "$ENVF" && solis profile'], capture_output=True, text=True, timeout=120,
                            cwd=self.cwd, stdin=subprocess.DEVNULL,
-                           env={**os.environ, 'ENVF': self.envfile.as_posix(), 'LEGION_HOME': self.home.as_posix()})
+                           env={**os.environ, 'ENVF': self.envfile.as_posix(), 'SOLIS_HOME': self.home.as_posix()})
         self.assertFalse(self.marker.exists(), 'planted code ran')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('No Legion profile yet', r.stdout)
+        self.assertIn('No Solis profile yet', r.stdout)
 
     def test_a_second_session_start_does_not_add_the_line_again(self):
         self.hook(self.envfile)
         self.hook(self.envfile)
-        self.assertEqual(self.envfile.read_bytes().decode('utf-8').count('legion() {'), 1)
+        self.assertEqual(self.envfile.read_bytes().decode('utf-8').count('solis() {'), 1)
 
     def test_a_directory_as_the_env_file_keeps_the_rules_text(self):
         text = self.hook(self.work)  # a folder cannot be appended to
@@ -272,21 +272,21 @@ class LauncherEnvEndToEnd(unittest.TestCase):
 
     def test_function_calls_the_installer_shim_when_the_command_is_off_path(self):
         from installer import command
-        app, bins = self.work / 'app', self.work / 'bin'  # LEGION_BIN is bin/, which is not on PATH
+        app, bins = self.work / 'app', self.work / 'bin'  # SOLIS_BIN is bin/, which is not on PATH
         for part in ('installer', 'engine', 'tools'):
             shutil.copytree(ROOT / part, app / part, ignore=shutil.ignore_patterns('__pycache__'))
         bins.mkdir()
-        shim = bins / 'legion'
-        shim.write_bytes(command.shims(app, Path(sys.executable).as_posix())['legion'].encode('utf-8'))
+        shim = bins / 'solis'
+        shim.write_bytes(command.shims(app, Path(sys.executable).as_posix())['solis'].encode('utf-8'))
         shim.chmod(0o755)
-        (bins / 'legion.cmd').write_text(f'rem {command.SCRIPT_MARK}\r\n', encoding='utf-8')
+        (bins / 'solis.cmd').write_text(f'rem {command.SCRIPT_MARKS[0]}\r\n', encoding='utf-8')
         self.hook(self.envfile)
         self.assertEqual(self.envfile.read_bytes().decode('utf-8'), line_for_script(shim) + '\n')
-        r = subprocess.run([SH, '-c', '. "$ENVF" && legion profile'], capture_output=True, text=True, timeout=120,
-                           cwd=self.cwd, stdin=subprocess.DEVNULL, env={**os.environ, 'ENVF': self.envfile.as_posix(), 'LEGION_HOME': self.home.as_posix()})
+        r = subprocess.run([SH, '-c', '. "$ENVF" && solis profile'], capture_output=True, text=True, timeout=120,
+                           cwd=self.cwd, stdin=subprocess.DEVNULL, env={**os.environ, 'ENVF': self.envfile.as_posix(), 'SOLIS_HOME': self.home.as_posix()})
         self.assertFalse(self.marker.exists(), 'planted code ran')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn('No Legion profile yet', r.stdout)
+        self.assertIn('No Solis profile yet', r.stdout)
 
 
 if __name__ == '__main__':

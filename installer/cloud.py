@@ -1,4 +1,4 @@
-"""legion cloud: the setup script for Claude Code cloud environments, with this computer's setup answers in it."""
+"""solis cloud: the setup script for Claude Code cloud environments, with this computer's setup answers in it."""
 from __future__ import annotations
 import shlex
 
@@ -9,13 +9,13 @@ REQUIRED = ('agent_name', 'address', 'plan')
 HEAD = ('Paste these lines into the "Setup script" box of your cloud environment '
         '(claude.ai/code, New, Environments):')
 MISSING = ('Some setup answers are missing, so cloud sessions will still ask them. '
-           'Run /legion:start on this computer first.')
+           'Run /solis:start on this computer first.')
 PREPARE = ['rm -rf /tmp/legion',
            'git clone --depth 1 --branch main https://github.com/subhash1208/legion /tmp/legion']
 
 
 def _answers(data: dict) -> dict:
-    """The carried answers that still pass the same check as legion profile set."""
+    """The carried answers that still pass the same check as solis profile set."""
     kept = {}
     for name in CARRIED:
         value = data.get(name)

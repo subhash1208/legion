@@ -1,4 +1,4 @@
-"""hooks/user-words.py keeps only the words the user typed, so `legion run approve --said` cannot take an agent's report as a yes."""
+"""hooks/user-words.py keeps only the words the user typed, so `solis run approve --said` cannot take an agent's report as a yes."""
 import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -16,9 +16,9 @@ class UserWords(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home, self.project = self.tmp / 'legion', self.tmp / 'proj'
+        self.home, self.project = self.tmp / 'solis', self.tmp / 'proj'
         self.project.mkdir()
-        self.env = {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
+        self.env = {'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)}
 
     def send(self, prompt):
         env = {**os.environ, **self.env}

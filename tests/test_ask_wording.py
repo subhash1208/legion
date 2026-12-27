@@ -35,7 +35,7 @@ class ReasonLine(Temp):
         record = max(asks.fresh_pending(self.home, asks.project_key(self.project), 's1', 'Bash', command),
                      key=lambda r: r['created'])
         made = datetime.datetime.fromisoformat(record['created'])
-        return record['id'], 'Legion check ' + message.split('.\n\nLegion check ', 1)[1], \
+        return record['id'], 'Solis check ' + message.split('.\n\nSolis check ', 1)[1], \
             lambda seconds: made + datetime.timedelta(seconds=seconds)
 
     def two_checks_then_yes_to_the_first(self):

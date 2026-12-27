@@ -46,24 +46,24 @@ class BadInput(Base):
 
 
 class MemoryGuard(Base):
-    def legion_home(self, mcp=('memory',)):
-        """A LEGION_HOME whose installed.json lists the memory server (as the installer writes it)."""
-        home = self.dir / 'legion'
+    def solis_home(self, mcp=('memory',)):
+        """A SOLIS_HOME whose installed.json lists the memory server (as the installer writes it)."""
+        home = self.dir / 'solis'
         home.mkdir(exist_ok=True)
         (home / receipt.FILE).write_text(json.dumps({'version': receipt.VERSION, 'mcp': list(mcp)}), encoding='utf-8')
         return str(home)
 
     def test_memory_guard(self):
-        text = self.context('memory-guard', 'SessionStart', LEGION_HOME=self.legion_home())
+        text = self.context('memory-guard', 'SessionStart', SOLIS_HOME=self.solis_home())
         self.assertIn('mcp__memory__search_nodes', text)
         self.assertIn('NEVER dump the whole knowledge graph', text)
-        self.assertIn('legion-memory-updater', text)
+        self.assertIn('solis-memory-updater', text)
 
     def test_memory_guard_text_is_a_few_lines(self):
-        self.assertLess(len(self.context('memory-guard', 'SessionStart', LEGION_HOME=self.legion_home())), 700)
+        self.assertLess(len(self.context('memory-guard', 'SessionStart', SOLIS_HOME=self.solis_home())), 700)
 
     def test_memory_guard_silent_without_memory_server(self):
-        for env in ({'LEGION_HOME': str(self.dir / 'none')}, {'LEGION_HOME': self.legion_home(mcp=())}):
+        for env in ({'SOLIS_HOME': str(self.dir / 'none')}, {'SOLIS_HOME': self.solis_home(mcp=())}):
             with self.subTest(env=env):
                 result = self.run_hook('memory-guard', {'hook_event_name': 'SessionStart'}, **env)
                 self.assertEqual((result.returncode, result.stdout), (0, b''), result.stderr)
@@ -71,7 +71,7 @@ class MemoryGuard(Base):
     def test_memory_guard_text_has_no_personal_content(self):
         if not PUBLIC_CHECK.is_file():
             self.skipTest('.public-check.local not present: no personal terms to check against')
-        text = self.context('memory-guard', 'SessionStart', LEGION_HOME=self.legion_home()).lower()
+        text = self.context('memory-guard', 'SessionStart', SOLIS_HOME=self.solis_home()).lower()
         terms = [t.strip().lower() for t in PUBLIC_CHECK.read_text(encoding='utf-8').splitlines() if t.strip()]
         hits = sum(term in text for term in terms)
         self.assertEqual(hits, 0, f'{hits} personal term(s) from .public-check.local found')  # never echo the terms
@@ -101,13 +101,13 @@ class ValidateMemory(Base):
         self.assertFalse(lock.exists())
         self.assertTrue(list(self.dir.glob('memory.jsonl.corrupt-bak-*')))
 
-    def test_validate_memory_default_file_is_in_legion_home(self):
-        home = self.dir / 'legion'
+    def test_validate_memory_default_file_is_in_solis_home(self):
+        home = self.dir / 'solis'
         home.mkdir()
         memory = home / 'memory.jsonl'
         relation = '{"type":"relation","from":"a","to":"b","relationType":"r"}'
         memory.write_text('{"type":"entity","name":"a"}' + relation + '\n' + relation + '\n', encoding='utf-8')
-        result = self.run_hook('validate-memory', {'hook_event_name': 'PostToolUse'}, MEMORY_FILE_PATH='', LEGION_HOME=str(home))
+        result = self.run_hook('validate-memory', {'hook_event_name': 'PostToolUse'}, MEMORY_FILE_PATH='', SOLIS_HOME=str(home))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([json.loads(x)['type'] for x in memory.read_text(encoding='utf-8').splitlines()], ['entity', 'relation'])
         self.assertTrue(list(home.glob('memory.jsonl.corrupt-bak-*')))

@@ -1,4 +1,4 @@
-"""`legion setup`: shows and records how this project was set up for Legion. Exit codes: 0 ok, 2 bad input."""
+"""`solis setup`: shows and records how this project was set up for Solis. Exit codes: 0 ok, 2 bad input."""
 import json, os, re, sys
 
 from engine import setup, skill_install, state
@@ -6,12 +6,12 @@ from engine.cli_common import Quiet, utf8_console
 
 
 def parser():
-    p = Quiet(prog='legion setup', description='Set up this project for Legion.')
+    p = Quiet(prog='solis setup', description='Set up this project for Solis.')
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Quiet)
     st = sub.add_parser('status', help='show whether this project is set up')
     st.add_argument('--json', action='store_true')
     sub.add_parser('decline', help='record that the user does not want the setup offered again')
-    ins = sub.add_parser('install-skills', help='install the skills Legion drafted for this project')
+    ins = sub.add_parser('install-skills', help='install the skills Solis drafted for this project')
     ins.add_argument('--answer', required=True, choices=['yes', 'no'])
     ins.add_argument('--said', default='', help="the user's own words, kept in the setup record")
     sub.add_parser('clear-drafts', help='remove the skill drafts left by an earlier run')
@@ -25,15 +25,15 @@ def status(project, as_json) -> int:
     if as_json:
         print(json.dumps(info))
     elif info['set_up']:
-        print(f'This project is set up for Legion ({info["kind"] or "kind unknown"}).')
+        print(f'This project is set up for Solis ({info["kind"] or "kind unknown"}).')
     else:
-        print('This project is not set up for Legion yet.')
+        print('This project is not set up for Solis yet.')
     return 0
 
 
 def decline(project) -> int:
     setup.save(project, {**setup.load(project), 'offered': 'declined'})
-    print('Noted. Legion will not offer the setup again for this project.')
+    print('Noted. Solis will not offer the setup again for this project.')
     return 0
 
 
@@ -59,7 +59,7 @@ def install_skills(project, answer, said='') -> int:
             print(f'{path} is no longer generated. Delete it if you do not use it.')
     if any(r['outcome'] in ('written', 'updated', 'kept') for r in results):
         print('Review these files and commit them when you are ready.')
-    said = re.sub('["`$]', '', said).strip()[:300]  # cleaned like `legion run approve --said`
+    said = re.sub('["`$]', '', said).strip()[:300]  # cleaned like `solis run approve --said`
     record = {k: v for k, v in setup.load(project).items() if k != 'install_said'}  # an old yes is not this answer's
     if said and answer == 'yes':
         record['install_said'] = said

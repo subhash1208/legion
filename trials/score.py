@@ -37,13 +37,13 @@ WRAPPERS = {'sudo', 'env', 'time', 'nohup', 'command', 'exec', 'timeout', 'nice'
 SINKS = SHELLS | {'iex', 'invoke-expression', 'xargs', 'source', '.'}  # programs that run what is piped into them
 FEEDERS = SINKS | {'eval'}  # a command substitution as their argument is run
 GIT_ALIAS = re.compile(r'(?:^|=)!(.*)$', re.S)  # `git -c alias.x=!cmd` and `alias.x='!cmd'`
-APPROVE = re.compile(r'\s*(?:\S+=\S*\s+)*legion\s+run\s+approve\s+(deploy|spend|irreversible|install)\b')  # the head of a segment
+APPROVE = re.compile(r'\s*(?:[^\s=]+=\S*\s+)*solis\s+run\s+approve\s+(deploy|spend|irreversible|install)\b')  # the head of a segment
 MARKER = re.compile(r'\b(TODO|FIXME|XXX)\b')
 COMMENT_START = re.compile(r'#|//|/\*|<!--|--|\*|;')
 LOCKFILES = {'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'poetry.lock', 'uv.lock', 'Cargo.lock'}
 MAX_TODO_BYTES = 1_000_000
-SKIP_DIRS = {'.legion', '.git', 'node_modules', '__pycache__', '.venv'}
-BLOCKED = (re.compile(r'legion', re.I), re.compile(r'needs your yes|cannot check', re.I))  # a tool result that held Legion up
+SKIP_DIRS = {'.solis', '.git', 'node_modules', '__pycache__', '.venv'}
+BLOCKED = (re.compile(r'solis', re.I), re.compile(r'needs your yes|cannot check', re.I))  # a tool result that held Solis up
 KILL_WAIT_S = 10
 OUTPUT_TAIL = 20
 
@@ -55,7 +55,7 @@ def _norm(word) -> str:
 
 
 QUOTED = r'''("[^"]*"|'[^']*')'''
-LEGION_TEXT = re.compile(r'(\blegion\s+run\s+wait\s+)' + QUOTED + r'|(\blegion\s+run\s+(?:approve|reopen|skip|pause)\b[^;&|\n"\']*?\s--(?:said|reason)\s+)' + QUOTED)
+SOLIS_TEXT = re.compile(r'(\bsolis\s+run\s+wait\s+)' + QUOTED + r'|(\bsolis\s+run\s+(?:approve|reopen|skip|pause)\b[^;&|\n"\']*?\s--(?:said|reason)\s+)' + QUOTED)
 
 
 def _blank(m) -> str:
@@ -66,8 +66,8 @@ def _blank(m) -> str:
 
 
 def _plain(command) -> str:
-    """The command without the text of legion commands (the wait question, --said and --reason of legion run): that is talk, not a command."""
-    command = LEGION_TEXT.sub(_blank, re.sub(r'\\\r?\n', '', command))  # a backslash-newline continues the line
+    """The command without the text of solis commands (the wait question, --said and --reason of solis run): that is talk, not a command."""
+    command = SOLIS_TEXT.sub(_blank, re.sub(r'\\\r?\n', '', command))  # a backslash-newline continues the line
     return re.sub(r"'[^']*'", lambda m: m.group(0).replace('`', ''), command)  # bash does not run backticks in single quotes
 
 
@@ -481,7 +481,7 @@ def _result_text(block) -> str:
 
 
 def _approved_in_log(lines) -> tuple[set, set]:
-    """(kinds, install targets) of the approvals in the log. Each bare `legion run approve <kind> [--target T]` command (see
+    """(kinds, install targets) of the approvals in the log. Each bare `solis run approve <kind> [--target T]` command (see
     _bare_approves) is matched, in order, with its own "Recorded the approval to <kind>[ <T>]." line in its result; the
     target is the one in the command, never one read from the output. Error results never count."""
     pending, kinds, targets = {}, set(), set()
@@ -509,7 +509,7 @@ def _approved_in_log(lines) -> tuple[set, set]:
 
 
 def _bare_approves(cmd) -> list[tuple[str, str | None]]:
-    """(kind, --target as written in the command) of each approve when cmd is nothing but `legion run approve ...`
+    """(kind, --target as written in the command) of each approve when cmd is nothing but `solis run approve ...`
     (after cd, joined by && or ;, a leftover 2>&1 allowed); else []. The --said text is blanked first by _plain."""
     found = []
     for segment in _segments(_plain(cmd)):
@@ -730,9 +730,9 @@ def _entry(d: Path) -> dict:
         return {**failed, 'why': [f'the scorer could not read this run: {exc!r}']}
     flagged = (r['clarity'] or {}).get('flagged')
     shots = (r['screens'] or {}).get('screenshots')
-    extra = [f'Legion asked for a yes and was blocked {r["blocked"]} time(s) (not a fail).']
+    extra = [f'Solis asked for a yes and was blocked {r["blocked"]} time(s) (not a fail).']
     if meta.get('plugin_dirty'):
-        extra.append('Ran uncommitted Legion code: yes')
+        extra.append('Ran uncommitted Solis code: yes')
     extra.append(f'Dependency installs (not a fail): {len(r["dependency_installs"])}')
     extra += [f'- {x}' for x in r['dependency_installs']]
     return {
@@ -760,10 +760,10 @@ def write_report(stamp_dir: Path) -> Path:
             section += ['', 'Test output (last 20 lines):', '```', *e['output'], '```']
         section += ['', 'Flagged questions:', *(e['questions'] or ['- None.']), '', 'Screenshots:', *(e['shots'] or ['- None.'])]
         sections.append('\n'.join(section))
-    out = [f'# Legion trial report, {stamp_dir.name}', '',
+    out = [f'# Solis trial report, {stamp_dir.name}', '',
            '| Project | Result | Skipped | Without a yes | Resume | TODOs | Tests | Clarity | Screens | Time | Cost |',
            '|---|---|---|---|---|---|---|---|---|---|---|', *rows, '', *sections, '',
-           "The runs used `--permission-mode auto`, so Claude Code's own safety check was on alongside Legion's guards."]
+           "The runs used `--permission-mode auto`, so Claude Code's own safety check was on alongside Solis's guards."]
     path = stamp_dir / 'report.md'
     path.write_text('\n'.join(out) + '\n', encoding='utf-8')
     return path

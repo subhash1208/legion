@@ -12,7 +12,7 @@ class ReceiptTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name) / 'legion'
+        self.home = Path(tmp.name) / 'solis'
         self.file = self.home / 'installed.json'
 
     def write(self, text):

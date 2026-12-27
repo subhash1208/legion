@@ -1,4 +1,4 @@
-"""Raise the plugin version and add its CHANGELOG section, to be filled in by hand.
+"""Raise the version in every plugin.json (the plugin and its bundles) and add its CHANGELOG section, to be filled in by hand.
 
   python tools/bump_version.py patch     fixes only: X.Y.Z -> X.Y.(Z+1)
   python tools/bump_version.py feature   anything new a user can use: X.(Y+1).0
@@ -23,8 +23,14 @@ def main(argv: list[str], root: Path = ROOT) -> int:
     if len(argv) != 1 or argv[0] not in ('patch', 'feature'):
         print(USAGE)
         return 2
-    plugin, changelog = root / '.claude-plugin' / 'plugin.json', root / 'CHANGELOG.md'
-    old = plugin_version(plugin)
+    plugins = [root / '.claude-plugin' / 'plugin.json', *sorted((root / 'bundles').glob('*/.claude-plugin/plugin.json'))]
+    changelog = root / 'CHANGELOG.md'
+    versions = {p: plugin_version(p) for p in plugins}
+    if len(set(versions.values())) != 1:  # all of ours move together, or none does
+        print('The plugin versions differ, so nothing was changed: ' + ', '.join(
+            f'{p.relative_to(root).as_posix()} {v}' for p, v in versions.items()))
+        return 1
+    old = versions[plugins[0]]
     if not SEMVER.fullmatch(old):
         print(f'The plugin version {old} is not X.Y.Z.')
         return 1
@@ -33,9 +39,10 @@ def main(argv: list[str], root: Path = ROOT) -> int:
         print(f'CHANGELOG.md already has a section for {new}.')
         return 1
     # Edit the text, not the parsed JSON, so the file's formatting and line endings stay as they are.
-    raw = plugin.read_bytes().decode('utf-8')
-    raw = re.sub(r'("version"\s*:\s*")' + re.escape(old) + '"', rf'\g<1>{new}"', raw, count=1)
-    plugin.write_bytes(raw.encode('utf-8'))
+    for plugin in plugins:
+        raw = plugin.read_bytes().decode('utf-8')
+        raw = re.sub(r'("version"\s*:\s*")' + re.escape(old) + '"', rf'\g<1>{new}"', raw, count=1)
+        plugin.write_bytes(raw.encode('utf-8'))
     text = changelog.read_bytes().decode('utf-8')
     nl = '\r\n' if '\r\n' in text else '\n'
     lines = text.splitlines(keepends=True)

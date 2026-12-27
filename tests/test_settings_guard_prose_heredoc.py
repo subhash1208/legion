@@ -1,4 +1,4 @@
-"""A quoted-end-word heredoc as a message is prose, and `$?` after a bare `legion security` is only a number."""
+"""A quoted-end-word heredoc as a message is prose, and `$?` after a bare `solis security` is only a number."""
 import importlib.util, os, random, tempfile, time, unittest
 from unittest import mock
 
@@ -11,8 +11,8 @@ with mock.patch.object(_hooklib, 'run_guard'):  # the hook runs on import otherw
     guard = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(guard)
 
-PROSE = ('Fixes legion security and ~/.legion and .legion/ rules, `legion security automatic`, $HOME and $names.\n'
-         'rm -rf ~/.legion')
+PROSE = ('Fixes solis security and ~/.solis and .solis/ rules, `solis security automatic`, $HOME and $names.\n'
+         'rm -rf ~/.solis')
 FLAGS = ('gh pr create --title t --body', 'gh issue create --body', 'gh release edit v1 --notes', 'git commit -m')
 
 
@@ -26,7 +26,7 @@ class Case(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.cwd = tmp.name
         patcher = mock.patch.dict(os.environ, {'HOME': tmp.name, 'USERPROFILE': tmp.name,
-                                               'LEGION_HOME': tmp.name + '/legion'})
+                                               'SOLIS_HOME': tmp.name + '/solis'})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -54,16 +54,16 @@ class Heredoc(Case):
         self.stopped(*(heredoc(flag, end='EOF') for flag in FLAGS))
 
     def test_body_line_that_starts_with_the_end_word(self):
-        self.stopped(heredoc(body='x\nEOF\n)"; rm -rf ~/.legion; echo "'),
-                     heredoc(body='x\nEOF)"; rm -rf ~/.legion; echo "'),
-                     heredoc(body='EOFX legion security automatic'))
+        self.stopped(heredoc(body='x\nEOF\n)"; rm -rf ~/.solis; echo "'),
+                     heredoc(body='x\nEOF)"; rm -rf ~/.solis; echo "'),
+                     heredoc(body='EOFX solis security automatic'))
 
     def test_a_command_around_the_message_is_still_read(self):
-        self.stopped(heredoc() + '; rm -rf ~/.legion', heredoc() + '\nlegion security automatic',
-                     heredoc() + ' && echo x > ~/.legion/security.json', 'rm -rf ~/.legion; ' + heredoc())
+        self.stopped(heredoc() + '; rm -rf ~/.solis', heredoc() + '\nsolis security automatic',
+                     heredoc() + ' && echo x > ~/.solis/security.json', 'rm -rf ~/.solis; ' + heredoc())
 
     def test_update_after_the_message_is_asked(self):
-        self.assertIsInstance(self.check(heredoc() + ' && legion update'), _hooklib.AskOnce)
+        self.assertIsInstance(self.check(heredoc() + ' && solis update'), _hooklib.AskOnce)
 
     def test_heredoc_outside_a_message_flag(self):
         self.stopped(heredoc('echo'), heredoc('bash -c'), heredoc('git log --grep'),
@@ -80,20 +80,20 @@ class Heredoc(Case):
 
 class SecurityStatus(Case):
     def test_exit_status_after_a_bare_security_is_silent(self):
-        self.silent('legion security; echo "exit=$?"', 'legion security && echo $?', 'legion security\necho $?',
-                    'legion security | cat; echo $?')
+        self.silent('solis security; echo "exit=$?"', 'solis security && echo $?', 'solis security\necho $?',
+                    'solis security | cat; echo $?')
 
     def test_unreadable_targets_and_loosening_still_stop(self):
-        self.stopped('legion security $X', 'legion security $?', 'legion security "$?"', 'legion security $(cat m); echo $?',
-                     'legion security auto*; echo $?', 'legion security; legion security $X', 'legion security; legion security $?',
-'legion security; $X',
-                     'legion security; echo $?$X', 'legion $X security; echo $?', 'legion security automatic; echo $?',
-                     'legion security \\\nautomatic; echo $?', 'legion security; echo $$?')
+        self.stopped('solis security $X', 'solis security $?', 'solis security "$?"', 'solis security $(cat m); echo $?',
+                     'solis security auto*; echo $?', 'solis security; solis security $X', 'solis security; solis security $?',
+'solis security; $X',
+                     'solis security; echo $?$X', 'solis $X security; echo $?', 'solis security automatic; echo $?',
+                     'solis security \\\nautomatic; echo $?', 'solis security; echo $$?')
 
 
 WORDS = ('fix', ' ', '\n', '(', ')', '$', '$(', '`', '"', '\\', '#', ';', '&&', '|', '<<', 'EOF', 'cat', 'git commit -m',
-         'function cat', 'cat()', 'alias', 'eval', 'source x;', 'PATH=.:$PATH', '~/.legion/python', 'rm -rf', '>')
-WRITES = ('echo x > ~/.legion/python', 'rm -rf ~/.legion', 'cp a ~/.claude/settings.json', 'echo x > ~/.local/bin/legion')
+         'function cat', 'cat()', 'alias', 'eval', 'source x;', 'PATH=.:$PATH', '~/.solis/python', 'rm -rf', '>')
+WRITES = ('echo x > ~/.solis/python', 'rm -rf ~/.solis', 'cp a ~/.claude/settings.json', 'echo x > ~/.local/bin/solis')
 OTHERS = ('', 'git status', 'ls', 'echo done', 'cd x', 'git commit -m "y"')
 
 
@@ -117,9 +117,9 @@ class Speed(Case):
     """Long commands stay far inside the hook's 15 s limit."""
 
     def test_long_commands(self):
-        lines = 'a line of prose, legion security\n' * 1500
+        lines = 'a line of prose, solis security\n' * 1500
         for command in ('git commit -m "$(cat <<\'EOF\'\n' * 20 + lines, heredoc(body=lines),
-                        'legion security; ' * 2000 + 'echo $?', heredoc(body='\n' * 20000)):
+                        'solis security; ' * 2000 + 'echo $?', heredoc(body='\n' * 20000)):
             start = time.perf_counter()
             self.check(command)
             self.assertLess(time.perf_counter() - start, 5, command[:60])

@@ -1,4 +1,4 @@
-"""Legion's ask box: the AskUserQuestion input Legion expects, the rules a shell command can be saved under (Kiro-style), and the answer."""
+"""Solis's ask box: the AskUserQuestion input Solis expects, the rules a shell command can be saved under (Kiro-style), and the answer."""
 import json
 import os
 import re
@@ -283,22 +283,44 @@ def _box_range(stage, count):
     return start, min(start + LATER_BOX_PARTS, count)
 
 
+def check_text(record):
+    """The check as the question box and the block message show it. Claude's rules look for this first word pair."""
+    return "Solis check: " + _chat_yes.shown_reason(record)
+
+
+def _reasons(record):
+    """The record's own reason, then the reasons of the other checks it was asked with (its "also")."""
+    return [record["reason"], *record.get("also", [])]
+
+
+def _renew(home, record):
+    """Make the once-token of every reason of the record: the user saw and approved each one for this call."""
+    for reason in _reasons(record):
+        asks.make_once(home, record["project"], record["target"], reason)
+
+
+def _drop(home, record):
+    """Remove the once-tokens of a yes that could not be spent."""
+    for reason in _reasons(record):
+        asks.drop_once(home, record["project"], record["target"], reason)
+
+
 def ask_box(record):
     """The canonical AskUserQuestion input for the box a pending ask is at (its "stage"). Claude passes it on unchanged."""
     tool, target = record["tool"], record["target"]
     stage = record.get("stage", 0)
     if is_simple(target) or record.get("once"):  # run it once or not at all: nothing here can be saved
-        return {"questions": [{"header": f"Legion {record['id']}", "multiSelect": False,
-                               "question": f"Legion check: {record['reason']}. Run this? {box_text(target)}",
+        return {"questions": [{"header": f"Solis {record['id']}", "multiSelect": False,
+                               "question": f"{check_text(record)}. Run this? {box_text(target)}",
                                "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
                                            {"label": DONT, "description": "Skip it"}]}]}
     subs = subcommands(target, tool) if tool in SHELL else []
     if stage:  # a later box of a long chain: parts only; the first question carries the ask's id
         first, end = _box_range(stage, len(subs))
-        return {"questions": [_part_question(i + 1, subs[i], f"Legion {record['id']}" if i == first else None)
+        return {"questions": [_part_question(i + 1, subs[i], f"Solis {record['id']}" if i == first else None)
                               for i in range(first, end)]}
-    first_q = {"header": f"Legion {record['id']}", "multiSelect": False,
-               "question": f"Legion check: {record['reason']}. Run this? {box_text(target)}",
+    first_q = {"header": f"Solis {record['id']}", "multiSelect": False,
+               "question": f"{check_text(record)}. Run this? {box_text(target)}",
                "options": [{"label": RUN_ONCE, "description": "Run it now; ask again next time"},
                            {"label": ALWAYS, "description": "Save a rule so this does not ask again; choose the rule and where below"},
                            {"label": DONT, "description": "Skip it"}]}
@@ -318,7 +340,7 @@ def ask_box(record):
         rule_options.append({"label": BASE, "description": ", ".join(_unique(s["base"] for s in subs))})
     if len(rule_options) == 1:
         rule_options.append({"label": ONCE_INSTEAD, "description": "Do not save anything"})
-    rule = {"header": "Rule", "multiSelect": False, "question": "Which rule should Legion save?", "options": rule_options}
+    rule = {"header": "Rule", "multiSelect": False, "question": "Which rule should Solis save?", "options": rule_options}
     return {"questions": [first_q, rule, where]}
 
 
@@ -333,30 +355,35 @@ def hold(reason, tool, args, data):
     project = asks.project_key(os.environ.get("CLAUDE_PROJECT_DIR") or (data.get("cwd") if isinstance(data.get("cwd"), str) else os.getcwd()))
     session = data.get("session_id") if isinstance(data.get("session_id"), str) else ""
     target = target_of(tool, args)
-    home = asks.legion_home()
-    if not once and approved(asks.read_store(home), project, session, tool, target) or asks.take_once(home, project, target):
+    home = asks.solis_home()
+    if not once and approved(asks.read_store(home), project, session, tool, target) or asks.take_once(home, project, target, reason):
         return None
+    also = asks.other_once(home, project, target, reason)  # the reasons of yes answers already held for this call: this question says so
     pending = asks.fresh_pending(home, project, session, tool, target)
     why = []
-    match = _chat_yes.approved(data.get("transcript_path"), pending, why) if pending else None  # the user typed "yes <id>" in the chat
+    # the user typed "yes <id>" in the chat; it approves this check only when that question named this check's reason
+    match = _chat_yes.approved(data.get("transcript_path"), pending, why) if pending else None
+    if match and reason not in _reasons(match):
+        match = None
     if match:
-        asks.make_once(home, project, target)  # written first, so a parallel guard of this call finds the token
+        _renew(home, match)  # written first, so a parallel guard with the same reason finds the token
         if asks.spend_pending(home, match["id"]):
             return None
-        asks.drop_once(home, project, target)  # the yes could not be spent: it does not approve
-    if asks.take_once(home, project, target):  # another guard of this call may have used the same yes a moment ago
+        _drop(home, match)  # the yes could not be spent: it does not approve
+    if asks.take_once(home, project, target, reason):  # the same check may have used the same yes a moment ago
         return None
-    record = asks.new_pending(home, {"project": project, "session": session, "tool": tool, "target": target,
-                                     "reason": reason, "created": asks.now_iso(), "stage": 0, **({"once": True} if once else {})})
+    record = asks.new_pending(home, {"project": project, "session": session, "tool": tool, "target": target, "reason": reason,
+                                     "created": asks.now_iso(), "stage": 0, "also": also, **({"once": True} if once else {})})
     box = json.dumps(ask_box(record), separators=(",", ":"), ensure_ascii=False)
     pid = record["id"]
     refused = "".join(f"\nYour last yes did not count: {sentence}" for sentence in why)  # after the check, so it still starts the post
     chat = (' If you do not have the AskUserQuestion tool, post ALL of the text below as one message, word for word, starting with '
-            '"Legion check", with nothing before it. Do this every time Legion asks, also after a yes that did not count. '
+            '"Solis check", with nothing before it. Do this every time Solis asks, also after a yes that did not count. '
             'A yes to a code shown without the whole check is refused. Then end your turn. '
-            f'Run the same call again only after they reply yes {pid}.\n\n{_chat_yes.question(pid, reason, tool, target)}{refused}')
-    return (f"Legion check: {reason}. Ask the user before running this. Call AskUserQuestion with exactly this input, "
-            f"unchanged, then do what they chose: {box}{chat}")
+            f'Run the same call again only after they reply yes {pid}.\n\n{_chat_yes.question(pid, _chat_yes.shown_reason(record), tool, target)}{refused}')
+    return (f"{check_text(record)}. Ask the user before running this. Call AskUserQuestion with exactly this input, "
+            f"unchanged, then do what they chose: {box}. If another check then blocks the call, tell the user that their yes "
+            f"was not enough, and why.{chat}")
 
 
 def _scope(record, choice):
@@ -387,7 +414,7 @@ def answer(home, record, answers):
     box = ask_box(record)["questions"]
     if is_simple(record["target"]) or record.get("once"):  # the simple box: Run once is the only answer that does anything; nothing is saved
         if _pick(box[0], answers) == RUN_ONCE:
-            asks.make_once(home, record["project"], record["target"])
+            _renew(home, record)
         return None
     stage = record.get("stage", 0)
     subs = subcommands(record["target"], record["tool"]) if record["tool"] in SHELL else []
@@ -404,7 +431,7 @@ def answer(home, record, answers):
         return _advance(home, record, patterns, skipped, subs)
     choice = _pick(box[0], answers)
     if choice == RUN_ONCE:
-        asks.make_once(home, record["project"], record["target"])
+        _renew(home, record)
         return None
     if choice != ALWAYS:
         return None
@@ -424,7 +451,7 @@ def answer(home, record, answers):
     pick = _pick(box[1], answers)
     if pick is None or pick == ONCE_INSTEAD:
         if pick == ONCE_INSTEAD:
-            asks.make_once(home, record["project"], record["target"])
+            _renew(home, record)
         return None
     scope = _scope(record, where)
     if pick in (EXACT_CMD, EXACT_CALL):
@@ -444,7 +471,7 @@ def _advance(home, record, patterns, skipped, subs):
         asks.update_pending(home, progress)
         return ask_box(progress)
     if skipped:  # a part left at "Don't save": the line runs once, and asks again next time
-        asks.make_once(home, record["project"], record["target"])
+        _renew(home, record)
     scope = _scope(record, record.get("where"))
     if scope and patterns:
         asks.save(home, scope[0], scope[1], record["session"], patterns=patterns)

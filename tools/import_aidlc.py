@@ -27,12 +27,12 @@ PROTOCOLS = {'stage-definition': 'stage-definition', 'stage-protocol': 'stage-pr
              'stage-protocol-checkpoint': 'checkpoint', 'stage-protocol-reviewer': 'reviewer',
              'stage-protocol-recovery': 'recovery', 'stage-protocol-loopback': 'loopback',
              'stage-protocol-summary': 'summary', 'stage-protocol-construction': 'construction'}
-# engine machinery with no Legion equivalent: never imported
+# engine machinery with no Solis equivalent: never imported
 DROPPED = {'knowledge/shared/audit-format.md', 'knowledge/shared/state-template.md',
            'knowledge/shared/worktree-info-schema.md', 'knowledge/shared/adding-a-repo.md',
            'knowledge/shared/memory-template.md', 'knowledge/shared/rules-reading.md'}
 PHASES = ('initialization', 'ideation', 'inception', 'construction', 'operation')
-# work-type keys with no Legion meaning; stage files keep them because the engine parses summary_confirmation there
+# work-type keys with no Solis meaning; stage files keep them because the engine parses summary_confirmation there
 WORK_TYPE_DROPPED = ('skeleton', 'runner', 'review_cap', 'guard_policy', 'learnings', 'summary_confirmation',
                      'plan_approval', 'collaborators', 'testStrategy')
 
@@ -40,10 +40,10 @@ CREDITS = f"""# Credits
 
 Most files under `lifecycle/` are adapted from AWS AI-DLC (https://github.com/awslabs/aidlc-workflows), commit
 `{PINNED}`, released under the MIT-0 license. The files that do not carry that
-adaptation comment are Legion's own, for example the go-live stages, the setup and deploy work types and `hosts.md`.
+adaptation comment are Solis's own, for example the go-live stages, the setup and deploy work types and `hosts.md`.
 
 `tools/import_aidlc.py` makes the mechanical changes (names, paths, modes, dropped engine keys). Each generated file
-starts with a comment saying so. Legion's own edits are made by hand in the same files and are kept on re-import.
+starts with a comment saying so. Solis's own edits are made by hand in the same files and are kept on re-import.
 """
 
 
@@ -71,12 +71,12 @@ def drop_key(fm, key):
 
 
 def rules(text, bare):
-    text = re.sub(r'aidlc-([a-z-]+)-agent', lambda m: role(m.group(1)) if bare else f'legion-{role(m.group(1))}', text)
+    text = re.sub(r'aidlc-([a-z-]+)-agent', lambda m: role(m.group(1)) if bare else f'solis-{role(m.group(1))}', text)
     text = re.sub(r'aidlc-([a-z0-9-]+)\.md', r'\1.md', text)
     text = text.replace('scopes/', 'work-types/')
     # the scanner's key pattern matches inside the old name, so it is written in two pieces
     text = text.replace('risk-and' + '-sequencing-rationale', 'risk-order-rationale')
-    text = re.sub(r'aidlc/spaces/<active-space>/|aidlc-docs/', '.legion/', text)
+    text = re.sub(r'aidlc/spaces/<active-space>/|aidlc-docs/', '.solis/', text)
     return text
 
 

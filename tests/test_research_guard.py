@@ -15,7 +15,7 @@ class ResearchGuardTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_hook(self, payload):
-        env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(self.root), 'LEGION_HOME': str(self.root / 'legion-home')}
+        env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(self.root), 'SOLIS_HOME': str(self.root / 'solis-home')}
         text = payload if isinstance(payload, str) else json.dumps(payload)
         return subprocess.run([sys.executable, str(HOOK)], input=text, env=env, capture_output=True, text=True).returncode
 
@@ -33,14 +33,14 @@ class ResearchGuardTest(unittest.TestCase):
         return self.call('PowerShell', {'command': command}, agent)
 
     def test_other_agents_and_the_main_session_are_not_limited(self):
-        for agent in (None, 'implementer', 'tester', 'scribe', 'legion:implementer', 'myresearcher'):
+        for agent in (None, 'implementer', 'tester', 'scribe', 'solis:implementer', 'myresearcher'):
             self.assertEqual(self.write(self.root / 'src/app.py', agent), 0, agent)
 
     def test_prefixed_researcher_limited(self):
-        self.assertEqual(self.write(self.root / 'src/app.py', 'legion:researcher'), 2)
-        self.assertEqual(self.write('docs/research/x/a.md', 'legion:researcher'), 0)
-        self.assertEqual(self.write(self.root / 'src/app.py', 'legion-researcher'), 2)  # the routed copy's name
-        self.assertEqual(self.write('docs/research/x/a.md', 'legion-researcher'), 0)
+        self.assertEqual(self.write(self.root / 'src/app.py', 'solis:researcher'), 2)
+        self.assertEqual(self.write('docs/research/x/a.md', 'solis:researcher'), 0)
+        self.assertEqual(self.write(self.root / 'src/app.py', 'solis-researcher'), 2)  # the routed copy's name
+        self.assertEqual(self.write('docs/research/x/a.md', 'solis-researcher'), 0)
 
     def test_researcher_shell_write_blocked(self):
         for command in ('echo x > src/a.py', 'echo x>>src/a.py', 'git log 2>&1 > src/a.py', 'echo x | tee -a src/a.py',
@@ -70,7 +70,7 @@ class ResearchGuardTest(unittest.TestCase):
             self.assertNotIn(shell, tools)
 
     def test_other_agents_shell_not_limited(self):
-        for agent in (None, 'implementer', 'legion:tester'):
+        for agent in (None, 'implementer', 'solis:tester'):
             self.assertEqual(self.bash('echo x > src/a.py', agent), 0, agent)
             self.assertEqual(self.ps(r'Set-Content src\a.py x', agent), 0, agent)
 
@@ -102,7 +102,7 @@ class ResearchGuardTest(unittest.TestCase):
     def test_unreadable_input_is_blocked(self):
         for payload in ('not json', {'agent_type': 'researcher', 'tool_input': {}},
                         {'agent_type': 'researcher', 'tool_name': 'Bash', 'tool_input': {}},
-                        {'agent_type': 'legion:researcher', 'tool_name': 'NotebookEdit',
+                        {'agent_type': 'solis:researcher', 'tool_name': 'NotebookEdit',
                          'tool_input': {'notebook_path': 'docs/research/a.md'}}):
             self.assertEqual(self.run_hook(payload), 2, payload)
 

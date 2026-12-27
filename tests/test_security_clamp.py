@@ -23,9 +23,9 @@ class SecurityClamp(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         t = Path(tmp.name)
-        self.claude, self.legion = t / 'claude', t / 'legion'
+        self.claude, self.solis = t / 'claude', t / 'solis'
         self.settings = self.claude / 'settings.json'
-        self.base_env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.legion)}
+        self.base_env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'SOLIS_HOME': str(self.solis)}
 
     def put(self, obj):
         self.claude.mkdir(parents=True, exist_ok=True)
@@ -47,32 +47,32 @@ class SecurityClamp(unittest.TestCase):
             for mode in ('automatic', 'sandboxed'):
                 with self.subTest(marker=extra, asked=mode):
                     shutil.rmtree(self.claude, ignore_errors=True)
-                    shutil.rmtree(self.legion, ignore_errors=True)
+                    shutil.rmtree(self.solis, ignore_errors=True)
                     o, _ = self.step(extra, security=mode)
                     self.assertEqual(o.status, Status.DONE, o.message)
                     self.assertEqual(self.mode_in_settings(), DEFAULT_MODE)
-                    self.assertEqual(security.read_record(self.legion)['mode'], 'manual')
+                    self.assertEqual(security.read_record(self.solis)['mode'], 'manual')
                     self.assertIn(mode, o.message)
-                    self.assertIn(f'legion security {mode}', o.message)
+                    self.assertIn(f'solis security {mode}', o.message)
 
     def test_step_manual_under_claude_stays_manual_with_plain_message(self):
         o, _ = self.step(MARKERS[0], security='manual')
         self.assertEqual(o.status, Status.DONE)
-        self.assertEqual(security.read_record(self.legion)['mode'], 'manual')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'manual')
         self.assertNotIn('could not pick', o.message)
 
     def test_step_settings_already_automatic_without_record_is_not_loosened_or_clamped(self):
         self.put({'permissions': {'defaultMode': AUTO_MODE}})
         o, _ = self.step(MARKERS[0], security='automatic')
         self.assertEqual(o.status, Status.DONE)
-        self.assertEqual(security.read_record(self.legion)['mode'], 'automatic')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'automatic')
         self.assertEqual(self.mode_in_settings(), AUTO_MODE)
         self.assertNotIn('could not pick', o.message)
 
     def test_step_without_markers_cloud_automatic_really_sets_automatic(self):
         o, _ = self.step(None, security='automatic', cloud=True)
         self.assertEqual(o.status, Status.DONE, o.message)
-        self.assertEqual(security.read_record(self.legion)['mode'], 'automatic')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'automatic')
         self.assertEqual(self.mode_in_settings(), AUTO_MODE)
         self.assertNotIn('could not pick', o.message)
 
@@ -81,22 +81,22 @@ class SecurityClamp(unittest.TestCase):
         o, _ = self.step(MARKERS[0], security='automatic')
         self.assertEqual(o.status, Status.DONE, o.message)
         self.assertEqual(self.mode_in_settings(), 'acceptEdits')
-        self.assertEqual(security.read_record(self.legion)['mode'], 'manual')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'manual')
         self.assertIn('Kept your current setting for permissions.defaultMode', o.message)
 
     def test_step_existing_record_under_claude_is_unchanged(self):
-        security.write_record(self.legion, 'sandboxed')
-        record = (self.legion / 'security.json').read_bytes()
+        security.write_record(self.solis, 'sandboxed')
+        record = (self.solis / 'security.json').read_bytes()
         o, _ = self.step(MARKERS[0], security='automatic')
         self.assertEqual(o.status, Status.ALREADY)
-        self.assertEqual((self.legion / 'security.json').read_bytes(), record)
+        self.assertEqual((self.solis / 'security.json').read_bytes(), record)
         self.assertFalse(self.settings.exists())
 
     def test_step_dry_run_under_claude_writes_nothing(self):
         o, _ = self.step(MARKERS[0], security='automatic', dry_run=True)
         self.assertEqual(o.status, Status.DONE)
         self.assertIn('Would set manual', o.message)
-        self.assertFalse(self.settings.exists() or self.legion.exists())
+        self.assertFalse(self.settings.exists() or self.solis.exists())
 
 
 if __name__ == '__main__':

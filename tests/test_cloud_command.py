@@ -1,4 +1,4 @@
-"""legion cloud: prints the cloud setup script with this computer's answers, and writes nothing."""
+"""solis cloud: prints the cloud setup script with this computer's answers, and writes nothing."""
 import io, json, shlex, shutil, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 from test_installer_e2e import Fake  # noqa: E402
-from installer import legion_cli  # noqa: E402
+from installer import solis_cli  # noqa: E402
 from installer import main as installer_main  # noqa: E402
 from installer.ui import Ui  # noqa: E402
 
@@ -31,7 +31,7 @@ HOSTILE = {
 def cloud(home, *argv):
     out = io.StringIO()
     with redirect_stdout(out):
-        code = legion_cli.main(['cloud', *argv], env={'LEGION_HOME': str(home)}, stdin=io.StringIO())
+        code = solis_cli.main(['cloud', *argv], env={'SOLIS_HOME': str(home)}, stdin=io.StringIO())
     return code, out.getvalue()
 
 
@@ -48,7 +48,7 @@ class CloudCommand(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name) / 'legion'
+        self.home = Path(tmp.name) / 'solis'
 
     def save(self, data):
         self.home.mkdir(parents=True, exist_ok=True)
@@ -88,7 +88,7 @@ class CloudCommand(unittest.TestCase):
         self.save(FULL)
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = legion_cli.main(['cloud', '--security', 'yolo'], env={'LEGION_HOME': str(self.home)}, stdin=io.StringIO())
+            code = solis_cli.main(['cloud', '--security', 'yolo'], env={'SOLIS_HOME': str(self.home)}, stdin=io.StringIO())
         self.assertEqual(code, 2)
         self.assertIn('invalid choice', err.getvalue())
         self.assertNotIn('install.sh', out.getvalue())
@@ -137,7 +137,7 @@ class CloudCommand(unittest.TestCase):
                 write(self.home / 'profile.json')
                 code, out = cloud(self.home)
                 self.assertEqual(code, 1)
-                self.assertEqual(out, legion_cli.BAD_PROFILE + '\n')
+                self.assertEqual(out, solis_cli.BAD_PROFILE + '\n')
                 target = self.home / 'profile.json'
                 if target.is_dir(): target.rmdir()
                 else: target.unlink()
@@ -187,9 +187,9 @@ class CloudRoundTrip(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         t = Path(tmp.name)
-        self.laptop, self.cloud_home, self.claude = t / 'laptop', t / 'cloud' / 'legion', t / 'cloud' / 'claude'
-        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.cloud_home), 'PATH': '',
-                    'LEGION_BIN': str(self.cloud_home / 'bin')}
+        self.laptop, self.cloud_home, self.claude = t / 'laptop', t / 'cloud' / 'solis', t / 'cloud' / 'claude'
+        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'SOLIS_HOME': str(self.cloud_home), 'PATH': '',
+                    'SOLIS_BIN': str(self.cloud_home / 'bin')}
 
     def test_printed_profile_args_rebuild_answers_and_agents_on_a_fresh_computer(self):
         self.laptop.mkdir(parents=True)
@@ -204,7 +204,7 @@ class CloudRoundTrip(unittest.TestCase):
         data = json.loads((self.cloud_home / 'profile.json').read_text(encoding='utf-8'))
         self.assertEqual({k: data[k] for k in self.ANSWERS}, self.ANSWERS)
         self.assertTrue(data.get('onboarded'))
-        implementer = (self.claude / 'agents' / 'legion-implementer.md').read_text(encoding='utf-8')
+        implementer = (self.claude / 'agents' / 'solis-implementer.md').read_text(encoding='utf-8')
         self.assertIn('model: claude-sonnet-5-6\n', implementer)
         self.assertNotIn('claude-haiku-5-5', implementer)
 

@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Legion is a community project. Be respectful: critique code and ideas, not people. Assume good faith, and say clearly what you need.
+Legion Solis is a community project. Be respectful: critique code and ideas, not people. Assume good faith, and say clearly what you need.
 
 Do not harass, insult or threaten anyone, make discriminatory or sexual remarks, or publish someone's private information without their consent.
 

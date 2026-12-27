@@ -6,17 +6,17 @@ Use this when a run stops unexpectedly: the session crashed, the machine restart
 
 ## Usage limits
 
-A StopFailure hook pauses the run when a usage limit hits. The run does not resume by itself: when the user says continue, run `legion run next`, which resumes the paused stage rather than starting a new one.
+A StopFailure hook pauses the run when a usage limit hits. The run does not resume by itself: when the user says continue, run `solis run next`, which resumes the paused stage rather than starting a new one.
 
 ## After a crash or restart
 
-1. Run `legion run status`. It shows the work type, the plan, which stages are done, skipped, pending, or active, and whether the run is running, paused, or waiting for the user.
-2. State lives in `.legion/state.yaml` and is changed only through `legion run` commands. Do not edit it.
+1. Run `solis run status`. It shows the work type, the plan, which stages are done, skipped, pending, or active, and whether the run is running, paused, or waiting for the user.
+2. State lives in `.solis/state.yaml` and is changed only through `solis run` commands. Do not edit it.
 3. If the run is waiting for the user, a question is open. Show it again and wait for the answer.
-4. If the run is paused, run `legion run continue`. Then run `legion run next`. It prints the active stage, its lead, mode, reviewer, and the paths it produces and consumes.
-5. Look at the active stage's output folder `.legion/<phase>/<slug>/`. Keep files that are complete; finish partial ones; rewrite ones that are empty or cut off. Do not redo finished artifacts.
-6. Finish the stage and pass it with `legion run done <slug>`.
+4. If the run is paused, run `solis run continue`. Then run `solis run next`. It prints the active stage, its lead, mode, reviewer, and the paths it produces and consumes.
+5. Look at the active stage's output folder `.solis/<phase>/<slug>/`. Keep files that are complete; finish partial ones; rewrite ones that are empty or cut off. Do not redo finished artifacts.
+6. Finish the stage and pass it with `solis run done <slug>`.
 
 ## If the state looks wrong
 
-If `status` disagrees with the files on disk (for example a stage marked done whose output is missing), do not patch the state. Use `legion run reopen <slug> --reason "output missing after crash"` and redo that stage.
+If `status` disagrees with the files on disk (for example a stage marked done whose output is missing), do not patch the state. Use `solis run reopen <slug> --reason "output missing after crash"` and redo that stage.

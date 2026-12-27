@@ -3,7 +3,7 @@ from contextlib import redirect_stdout
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
-from installer import legion_cli, machine, profile
+from installer import solis_cli, machine, profile
 from installer.runner import Result
 
 
@@ -65,9 +65,9 @@ class Machine(unittest.TestCase):
         home = Path(tempfile.mkdtemp())
         fake = {'ram_gb': 7.6, 'disk': 'hdd', 'cpus': 4}
         with mock.patch.object(machine, 'check', return_value=fake), redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(legion_cli.main(['machine'], env={'LEGION_HOME': str(home)}), 0)
+            self.assertEqual(solis_cli.main(['machine'], env={'SOLIS_HOME': str(home)}), 0)
             self.assertIsNone(profile.read(home))  # without --save nothing is written
-            self.assertEqual(legion_cli.main(['machine', '--save'], env={'LEGION_HOME': str(home)}), 0)
+            self.assertEqual(solis_cli.main(['machine', '--save'], env={'SOLIS_HOME': str(home)}), 0)
         data = profile.read(home)
         self.assertEqual((data['machine'], data['lite']), (fake, True))
         self.assertIn('lite mode', out.getvalue().lower())

@@ -62,6 +62,7 @@ class FakeClaude(Runner):
         if rest[:2] == ['plugin', 'install']:
             self.plugins.append(rest[2])
             return Result(0, '', '')
+        if rest[:2] == ['plugin', 'update']: return Result(0, '', '')  # an installed plugin is updated in place
         if rest[:2] == ['mcp', 'get']:
             if rest[2] not in self.mcps: return Result(1, '', f'No MCP server named "{rest[2]}"')
             return Result(0, f'{rest[2]}\n  Command: {self.commands.get(rest[2], rest[2])}\n', '')

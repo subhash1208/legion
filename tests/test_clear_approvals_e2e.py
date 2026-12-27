@@ -20,10 +20,10 @@ class Temp(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.home, self.project = self.tmp / 'legion', self.tmp / 'proj'
+        self.home, self.project = self.tmp / 'solis', self.tmp / 'proj'
         self.project.mkdir()
         patcher = mock.patch.dict(os.environ, {'HOME': str(self.tmp), 'USERPROFILE': str(self.tmp),
-                                               'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)})
+                                               'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -32,13 +32,13 @@ class ThreeTries(Temp):
     def ask(self, chat):
         """Run the call; (result code, the text to post, its check's code)."""
         path = write(self.tmp / 's.jsonl', chat)
-        result = hook('settings-guard', {**bash('legion update', self.project), 'transcript_path': path},
+        result = hook('settings-guard', {**bash('solis update', self.project), 'transcript_path': path},
                       self.home, self.project)
         if result.returncode != 2:
             return result.returncode, '', ''
         message = result.stderr.decode('utf-8').replace('\r\n', '\n').rstrip('\n')
-        head, text = message.split('.\n\nLegion check ', 1)
-        return 2, 'Legion check ' + text, head[-4:]
+        head, text = message.split('.\n\nSolis check ', 1)
+        return 2, 'Solis check ' + text, head[-4:]
 
     def at(self, pid, seconds):
         created = asks.read_pending(self.home, pid)['created']
@@ -65,20 +65,20 @@ class ThreeTries(Temp):
     def test_block_text_says_post_all_of_it_and_ends_with_the_reason(self):
         _, first, one = self.ask([])
         record = asks.read_pending(self.home, one)
-        check = _chat_yes.question(one, record['reason'], 'Bash', 'legion update')
+        check = _chat_yes.question(one, record['reason'], 'Bash', 'solis update')
         self.assertEqual(first, check)
         chat = [*posted(self.at(one, .1), f'yes {one}?'), reply(self.at(one, .7), f'yes {one}')]
-        message = _askbox.hold('This is a test.', 'Bash', {'command': 'legion update'},
+        message = _askbox.hold('This is a test.', 'Bash', {'command': 'solis update'},
                                {'session_id': 's1', 'transcript_path': write(self.tmp / 's.jsonl', chat)})
         for said in ('Call AskUserQuestion with exactly this input', 'post ALL of the text below as one message',
-                     'word for word, starting with "Legion check", with nothing before it',
+                     'word for word, starting with "Solis check", with nothing before it',
                      'also after a yes that did not count', 'without the whole check is refused', 'Then end your turn'):
             self.assertIn(said, message)
         self.assertLess(message.index('AskUserQuestion with exactly'), message.index('post ALL'))
         text = message.split('.\n\n', 1)[1]
-        new = max(asks.fresh_pending(self.home, asks.project_key(self.project), 's1', 'Bash', 'legion update'),
+        new = max(asks.fresh_pending(self.home, asks.project_key(self.project), 's1', 'Bash', 'solis update'),
                   key=lambda r: r['id'] != one)
-        self.assertEqual(text, _chat_yes.question(new['id'], 'This is a test', 'Bash', 'legion update')
+        self.assertEqual(text, _chat_yes.question(new['id'], 'This is a test', 'Bash', 'solis update')
                          + f'\n{REFUSED}{NOT_SHOWN}')
 
 
@@ -113,8 +113,10 @@ class CodeTarget(Temp):
         self.assertIn('first()', message.split('.\n\n', 1)[1])
 
     def test_run_once_fits_only_that_code(self):
-        project = asks.project_key(self.project)
-        asks.make_once(self.home, project, _askbox.target_of(self.TOOL, self.args('first()')))
+        project, target = asks.project_key(self.project), _askbox.target_of(self.TOOL, self.args('first()'))
+        self.hold('first()')  # the check's pending record, which the Run once answer belongs to
+        [record] = asks.fresh_pending(self.home, project, 's1', self.TOOL, target)
+        asks.make_once(self.home, project, target, record['reason'])
         self.assertIsNotNone(self.hold('second()'))
         self.assertIsNone(self.hold('first()'))
 

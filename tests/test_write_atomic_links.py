@@ -1,4 +1,4 @@
-"""installer.floor.write_atomic: a user's settings file is written through a symlink; Legion's state never follows one."""
+"""installer.floor.write_atomic: a user's settings file is written through a symlink; Solis's state never follows one."""
 import os, stat, sys, unittest
 from pathlib import Path
 
@@ -50,7 +50,7 @@ class WriteAtomicLinks(unittest.TestCase):
         outside = self.dir / 'outside.txt'
         outside.write_text('keep me', encoding='utf-8')
         state = self.link(outside, 'update-check.json')
-        floor.write_atomic(state, '{"checked": 1}\n')  # Legion's own state: user_file left off
+        floor.write_atomic(state, '{"checked": 1}\n')  # Solis's own state: user_file left off
         self.assertFalse(state.is_symlink())
         self.assertEqual(state.read_text(encoding='utf-8'), '{"checked": 1}\n')
         self.assertEqual(outside.read_text(encoding='utf-8'), 'keep me')

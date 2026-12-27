@@ -4,7 +4,7 @@
     "claude-plugins-official": "anthropics/claude-plugins-official"
   },
   "mandatory": [
-    "legion@legion",
+    "solis@legion",
     "context7@claude-plugins-official",
     "security-guidance@claude-plugins-official",
     "ponytail@legion",

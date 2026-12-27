@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Legion does not work as the docs say.
+description: Something in Solis does not work as the docs say.
 labels: ["bug"]
 body:
   - type: markdown
@@ -18,10 +18,10 @@ body:
       label: Steps to reproduce
       placeholder: "1. ...\n2. ..."
   - type: input
-    id: legion-version
+    id: solis-version
     attributes:
-      label: Legion version
-      description: 'Output of `legion --version`. Plugin-only installs have no `legion` command: write "plugin-only" and the Legion version Claude Code shows.'
+      label: Solis version
+      description: 'Output of `solis --version`. Plugin-only installs have no `solis` command: write "plugin-only" and the Solis version Claude Code shows.'
     validations:
       required: true
   - type: input

@@ -35,7 +35,7 @@ class Review(unittest.TestCase):
         parts = ['ls C:\\a\\', 'echo C:\\b\\', 'ls C:\\c\\', 'echo C:\\d\\', 'ls C:\\e\\', 'echo C:\\f\\', 'ls C:\\g\\', 'echo h']
         command = '; '.join(parts)
         with tempfile.TemporaryDirectory() as tmp:
-            home, project = Path(tmp) / 'legion', asks.project_key(tmp)
+            home, project = Path(tmp) / 'solis', asks.project_key(tmp)
             record = asks.new_pending(home, {'project': project, 'session': 's', 'tool': 'PowerShell', 'target': command,
                                              'reason': 'r', 'created': asks.now_iso(), 'stage': 0})
             box, asked = _askbox.ask_box(record), []

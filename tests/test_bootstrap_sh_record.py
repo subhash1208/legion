@@ -54,10 +54,10 @@ class InstalledRecordTest(unittest.TestCase):
 
     def run_sh(self, *args, os_name="Linux", **env):
         e = {
-            "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": "/bin/zsh", "LEGION_OS": os_name,
+            "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": "/bin/zsh", "SOLIS_OS": os_name,
             "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
-            "LEGION_HOME": posix(self.tmp / "legion"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
-            "LEGION_BIN": posix(self.tmp / "bin"),
+            "SOLIS_HOME": posix(self.tmp / "solis"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
+            "SOLIS_BIN": posix(self.tmp / "bin"),
         }
         if os.environ.get("SYSTEMROOT"):
             e["SYSTEMROOT"] = os.environ["SYSTEMROOT"]

@@ -16,13 +16,13 @@ PAYLOAD = json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'git push -
 @unittest.skipUnless(SH, 'needs sh')
 class LauncherTest(unittest.TestCase):
     def setUp(self):
-        self.legion = tempfile.mkdtemp()  # an empty LEGION_HOME, so the real ~/.legion pin is never read
-        self.addCleanup(shutil.rmtree, self.legion, True)
+        self.solis = tempfile.mkdtemp()  # an empty SOLIS_HOME, so the real ~/.solis pin is never read
+        self.addCleanup(shutil.rmtree, self.solis, True)
 
     def run_hook(self, hook, path=None, cwd=None, payload=PAYLOAD):
         env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_REMOTE', 'CLAUDE_ENV_FILE')}  # the developer's session
-        env.update({'CLAUDE_PROJECT_DIR': str(ROOT), 'LEGION_HOME': Path(self.legion).as_posix(),
-                    'LEGION_BIN': str(Path(self.legion) / 'bin'), 'LEGION_NO_UPDATE_CHECK': '1'})  # no real ~/.local/bin
+        env.update({'CLAUDE_PROJECT_DIR': str(ROOT), 'SOLIS_HOME': Path(self.solis).as_posix(),
+                    'SOLIS_BIN': str(Path(self.solis) / 'bin'), 'SOLIS_NO_UPDATE_CHECK': '1'})  # no real ~/.local/bin
         if path is not None:
             env['PATH'] = path
         return subprocess.run([SH, str(RUN), hook], input=payload.encode(), capture_output=True, env=env, timeout=60,
@@ -38,7 +38,7 @@ class LauncherTest(unittest.TestCase):
         return path
 
     def pin(self, text):
-        (Path(self.legion) / 'python').write_bytes((text + '\n').encode())
+        (Path(self.solis) / 'python').write_bytes((text + '\n').encode())
 
     def no_python_path(self, empty):
         # no Python on PATH: on Linux and macOS sh's folder (/usr/bin) also holds python3, so link only what run.sh uses
@@ -69,7 +69,7 @@ class LauncherTest(unittest.TestCase):
                 result = self.run_hook('safety-guard', path=path, payload=call(tool, command='ls', file_path='a.txt'))
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn(b'need Python 3.9 or newer', result.stderr)
-                self.assertIn(b'claude plugin disable legion', result.stderr)
+                self.assertIn(b'claude plugin disable solis', result.stderr)
 
     def nopy(self, tool, **inp):
         with tempfile.TemporaryDirectory() as empty:
@@ -90,7 +90,7 @@ class LauncherTest(unittest.TestCase):
                      'x.KEY', '.aws/credentials', 'config/secrets.yml', '.e*'):
             r = self.nopy('Read', file_path=path)
             self.assertEqual(r.returncode, 2, (path, r.stderr))
-            self.assertIn(b'claude plugin disable legion', r.stderr)
+            self.assertIn(b'claude plugin disable solis', r.stderr)
 
     def test_no_python_still_allows_ordinary_config_names(self):
         for path in ('.github/workflows/x.yml', 'src/config.py'):
@@ -131,8 +131,8 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)  # a plain read is safe whichever guard runs
 
     def test_pin_is_used_before_path(self):
-        marker = Path(self.legion) / 'ran'
-        pinned = self.stub(self.legion, 'pinned-python', 0, marker)
+        marker = Path(self.solis) / 'ran'
+        pinned = self.stub(self.solis, 'pinned-python', 0, marker)
         self.pin(pinned.as_posix())
         result = self.run_hook('safety-guard')  # PATH holds a real, working Python too
         self.assertEqual(result.returncode, 2)
@@ -149,10 +149,10 @@ class LauncherTest(unittest.TestCase):
         self.assertIn(b'force push', result.stderr)  # PATH Python ran the real guard
 
     def test_missing_or_old_pin_falls_back_to_path(self):
-        self.pin(Path(self.legion, 'nowhere', 'python').as_posix())
+        self.pin(Path(self.solis, 'nowhere', 'python').as_posix())
         self.assertIn(b'force push', self.run_hook('safety-guard').stderr)
-        marker = Path(self.legion) / 'ran'
-        self.pin(self.stub(self.legion, 'old-python', 1, marker).as_posix())  # probe fails: too old
+        marker = Path(self.solis) / 'ran'
+        self.pin(self.stub(self.solis, 'old-python', 1, marker).as_posix())  # probe fails: too old
         result = self.run_hook('safety-guard')
         self.assertFalse(marker.exists())
         self.assertIn(b'force push', result.stderr)
@@ -164,7 +164,7 @@ class LauncherTest(unittest.TestCase):
         out = json.loads(result.stdout)['hookSpecificOutput']
         self.assertEqual(out['hookEventName'], 'SessionStart')
         self.assertIn('need Python 3.9 or newer', out['additionalContext'])
-        self.assertIn('claude plugin disable legion', out['additionalContext'])
+        self.assertIn('claude plugin disable solis', out['additionalContext'])
 
     def test_other_context_hooks_stay_silent_without_python(self):
         with tempfile.TemporaryDirectory() as empty:

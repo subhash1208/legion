@@ -1,4 +1,4 @@
-"""legion uninstall: the questions, dry run, the final confirm, the tools choice, and the order of removal."""
+"""solis uninstall: the questions, dry run, the final confirm, the tools choice, and the order of removal."""
 import os, sys, unittest
 from pathlib import Path
 from unittest import mock
@@ -10,36 +10,36 @@ from uninstall_support import Sandbox  # noqa: E402
 from fake_claude import FakeClaude  # noqa: E402
 from installer import floor, uninstall_tools  # noqa: E402
 
-REFUSE = ("Run legion uninstall in your own terminal, not inside Claude: it removes Legion's safety rules. "
+REFUSE = ("Run solis uninstall in your own terminal, not inside Claude: it removes Solis's safety rules. "
           'Away from your computer? A remote desktop app lets you reach its terminal.')
 ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '
 CONFIRM = 'Type yes to remove the parts above: '
-NOTHING_FOUND = 'Legion is not installed here: nothing to remove.'
+NOTHING_FOUND = 'Solis is not installed here: nothing to remove.'
 NOTHING_CHANGED = 'Nothing was changed.'
 EXE = 'claude.exe' if os.name == 'nt' else 'claude'
 
 
 class UninstallFlow(Sandbox):
     def full_install(self):
-        """Everything Legion installs, with the record that the installer writes."""
-        self.make_legion()
-        self.record(plugins=['legion@legion', 'ponytail@legion'], marketplaces=['legion'],
+        """Everything Solis installs, with the record that the installer writes."""
+        self.make_solis()
+        self.record(plugins=['solis@legion', 'ponytail@legion'], marketplaces=['legion'],
                     mcp=['memory', 'sequential-thinking'], floor_rules=floor.floor_rules(), fork_env=True)
         self.write_settings({'permissions': {'deny': [*floor.floor_rules(), 'Bash(npm test)']},
                              'env': {'CLAUDE_CODE_FORK_SUBAGENT': '0'},
                              'extraKnownMarketplaces': {'legion': {'source': {'source': 'github', 'repo': 'subhash1208/legion'}}}})
-        self.add_agent('legion-architect.md', '<!-- legion-routed version=0.3.0 -->\n')
-        self.add_agent('legion-mine.md', '# my own agent\n')
+        self.add_agent('solis-architect.md', '<!-- solis-routed version=0.3.0 -->\n')
+        self.add_agent('solis-mine.md', '# my own agent\n')
         self.add_script()
         proj = self.tmp / 'proj'
-        self.write_skill(proj, 'legion-run')
-        (proj / '.legion').mkdir()
-        (proj / '.legion' / 'run.json').write_text('{}\n', encoding='utf-8')
-        (self.legion / 'projects.json').write_text(f'{{"version": 1, "folders": {{"k": {{"path": "{proj.as_posix()}"}}}}}}',
+        self.write_skill(proj, 'solis-run')
+        (proj / '.solis').mkdir()
+        (proj / '.solis' / 'run.json').write_text('{}\n', encoding='utf-8')
+        (self.solis / 'projects.json').write_text(f'{{"version": 1, "folders": {{"k": {{"path": "{proj.as_posix()}"}}}}}}',
                                                    encoding='utf-8')
-        return FakeClaude(plugins=['legion@legion', 'ponytail@legion', 'context7@claude-plugins-official'],
+        return FakeClaude(plugins=['solis@legion', 'ponytail@legion', 'context7@claude-plugins-official'],
                           marketplaces=['legion', 'claude-plugins-official'], mcps=['memory', 'sequential-thinking'],
-                          commands={'memory': f'node {self.legion}/mcp/memory.js'}), proj
+                          commands={'memory': f'node {self.solis}/mcp/memory.js'}), proj
 
     def test_refuses_inside_claude(self):
         fake, _ = self.full_install()
@@ -56,13 +56,13 @@ class UninstallFlow(Sandbox):
         fake, proj = self.full_install()
         r = self.uninstall_run(fake, dry_run=True)
         self.assertEqual(r.code, 0)
-        self.assertTrue(r.out.startswith('Legion will remove what it installed. Your project run files stay.\n\n  1. '))
+        self.assertTrue(r.out.startswith('Solis will remove what it installed. Your project run files stay.\n\n  1. '))
         self.assertIn('  6. ', r.out)
         self.assertIn('Close every Claude Code window first', r.out)
         self.assertTrue(r.out.endswith('Dry run: nothing was changed.\n'))
         self.assertEqual((r.prompts, fake.mutations, r.calls), ([], [], []))
-        self.assertTrue((self.legion / 'app' / 'VERSION').exists() and (self.bin / 'legion').exists())
-        self.assertTrue((proj / '.claude' / 'skills' / 'legion-run').exists())
+        self.assertTrue((self.solis / 'app' / 'VERSION').exists() and (self.bin / 'solis').exists())
+        self.assertTrue((proj / '.claude' / 'skills' / 'solis-run').exists())
 
     def test_not_yes_changes_nothing(self):
         fake, _ = self.full_install()
@@ -70,7 +70,7 @@ class UninstallFlow(Sandbox):
         self.assertEqual((r.code, r.prompts[-1]), (1, CONFIRM))
         self.assertTrue(r.out.endswith(NOTHING_CHANGED + '\n'))
         self.assertEqual(fake.mutations, [])
-        self.assertTrue((self.legion / 'app' / 'VERSION').exists())
+        self.assertTrue((self.solis / 'app' / 'VERSION').exists())
 
     def test_no_answers_skips_the_final_question(self):
         fake, _ = self.full_install()
@@ -79,26 +79,26 @@ class UninstallFlow(Sandbox):
         self.assertNotIn(CONFIRM, r.prompts)
         self.assertEqual(fake.mutations, [])
 
-    def test_all_removes_legion_parts_in_order(self):
+    def test_all_removes_solis_parts_in_order(self):
         fake, proj = self.full_install()
         r = self.uninstall_run(fake, all_=True)
         self.assertEqual((r.code, r.prompts), (0, [CONFIRM]))
         self.assertEqual(fake.mutations, [
-            ['claude', 'plugin', 'uninstall', 'legion@legion', '--scope', 'user'],
+            ['claude', 'plugin', 'uninstall', 'solis@legion', '--scope', 'user'],
             ['claude', 'plugin', 'uninstall', 'ponytail@legion', '--scope', 'user'],
             ['claude', 'plugin', 'marketplace', 'remove', 'legion'],
             ['claude', 'mcp', 'remove', 'memory', '--scope', 'user'],
             ['claude', 'mcp', 'remove', 'sequential-thinking', '--scope', 'user']])
         self.assertEqual(self.settings(), {'permissions': {'deny': ['Bash(npm test)']}})
-        self.assertFalse((self.claude / 'agents' / 'legion-architect.md').exists())
-        self.assertTrue((self.claude / 'agents' / 'legion-mine.md').exists())
-        self.assertFalse((self.bin / 'legion').exists())
-        self.assertFalse((proj / '.claude' / 'skills' / 'legion-run').exists())
-        self.assertTrue((proj / '.legion' / 'run.json').exists())
-        self.assertFalse(self.legion.exists())
-        marks = ['Removed: plugin legion@legion.', 'Removed: plugin ponytail@legion.', 'Removed: marketplace legion.',
-                 'Removed: helper tool memory.', "Removed: Legion's changes to your Claude settings",
-                 'Removed: 1 Legion agent file(s).', f'Removed: {self.bin / "legion"}.', "Removed: Legion's folder"]
+        self.assertFalse((self.claude / 'agents' / 'solis-architect.md').exists())
+        self.assertTrue((self.claude / 'agents' / 'solis-mine.md').exists())
+        self.assertFalse((self.bin / 'solis').exists())
+        self.assertFalse((proj / '.claude' / 'skills' / 'solis-run').exists())
+        self.assertTrue((proj / '.solis' / 'run.json').exists())
+        self.assertFalse(self.solis.exists())
+        marks = ['Removed: plugin solis@legion.', 'Removed: plugin ponytail@legion.', 'Removed: marketplace legion.',
+                 'Removed: helper tool memory.', "Removed: Solis's changes to your Claude settings",
+                 'Removed: 1 Solis agent file(s).', f'Removed: {self.bin / "solis"}.', "Removed: Solis's folder"]
         found = [r.out.index(m) for m in marks]
         self.assertEqual(found, sorted(found))
 
@@ -109,22 +109,22 @@ class UninstallFlow(Sandbox):
         self.assertEqual((r.code, r.out), (0, NOTHING_FOUND + '\n'))
 
     def test_default_mode_asks_each_part(self):
-        self.make_legion()
-        self.record(plugins=['legion@legion'], floor_rules=floor.floor_rules())
+        self.make_solis()
+        self.record(plugins=['solis@legion'], floor_rules=floor.floor_rules())
         self.write_settings({'permissions': {'deny': floor.floor_rules()}})
-        self.add_agent('legion-architect.md', '<!-- legion-routed version=0.3.0 -->\n')
-        fake = FakeClaude(plugins=['legion@legion'])
+        self.add_agent('solis-architect.md', '<!-- solis-routed version=0.3.0 -->\n')
+        fake = FakeClaude(plugins=['solis@legion'])
         r = self.uninstall_run(fake, answers=['y', 'y', 'n', 'n'])
         parts = [p for p in r.prompts if p != CONFIRM]
-        self.assertEqual(len(parts), 4)  # plugins, settings, agents, and the Legion folder
+        self.assertEqual(len(parts), 4)  # plugins, settings, agents, and the Solis folder
         self.assertTrue(all(p.startswith('Remove ') and p.endswith('? [y/N] ') for p in parts))
         self.assertEqual(fake.mutations[0][1:3], ['plugin', 'uninstall'])
         self.assertEqual(self.settings(), {})
-        self.assertTrue((self.claude / 'agents' / 'legion-architect.md').exists())
-        self.assertTrue((self.legion / 'app' / 'VERSION').exists())
+        self.assertTrue((self.claude / 'agents' / 'solis-architect.md').exists())
+        self.assertTrue((self.solis / 'app' / 'VERSION').exists())
 
     def test_tools_show_prints_commands(self):
-        self.record(tools={'claude': 'npm', 'git': 'brew'})  # the record also marks the Legion folder: its part is asked first
+        self.record(tools={'claude': 'npm', 'git': 'brew'})  # the record also marks the Solis folder: its part is asked first
         r = self.uninstall_run(FakeClaude(), answers=['n', 'show'])
         self.assertIn('Tools the setup installed: Claude Code, Git.', r.out)
         self.assertIn('    npm uninstall -g @anthropic-ai/claude-code', r.out)
@@ -162,21 +162,21 @@ class UninstallFlow(Sandbox):
         with mock.patch.object(uninstall_tools.sys, 'executable', str(exe)):
             r = self.uninstall_run(FakeClaude(), answers=['n', 'remove'], env=env)
         self.assertEqual(r.calls, [])
-        self.assertIn('Run this after Legion finishes (it uses that Python right now): mise unuse -g node@26 python@3.14', r.out)
-        self.assertIn('Run this after Legion finishes (it uses that Python right now): brew uninstall mise', r.out)
+        self.assertIn('Run this after Solis finishes (it uses that Python right now): mise unuse -g node@26 python@3.14', r.out)
+        self.assertIn('Run this after Solis finishes (it uses that Python right now): brew uninstall mise', r.out)
 
-    def test_bad_settings_keeps_legion_folder(self):
-        self.make_legion()
-        self.record(plugins=['legion@legion'], floor_rules=floor.floor_rules())
+    def test_bad_settings_keeps_solis_folder(self):
+        self.make_solis()
+        self.record(plugins=['solis@legion'], floor_rules=floor.floor_rules())
         self.write_settings('{not json')
-        fake = FakeClaude(plugins=['legion@legion'])
+        fake = FakeClaude(plugins=['solis@legion'])
         r = self.uninstall_run(fake, all_=True)
         self.assertEqual(r.code, 1)
         self.assertIn('Could not: change your Claude settings', r.out)
-        self.assertIn('The Legion folder is kept so a second run can finish.', r.out)
-        self.assertIn('Removed: plugin legion@legion.', r.out)
+        self.assertIn('The Solis folder is kept so a second run can finish.', r.out)
+        self.assertIn('Removed: plugin solis@legion.', r.out)
         self.assertEqual(fake.mutations[0][1:3], ['plugin', 'uninstall'])
-        self.assertTrue((self.legion / 'app' / 'VERSION').exists())
+        self.assertTrue((self.solis / 'app' / 'VERSION').exists())
         self.assertEqual((self.claude / 'settings.json').read_text(encoding='utf-8'), '{not json')
 
 

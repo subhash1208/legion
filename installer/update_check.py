@@ -1,4 +1,4 @@
-"""Once-a-day check for a newer Legion on the branch the source names (main by default), said once per version. Never raises."""
+"""Once-a-day check for a newer Solis on the branch the source names (main by default), said once per version. Never raises."""
 from __future__ import annotations
 import json, math, re, time, urllib.request
 from pathlib import Path
@@ -8,11 +8,11 @@ from .floor import write_json_atomic
 from .routing_apply import _parse, _version
 
 URL = 'https://raw.githubusercontent.com/{repo}/{ref}/.claude-plugin/plugin.json'
-# Legion's own address and the one it is renamed to later; both count as the same source
+# Solis's own address and the one it is renamed to later; both count as the same source
 OWN_REPOS = ('subhash1208/legion', 'subhash1208/legion-solis')
 TIMEOUT = 2  # seconds for the whole check, both addresses together
 DAY = 24 * 60 * 60
-OFF_VARS = ('LEGION_NO_UPDATE_CHECK', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_UPDATES')
+OFF_VARS = ('SOLIS_NO_UPDATE_CHECK', 'LEGION_NO_UPDATE_CHECK', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_UPDATES')
 REPO = re.compile(r'^(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$')
 REF = re.compile(r'^(?!.*\.\.)(?!/)[A-Za-z0-9_./-]+$')
 
@@ -42,7 +42,7 @@ def _state(path: Path) -> dict:
 
 
 def _latest(repo: str, ref: str, fetch: Callable[[str], str] | None) -> str | None:
-    """The version published at repo, trying Legion's new address when the old one fails; None when it cannot be read."""
+    """The version published at repo, trying Solis's new address when the old one fails; None when it cannot be read."""
     end = time.monotonic() + TIMEOUT
     for name in OWN_REPOS if repo == OWN_REPOS[0] else (repo,):
         left = end - time.monotonic()
@@ -56,7 +56,7 @@ def _latest(repo: str, ref: str, fetch: Callable[[str], str] | None) -> str | No
     return None
 
 
-def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: float | None,
+def _check(plugin_root: Path, solis_home: Path, env: Mapping[str, str], now: float | None,
            fetch: Callable[[str], str] | None) -> list[str]:
     if any(env.get(v) for v in OFF_VARS): return []
     try: source = json.loads((plugin_root / 'installer' / 'data' / 'plugins.json').read_text(encoding='utf-8')).get('legion_marketplace_source')
@@ -65,7 +65,7 @@ def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: fl
     repo, ref = split_ref(source)
     ref = ref or 'main'
     if not REPO.match(repo) or not REF.match(ref): return []
-    path = legion_home / 'update-check.json'
+    path = solis_home / 'update-check.json'
     old = _state(path)
     state = dict(old)
     now = time.time() if now is None else now
@@ -78,22 +78,22 @@ def _check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: fl
     out = []
     if mine is not None and latest_v is not None and latest_v > mine and state.get('said') != latest:
         state['said'] = latest
-        # a plugin-only install has no legion command (the installer writes app or python), so name the plugin commands
-        full = (legion_home / 'app').exists() or (legion_home / 'python').exists()
-        try: copy = _parse((legion_home / 'app' / 'VERSION').read_text(encoding='utf-8').strip())
+        # a plugin-only install has no solis command (the installer writes app or python), so name the plugin commands
+        full = (solis_home / 'app').exists() or (solis_home / 'python').exists()
+        try: copy = _parse((solis_home / 'app' / 'VERSION').read_text(encoding='utf-8').strip())
         except (OSError, ValueError): copy = None
-        ask = 'ask Claude to update Legion, or ' if copy and copy >= (0, 8, 0) else ''  # older copies refuse inside Claude
-        how = f'To update, {ask}run legion update in your own terminal.' if full else \
-            'To update, run claude plugin marketplace update legion, then claude plugin update legion@legion.'
-        out = [f'Legion {latest} is out (you have {mine_s}). {how}']
+        ask = 'ask Claude to update Solis, or ' if copy and copy >= (0, 8, 0) else ''  # older copies refuse inside Claude
+        how = f'To update, {ask}run solis update in your own terminal.' if full else \
+            'To update, run claude plugin marketplace update legion, then claude plugin update solis@legion.'
+        out = [f'Solis {latest} is out (you have {mine_s}). {how}']
     if state != old:
         try: write_json_atomic(path, state)
         except OSError: pass  # the check is a bonus
     return out
 
 
-def check(plugin_root: Path, legion_home: Path, env: Mapping[str, str], now: float | None = None,
+def check(plugin_root: Path, solis_home: Path, env: Mapping[str, str], now: float | None = None,
           fetch: Callable[[str], str] | None = None) -> list[str]:
-    """Lines to tell the user about a newer Legion; [] when checked recently, off, or nothing newer."""
-    try: return _check(plugin_root, legion_home, env, now, fetch)
+    """Lines to tell the user about a newer Solis; [] when checked recently, off, or nothing newer."""
+    try: return _check(plugin_root, solis_home, env, now, fetch)
     except Exception: return []

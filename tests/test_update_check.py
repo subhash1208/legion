@@ -25,17 +25,17 @@ class UpdateCheck(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.plugin, self.home = Path(tmp.name) / 'plugin', Path(tmp.name) / 'legion'
+        self.plugin, self.home = Path(tmp.name) / 'plugin', Path(tmp.name) / 'solis'
         (self.plugin / '.claude-plugin').mkdir(parents=True)
         (self.plugin / 'installer' / 'data').mkdir(parents=True)
         self.home.mkdir()
-        (self.home / 'app').mkdir()  # a full install: the installer's app folder makes `legion update` the command
+        (self.home / 'app').mkdir()  # a full install: the installer's app folder makes `solis update` the command
         self.state_path = self.home / 'update-check.json'
         self.set_version('0.1.0')
         self.set_repo('subhash1208/legion')
 
     def set_version(self, version):
-        (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'legion', 'version': version}), encoding='utf-8')
+        (self.plugin / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': 'solis', 'version': version}), encoding='utf-8')
 
     def set_repo(self, value):
         (self.plugin / 'installer' / 'data' / 'plugins.json').write_text(json.dumps({'legion_marketplace_source': value}), encoding='utf-8')
@@ -50,9 +50,9 @@ class UpdateCheck(unittest.TestCase):
         fake = Fake()
         lines = self.check(fake)
         self.assertEqual(len(lines), 1)
-        self.assertIn('Legion 0.2.0 is out', lines[0])
+        self.assertIn('Solis 0.2.0 is out', lines[0])
         self.assertIn('you have 0.1.0', lines[0])
-        self.assertIn('To update, run legion update in your own terminal.', lines[0])
+        self.assertIn('To update, run solis update in your own terminal.', lines[0])
         self.assertNotIn('claude plugin update', lines[0])
         self.assertEqual(fake.urls, [REPO_URL])
         self.assertEqual(self.check(fake, now=NOW + 60), [])  # same day: no fetch
@@ -64,13 +64,13 @@ class UpdateCheck(unittest.TestCase):
         (self.home / 'app').rmdir()
         lines = self.check(Fake())
         self.assertEqual(len(lines), 1)
-        self.assertIn('To update, run claude plugin marketplace update legion, then claude plugin update legion@legion.', lines[0])
-        self.assertNotIn('run legion update', lines[0])
+        self.assertIn('To update, run claude plugin marketplace update legion, then claude plugin update solis@legion.', lines[0])
+        self.assertNotIn('run solis update', lines[0])
 
     def test_check_python_pin_counts_as_full_install(self):
         (self.home / 'app').rmdir()
         (self.home / 'python').write_text('pin', encoding='utf-8')
-        self.assertIn('To update, run legion update in your own terminal.', self.check(Fake())[0])
+        self.assertIn('To update, run solis update in your own terminal.', self.check(Fake())[0])
 
     def test_check_fetch_waits_a_full_day(self):
         fake = Fake()
@@ -84,7 +84,7 @@ class UpdateCheck(unittest.TestCase):
         self.check(Fake())
         lines = self.check(Fake('{"version": "0.3.0"}'), now=NOW + DAY)
         self.assertEqual(len(lines), 1)
-        self.assertIn('Legion 0.3.0 is out', lines[0])
+        self.assertIn('Solis 0.3.0 is out', lines[0])
 
     def test_check_same_or_older_release_says_nothing(self):
         for reply in ('0.1.0', '0.0.9', '0.0.1'):
@@ -94,7 +94,7 @@ class UpdateCheck(unittest.TestCase):
     def test_check_compares_numbers_not_text(self):
         self.set_version('0.9.0')
         lines = self.check(Fake('{"version": "0.10.0"}'))
-        self.assertIn('Legion 0.10.0 is out', lines[0])
+        self.assertIn('Solis 0.10.0 is out', lines[0])
 
     def test_check_fetch_error_is_quiet_and_waits_a_day(self):
         for error in (OSError('offline'), urllib.error.URLError('dns'), TimeoutError('slow'), ValueError('bad')):
@@ -125,7 +125,7 @@ class UpdateCheck(unittest.TestCase):
             self.assertEqual(len(fake.urls), 1, var)
 
     def test_check_bad_repo_is_ignored_without_fetch(self):
-        for repo in ('', 'legion', 'a/b/c', 'a b/c', 'a/b;c', '../legion', './x', 'a/..', 'subhash1208/', '/legion', None, 3, ['a/b']):
+        for repo in ('', 'solis', 'a/b/c', 'a b/c', 'a/b;c', '../solis', './x', 'a/..', 'subhash1208/', '/solis', None, 3, ['a/b']):
             self.set_repo(repo)
             self.state_path.unlink(missing_ok=True)
             fake = Fake()
@@ -133,10 +133,10 @@ class UpdateCheck(unittest.TestCase):
             self.assertEqual(fake.urls, [], repr(repo))
 
     def test_check_plain_repo_names_are_fetched(self):
-        self.set_repo('my.org/legion-tools_2')
+        self.set_repo('my.org/solis-tools_2')
         fake = Fake()
         self.check(fake)
-        self.assertEqual(fake.urls, [uc.URL.format(repo='my.org/legion-tools_2', ref='main')])
+        self.assertEqual(fake.urls, [uc.URL.format(repo='my.org/solis-tools_2', ref='main')])
 
     def test_check_pinned_source_fetches_its_ref(self):
         self.set_repo('subhash1208/legion#dev')
@@ -167,7 +167,7 @@ class UpdateCheck(unittest.TestCase):
             fake = Fake()
             lines = self.check(fake)
             self.assertEqual(len(fake.urls), 1, raw)
-            self.assertIn('Legion 0.2.0 is out', lines[0], raw)
+            self.assertIn('Solis 0.2.0 is out', lines[0], raw)
 
     def test_check_nan_checked_counts_as_empty(self):
         self.state_path.write_text('{"checked": NaN}', encoding='utf-8')
@@ -176,7 +176,7 @@ class UpdateCheck(unittest.TestCase):
         self.assertEqual(len(fake.urls), 1)
 
     def test_check_bad_fetch_reply_is_quiet(self):
-        for reply in ('not json', '', '[]', 'null', '{"name": "legion"}', '{"version": 2}', '{"version": null}'):
+        for reply in ('not json', '', '[]', 'null', '{"name": "solis"}', '{"version": 2}', '{"version": null}'):
             self.state_path.unlink(missing_ok=True)
             self.assertEqual(self.check(Fake(reply)), [], reply)
             self.assertEqual(self.state()['checked'], NOW, reply)
@@ -192,7 +192,7 @@ class UpdateCheck(unittest.TestCase):
         self.state_path.write_text(json.dumps({'checked': NOW - 60, 'latest': '0.2.0', 'said': None}), encoding='utf-8')
         fake = Fake()
         lines = self.check(fake)
-        self.assertIn('Legion 0.2.0 is out', lines[0])
+        self.assertIn('Solis 0.2.0 is out', lines[0])
         self.assertEqual(fake.urls, [])
 
     def test_check_writes_state_after_announcing(self):
@@ -209,7 +209,7 @@ class UpdateCheck(unittest.TestCase):
         blocked = self.home / 'not-a-folder'
         blocked.write_text('x', encoding='utf-8')
         lines = uc.check(self.plugin, blocked, {}, now=NOW, fetch=Fake())
-        self.assertIn('Legion 0.2.0 is out', lines[0])
+        self.assertIn('Solis 0.2.0 is out', lines[0])
 
     def test_check_unexpected_error_returns_nothing(self):
         self.assertEqual(uc.check(self.plugin, self.home, None, now=NOW, fetch=Fake()), [])
@@ -242,11 +242,11 @@ class SplitRef(unittest.TestCase):
         self.assertEqual(uc.split_ref(ssh), (ssh, None))
 
     def test_split_ref_windows_path_is_not_split(self):
-        for path in (r'C:\dev\legion', r'D:\Work\app\legion@main'):
+        for path in (r'C:\dev\solis', r'D:\Work\app\solis@main'):
             self.assertEqual(uc.split_ref(path), (path, None), path)
 
     def test_split_ref_local_path_with_hash_is_not_split(self):
-        self.assertEqual(uc.split_ref('D:/w/C#/legion'), ('D:/w/C#/legion', None))
+        self.assertEqual(uc.split_ref('D:/w/C#/solis'), ('D:/w/C#/solis', None))
 
     def test_split_ref_two_hashes_or_empty_ref_is_not_split(self):
         self.assertEqual(uc.split_ref('a#b#c'), ('a#b#c', None))

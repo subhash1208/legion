@@ -37,8 +37,8 @@ scopes:
   - mvp
   - classic
   - workshop
-inputs: .legion/inception/domain-design/components.md, .legion/inception/requirements-analysis/requirements.md, .legion/inception/user-stories/stories.md (if produced), .legion/inception/refined-mockups/mockups.md and interaction-spec.md (if produced)
-outputs: unit-of-work.md, unit-of-work-dependency.md, unit-of-work-story-map.md, traceability.json under .legion/inception/units-generation/
+inputs: .solis/inception/domain-design/components.md, .solis/inception/requirements-analysis/requirements.md, .solis/inception/user-stories/stories.md (if produced), .solis/inception/refined-mockups/mockups.md and interaction-spec.md (if produced)
+outputs: unit-of-work.md, unit-of-work-dependency.md, unit-of-work-story-map.md, traceability.json under .solis/inception/units-generation/
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -53,15 +53,15 @@ This stage produces the dependency graph (topology). Delivery Planning chooses t
 
 ### Step 1: Load Prior Context
 
-- `.legion/inception/domain-design/components.md` (the `yaml` catalogue plus diagram, summary and rationale)
-- `.legion/inception/domain-design/decisions.md` (if produced). Boundary and ownership decisions constrain how components group into units; a decision to keep two components separately deployable, for instance, forbids bundling them into one unit.
-- `.legion/inception/requirements-analysis/requirements.md`
-- `.legion/inception/user-stories/stories.md` (if produced)
-- `.legion/inception/refined-mockups/mockups.md` and `interaction-spec.md` (if produced). They list the screens, controls and commands the stories are reached through, and each needs a unit that builds it.
+- `.solis/inception/domain-design/components.md` (the `yaml` catalogue plus diagram, summary and rationale)
+- `.solis/inception/domain-design/decisions.md` (if produced). Boundary and ownership decisions constrain how components group into units; a decision to keep two components separately deployable, for instance, forbids bundling them into one unit.
+- `.solis/inception/requirements-analysis/requirements.md`
+- `.solis/inception/user-stories/stories.md` (if produced)
+- `.solis/inception/refined-mockups/mockups.md` and `interaction-spec.md` (if produced). They list the screens, controls and commands the stories are reached through, and each needs a unit that builds it.
 
 ### Step 2: Plan the Decomposition
 
-Write `.legion/inception/units-generation/units-generation-questions.md`. For each point below, record the decision you can support from the inputs; mark assumptions. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
+Write `.solis/inception/units-generation/units-generation-questions.md`. For each point below, record the decision you can support from the inputs; mark assumptions. If you use `[Answer]:` tags, fill every one with the decided answer or a stated assumption; never leave one blank.
 
 - Unit boundary strategy (by service, by feature, by domain, by deployment target)
 - Unit granularity (coarse or fine)
@@ -69,13 +69,13 @@ Write `.legion/inception/units-generation/units-generation-questions.md`. For ea
 - Integration points and contracts between units (APIs, shared data, events)
 - Deployment model (single deploy, independent deploy, hybrid)
 
-If a walking skeleton applies (see `## Walking Skeleton` in `.legion/memory/project.md`), shape the first unit in dependency order as the smallest working integrated slice, with enough real implementation to exercise its integration path end to end. Make later capabilities later units; do not make the first unit an isolated design document or a layer that cannot run without later units. Respect genuine dependencies and architectural boundaries. Delivery Planning confirms the expected demo and the real integrated check. Value-first or risk-first priorities for the remaining work also belong to Delivery Planning; do not duplicate that here.
+If a walking skeleton applies (see `## Walking Skeleton` in `.solis/memory/project.md`), shape the first unit in dependency order as the smallest working integrated slice, with enough real implementation to exercise its integration path end to end. Make later capabilities later units; do not make the first unit an isolated design document or a layer that cannot run without later units. Respect genuine dependencies and architectural boundaries. Delivery Planning confirms the expected demo and the real integrated check. Value-first or risk-first priorities for the remaining work also belong to Delivery Planning; do not duplicate that here.
 
-Scan for vague wording and contradictions and resolve them. This stage decides for itself; only a budget, stack or security choice the inputs cannot settle goes to the user, through `legion run wait "<question>"`.
+Scan for vague wording and contradictions and resolve them. This stage decides for itself; only a budget, stack or security choice the inputs cannot settle goes to the user, through `solis run wait "<question>"`.
 
 ### Step 3: Write the Unit Artifacts
 
-Write four artifacts under `.legion/inception/units-generation/`.
+Write four artifacts under `.solis/inception/units-generation/`.
 
 **unit-of-work.md**
 - Unit definitions (name, description, boundaries)
@@ -135,8 +135,8 @@ Each markdown artifact ends with `## Assumptions & Open Questions` (write `None.
 
 ### Step 4: Review
 
-The reviewer (`legion-architecture-reviewer`) checks the artifacts, the edge block and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts, the edge block and the traceability, at most twice. Fix what it finds.
 
 ### Last Step: Finish
 
-Show the user a one-line summary: how many units, their kinds, and how many stories were assigned. Then run `legion run done units-generation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.
+Show the user a one-line summary: how many units, their kinds, and how many stories were assigned. Then run `solis run done units-generation`. Under `approvals=strict` the engine stops there for the user's approval; otherwise the run continues on its own.

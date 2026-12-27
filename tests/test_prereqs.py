@@ -107,29 +107,29 @@ class InUseMessageTest(unittest.TestCase):
         return prereqs.step_prereqs(ctx(Fake(answers))).message
 
     def test_success_lists_each_version_in_use(self):
-        self.assertEqual(self.message(GOOD), 'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), '
+        self.assertEqual(self.message(GOOD), 'In use: Git 2.50.1, Python 3.13.1 (Solis uses this one), '
                                              'Node 24.3.0, Claude Code 2.1.334.')
 
     def test_missing_node_has_no_node_part_and_keeps_the_note(self):
         self.assertEqual(self.message({**GOOD, 'node': Result(127, '', '')}),
-                         'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), Claude Code 2.1.334. ' + NOTE)
+                         'In use: Git 2.50.1, Python 3.13.1 (Solis uses this one), Claude Code 2.1.334. ' + NOTE)
 
     def test_old_node_on_path_is_listed_as_also_and_keeps_the_note(self):
         self.assertEqual(self.message({**GOOD, 'node': Result(0, 'v22.1.0', '')}),
-                         'In use: Git 2.50.1, Python 3.13.1 (Legion uses this one), Claude Code 2.1.334. '
+                         'In use: Git 2.50.1, Python 3.13.1 (Solis uses this one), Claude Code 2.1.334. '
                          'Also on this computer: Node 22.1.0. ' + NOTE)
 
     def test_second_python_on_path_is_listed_as_also(self):
         answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.13.14', '')}
         self.assertEqual(self.message(answers),
-                         'In use: Git 2.50.1, Python 3.14.6 (Legion uses this one), Node 24.3.0, Claude Code 2.1.334. '
+                         'In use: Git 2.50.1, Python 3.14.6 (Solis uses this one), Node 24.3.0, Claude Code 2.1.334. '
                          'Also on this computer: Python 3.13.14.')
 
     def test_repeated_version_is_listed_once_and_chosen_version_is_not_listed(self):
         answers = {**GOOD, **MISE_PY, 'python3': Result(0, 'Python 3.14.6', ''),
                    'python': Result(0, 'Python 3.13.14', ''), 'py': Result(0, 'Python 3.13.14', '')}
         self.assertEqual(self.message(answers),
-                         'In use: Git 2.50.1, Python 3.14.6 (Legion uses this one), Node 24.3.0, Claude Code 2.1.334. '
+                         'In use: Git 2.50.1, Python 3.14.6 (Solis uses this one), Node 24.3.0, Claude Code 2.1.334. '
                          'Also on this computer: Python 3.13.14.')
 
     def test_chosen_version_alone_adds_no_also_line(self):
@@ -161,7 +161,7 @@ class StepTest(unittest.TestCase):
             o = prereqs.step_prereqs(ctx(run))
             xy = '.'.join(v.split('.')[:2])
             self.assertEqual(o.status, Status.ALREADY)
-            self.assertIn(f'Your Python {xy} works with Legion. Python 3.14 is recommended, because {xy} no longer '
+            self.assertIn(f'Your Python {xy} works with Solis. Python 3.14 is recommended, because {xy} no longer '
                           'gets security fixes.', o.message)
             self.assertFalse([a for a, _ in run.calls if a[0] in ('npm', 'curl', 'bash', 'powershell', 'winget')])
 

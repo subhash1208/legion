@@ -1,4 +1,4 @@
-"""Pending ask records: expired ones are cleaned while scanning, a chat yes is spent once, and two guards of one call both pass."""
+"""Pending ask records: expired ones are cleaned while scanning, a chat yes is spent once, and two guards of one check both pass."""
 import datetime, json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -17,10 +17,10 @@ class Pending(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home, self.project = self.tmp / 'legion', self.tmp / 'proj'
+        self.home, self.project = self.tmp / 'solis', self.tmp / 'proj'
         self.project.mkdir()
         self.key = asks.project_key(self.project)
-        self.env = mock.patch.dict(os.environ, {'LEGION_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)})
+        self.env = mock.patch.dict(os.environ, {'SOLIS_HOME': str(self.home), 'CLAUDE_PROJECT_DIR': str(self.project)})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.transcript = self.tmp / 'session.jsonl'
@@ -64,7 +64,7 @@ class Scanning(Pending):
 
     def test_once_files_and_odd_names_are_never_deleted(self):
         (self.home / 'asks').mkdir(parents=True, exist_ok=True)
-        once = asks.once_path(self.home, self.key, 'git status')
+        once = asks.once_path(self.home, self.key, 'git status', 'why')
         once.write_text(json.dumps({'created': OLD}), encoding='utf-8')
         odd = self.home / 'asks' / 'notes.json'
         odd.write_text(json.dumps({'created': OLD}), encoding='utf-8')
@@ -130,7 +130,7 @@ class Holding(Pending):
         self.say(pid)
         with mock.patch.object(Path, 'unlink', side_effect=PermissionError('locked')):
             self.assertIsNone(self.hold())  # approved, record marked used
-        asks.once_path(self.home, self.key, 'git status').write_text(json.dumps({'created': OLD}), encoding='utf-8')
+        asks.once_path(self.home, self.key, 'git status', 'why').write_text(json.dumps({'created': OLD}), encoding='utf-8')
         again = self.hold()
         self.assertIsInstance(again, str)
         self.assertNotEqual(RID.search(again).group(1), pid)
@@ -140,7 +140,7 @@ class Holding(Pending):
         seen = []
 
         def spend(home, rid):
-            seen.append(asks.once_path(home, self.key, 'git status').exists())
+            seen.append(asks.once_path(home, self.key, 'git status', 'why').exists())
             return True
         with mock.patch('engine.asks.spend_pending', side_effect=spend):
             self.assertIsNone(self.hold())
@@ -151,21 +151,21 @@ class Holding(Pending):
         with mock.patch('engine.asks.spend_pending', return_value=False):
             msg = self.hold()
         self.assertIsInstance(msg, str)
-        self.assertFalse(asks.once_path(self.home, self.key, 'git status').exists())
+        self.assertFalse(asks.once_path(self.home, self.key, 'git status', 'why').exists())
 
 
 class ParallelGuards(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home, self.project = self.tmp / 'legion', self.tmp / 'proj'
+        self.home, self.project = self.tmp / 'solis', self.tmp / 'proj'
         self.project.mkdir()
         self.transcript = self.tmp / 'session.jsonl'
-        self.command = 'tee ~/.claude/projects/s/a.jsonl ' + 'x' * 100000  # run-guard and settings-guard both ask for it
+        self.command = 'tee ~/.claude/projects/s/a.jsonl ' + 'x' * 100000  # run-guard asks for it
 
     def env(self):
-        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'LEGION_HOME', 'CLAUDE_PROJECT_DIR')}
-        env.update(LEGION_HOME=str(self.home), CLAUDE_PROJECT_DIR=str(self.project), LEGION_NO_UPDATE_CHECK='1',
+        env = {k: v for k, v in os.environ.items() if k not in ('CLAUDE_PLUGIN_ROOT', 'SOLIS_HOME', 'CLAUDE_PROJECT_DIR')}
+        env.update(SOLIS_HOME=str(self.home), CLAUDE_PROJECT_DIR=str(self.project), SOLIS_NO_UPDATE_CHECK='1',
                    HOME=str(self.tmp / 'userhome'), USERPROFILE=str(self.tmp / 'userhome'))
         return env
 
@@ -177,26 +177,23 @@ class ParallelGuards(unittest.TestCase):
         return subprocess.Popen([sys.executable, '-B', str(ROOT / 'hooks' / f'{name}.py')], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env())
 
-    def test_two_guard_processes_on_one_yes_both_pass_ten_rounds_in_a_row(self):
+    def test_two_guard_processes_of_one_check_on_one_yes_both_pass_ten_rounds_in_a_row(self):
         for n in range(10):
             with self.subTest(round=n):
                 self.one_round(n)
 
     def one_round(self, n):
-        self.home, self.transcript = self.tmp / f'legion{n}', self.tmp / f'session{n}.jsonl'
-        ids = []
-        for name in ('run-guard', 'settings-guard'):  # each guard asks and writes its own record for this call
-            p = self.start(name)
-            _, err = p.communicate(self.payload())
-            self.assertEqual(p.returncode, 2, err)
-            ids.append(RID.search(err.decode('utf-8')).group(1))
-        records = [json.loads(p.read_text(encoding='utf-8')) for p in sorted((self.home / 'asks').glob('*.json'))]
-        named = next(r for r in records if r['id'] == ids[-1])  # the yes names this record, so its question is what Claude showed
-        latest = max(datetime.datetime.fromisoformat(r['created']) for r in records)
-        question = shown(named['id'], self.command, named['reason'])
-        write(self.transcript, [said(latest + datetime.timedelta(seconds=1), question),
-                                human(latest + datetime.timedelta(seconds=2), f'yes {ids[-1]}')])
-        procs = [self.start(name) for name in ('run-guard', 'settings-guard')]  # started together, racing for the yes
+        self.home, self.transcript = self.tmp / f'solis{n}', self.tmp / f'session{n}.jsonl'
+        p = self.start('run-guard')
+        _, err = p.communicate(self.payload())
+        self.assertEqual(p.returncode, 2, err)
+        pid = RID.search(err.decode('utf-8')).group(1)
+        named = json.loads((self.home / 'asks' / f'{pid}.json').read_text(encoding='utf-8'))
+        created = datetime.datetime.fromisoformat(named['created'])
+        question = shown(pid, self.command, named['reason'])
+        write(self.transcript, [said(created + datetime.timedelta(seconds=1), question),
+                                human(created + datetime.timedelta(seconds=2), f'yes {pid}')])
+        procs = [self.start('run-guard') for _ in range(2)]  # two processes of one check, racing for the same yes
         for p in procs:  # both payloads go in before either is waited for, so the two really run at once
             p.stdin.write(self.payload())
             p.stdin.close()

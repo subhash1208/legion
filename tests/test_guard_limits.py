@@ -1,4 +1,4 @@
-"""Size and nesting limits of the three guards, through the real hook scripts. Temp home and LEGION_HOME only."""
+"""Size and nesting limits of the three guards, through the real hook scripts. Temp home and SOLIS_HOME only."""
 import os, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
@@ -24,7 +24,7 @@ class Limits(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.home, self.project, user = root / 'legion', root / 'proj', root / 'user'
+        self.home, self.project, user = root / 'solis', root / 'proj', root / 'user'
         self.project.mkdir()
         user.mkdir()
         patcher = mock.patch.dict(os.environ, {'HOME': str(user), 'USERPROFILE': str(user)})
@@ -91,8 +91,8 @@ class Limits(unittest.TestCase):
                     self.assertEqual(result.returncode, 2, result.stderr[:500])
 
     def test_padding_does_not_turn_a_block_into_a_question(self):
-        for name, tail in (('secret-path-guard', 'cat .env'), ('settings-guard', 'cat ~/.legion/security.json'),
-                           ('settings-guard', 'echo x > ~/.legion/security.json'),
+        for name, tail in (('secret-path-guard', 'cat .env'), ('settings-guard', 'cat ~/.solis/security.json'),
+                           ('settings-guard', 'echo x > ~/.solis/security.json'),
                            ('safety-guard', 'git push --force origin main'), ('safety-guard', 'git push origin +main')):
             with self.subTest(name, tail=tail):
                 self.assert_blocks(name, padded(tail, 60000))
@@ -106,11 +106,14 @@ class Limits(unittest.TestCase):
                 with self.subTest(name, command=label):
                     self.assert_silent(name, command)
 
-    def test_run_once_covers_every_guard_for_the_same_call(self):
+    def test_run_once_answers_the_too_long_question_of_every_guard(self):
         command = padded('echo b', 40001)
-        self.assert_asks('safety-guard', command)
-        record, = asks.fresh_pending(self.home, asks.project_key(self.project), 's1', 'Bash', command)
-        box = _askbox.ask_box(record)
+        for name in LIMITS:  # all three ask the same question (too long), so one Run once answers it for each
+            with self.subTest(name):
+                self.assert_asks(name, command)
+        records = asks.fresh_pending(self.home, asks.project_key(self.project), 's1', 'Bash', command)
+        self.assertEqual(len(records), len(LIMITS))  # one pending question per guard; the answer shown is for the first
+        box = _askbox.ask_box(records[0])
         answered = {'hook_event_name': 'PostToolUse', 'tool_name': 'AskUserQuestion', 'tool_input': box, 'session_id': 's1',
                     'tool_response': {'answers': {box['questions'][0]['question']: 'Run once'}}, 'cwd': str(self.project)}
         self.assertEqual(hook('ask-box', answered, self.home, self.project).returncode, 0)

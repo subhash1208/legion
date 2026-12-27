@@ -1,6 +1,6 @@
 """Talk to claude for a trial: one headless turn (stream-json) and a Haiku 'simulated user' reply.
 The prompt goes on stdin (`claude -p` reads it there), so it never hits the command-line length limit.
-LEGION_TRIAL_CLAUDE overrides the claude command (tests point it at tests/fake_trial_claude.py). It is split
+SOLIS_TRIAL_CLAUDE overrides the claude command (tests point it at tests/fake_trial_claude.py). It is split
 the way a shell splits it, so quote each whole token: on Windows '"C:\\py\\python.exe" "fake.py"'.
 Do not quote only part of a token such as --x="a b" on Windows: that keeps the inner quotes.
 """
@@ -29,7 +29,7 @@ class Turn:
 
 
 def claude_argv() -> list[str]:
-    value = os.environ.get('LEGION_TRIAL_CLAUDE')
+    value = os.environ.get('SOLIS_TRIAL_CLAUDE')
     if not value:
         return ['claude']
     posix = os.name != 'nt'

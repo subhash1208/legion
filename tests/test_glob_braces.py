@@ -12,13 +12,13 @@ def grep(glob, cwd):
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Grep', 'tool_input': {'pattern': 'x', 'glob': glob},
                'cwd': cwd}
     return subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(), capture_output=True,
-                          timeout=60, env={**os.environ, 'CLAUDE_PROJECT_DIR': cwd, 'LEGION_HOME': cwd + '/legion-home'})
+                          timeout=60, env={**os.environ, 'CLAUDE_PROJECT_DIR': cwd, 'SOLIS_HOME': cwd + '/solis-home'})
 
 
 def verdict(result):
     if result.returncode == 0 and result.stdout == b'':
         return 'allow'
-    if result.returncode == 2 and b'Legion check:' in result.stderr:
+    if result.returncode == 2 and b'Solis check:' in result.stderr:
         return 'ask'
     return 'block' if result.returncode == 2 else 'error'
 
@@ -61,7 +61,7 @@ class BraceGlobs(unittest.TestCase):
                            'cwd': self.dir}
                 result = subprocess.run([sys.executable, '-B', str(HOOK)], input=json.dumps(payload).encode(),
                                         capture_output=True, timeout=60,
-                                        env={**os.environ, 'CLAUDE_PROJECT_DIR': self.dir, 'LEGION_HOME': self.dir + '/legion-home'})
+                                        env={**os.environ, 'CLAUDE_PROJECT_DIR': self.dir, 'SOLIS_HOME': self.dir + '/solis-home'})
                 self.assertEqual(verdict(result), 'block')
 
     def test_eight_two_way_groups_at_the_name_cap_answers_quickly(self):

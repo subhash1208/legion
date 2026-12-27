@@ -1,4 +1,4 @@
-"""Security-mode step: choice, record in LEGION_HOME, settings written, never project/local."""
+"""Security-mode step: choice, record in SOLIS_HOME, settings written, never project/local."""
 import json, os, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -20,8 +20,8 @@ class SecurityStepTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
-        self.claude, self.legion = t / 'claude', t / 'legion'
-        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'LEGION_HOME': str(self.legion)}
+        self.claude, self.solis = t / 'claude', t / 'solis'
+        self.env = {'CLAUDE_CONFIG_DIR': str(self.claude), 'SOLIS_HOME': str(self.solis)}
         self.settings = self.claude / 'settings.json'
 
     def put(self, obj):
@@ -48,7 +48,7 @@ class SecurityStepTest(unittest.TestCase):
         text = ' '.join(said)
         self.assertIn('does not run on plain Windows', text)
         self.assertIn('WSL2', text)
-        self.assertIn('safety rules and Legion hooks still apply', text)
+        self.assertIn('safety rules and Solis hooks still apply', text)
         self.assertNotIn('sandboxed:', text)
         self.assertEqual(o.status, Status.DONE)
 
@@ -56,7 +56,7 @@ class SecurityStepTest(unittest.TestCase):
         o, _ = self.go('windows', security='sandboxed', assume_yes=True, interactive=False)
         self.assertEqual(o.status, Status.FAILED)
         self.assertIn('not available here', o.message)
-        self.assertFalse(self.legion.exists() or self.settings.exists())
+        self.assertFalse(self.solis.exists() or self.settings.exists())
 
     def test_each_mode_is_explained_in_plain_words(self):
         for m, d in security.load_modes().items():
@@ -65,9 +65,9 @@ class SecurityStepTest(unittest.TestCase):
         _, said = self.go('macos', ['1'])
         self.assertTrue(any('automatic:' in s for s in said) and any('sandboxed:' in s for s in said))
 
-    def test_choice_recorded_in_legion_home_not_claude_home(self):
+    def test_choice_recorded_in_solis_home_not_claude_home(self):
         o, said = self.go(answers=['2'])
-        rec = json.loads((self.legion / 'security.json').read_text())
+        rec = json.loads((self.solis / 'security.json').read_text())
         self.assertEqual((rec['mode'], rec['scope'], rec['by']), ('manual', 'user', 'installer'))
         self.assertFalse((self.claude / 'security.json').exists())
         self.assertIn('Loosening it needs a command you run yourself', o.message)
@@ -106,33 +106,33 @@ class SecurityStepTest(unittest.TestCase):
         self.assertEqual(o.status, Status.SKIPPED)
         self.assertIn('Run the installer again in a terminal', o.message)
         self.assertEqual(self.settings.read_bytes(), before)
-        self.assertFalse(self.legion.exists())
+        self.assertFalse(self.solis.exists())
 
     def test_security_flag_with_yes_applies_without_prompt(self):
         o, _ = self.go(security='manual', assume_yes=True, interactive=False)
         self.assertEqual(o.status, Status.DONE)
-        self.assertEqual(security.read_record(self.legion)['mode'], 'manual')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'manual')
         self.assertEqual(json.loads(self.settings.read_text())['permissions']['defaultMode'], 'default')
 
     def test_second_run_changes_nothing_and_does_not_reask(self):
         self.go(answers=['2'])
-        stamp = (self.settings.read_bytes(), (self.legion / 'security.json').read_bytes(), self.settings.stat().st_mtime_ns)
+        stamp = (self.settings.read_bytes(), (self.solis / 'security.json').read_bytes(), self.settings.stat().st_mtime_ns)
         o, _ = self.go(answers=[])
         self.assertEqual(o.status, Status.ALREADY)
-        self.assertEqual(stamp, (self.settings.read_bytes(), (self.legion / 'security.json').read_bytes(), self.settings.stat().st_mtime_ns))
+        self.assertEqual(stamp, (self.settings.read_bytes(), (self.solis / 'security.json').read_bytes(), self.settings.stat().st_mtime_ns))
 
     def test_backup_made_once_before_first_change(self):
         self.put({'a': 1})
         original = self.settings.read_bytes()
         self.go(answers=['2'])
-        self.assertEqual((self.claude / 'settings.json.legion-backup').read_bytes(), original)
+        self.assertEqual((self.claude / 'settings.json.solis-backup').read_bytes(), original)
 
     def test_existing_different_user_value_is_not_overwritten_silently(self):
         self.put({'permissions': {'defaultMode': 'acceptEdits'}})
         o, _ = self.go(security='automatic', assume_yes=True, interactive=False)
         self.assertIn('Kept your current setting for permissions.defaultMode', o.message)
         self.assertEqual(json.loads(self.settings.read_text())['permissions']['defaultMode'], 'acceptEdits')
-        self.assertEqual(security.read_record(self.legion)['kept'], ['permissions.defaultMode'])
+        self.assertEqual(security.read_record(self.solis)['kept'], ['permissions.defaultMode'])
 
     def test_existing_different_value_asks_and_can_replace(self):
         self.put({'permissions': {'defaultMode': 'acceptEdits'}})
@@ -140,13 +140,13 @@ class SecurityStepTest(unittest.TestCase):
         self.assertEqual(json.loads(self.settings.read_text())['permissions']['defaultMode'], 'auto')
 
     def test_record_is_protected_by_floor(self):
-        self.assertTrue(any(r.startswith(('Edit(', 'Write(')) and '.legion/security.json' in r for r in floor.floor_rules()))
+        self.assertTrue(any(r.startswith(('Edit(', 'Write(')) and '.solis/security.json' in r for r in floor.floor_rules()))
 
     def test_dry_run_writes_nothing(self):
         o, _ = self.go(answers=['2'], dry_run=True)
         self.assertEqual(o.status, Status.DONE)
         self.assertIn('Would set manual', o.message)
-        self.assertFalse(self.settings.exists() or self.legion.exists())
+        self.assertFalse(self.settings.exists() or self.solis.exists())
 
     def test_automatic_disabled_falls_back_to_manual_message(self):
         self.put({'permissions': {'disableAutoMode': 'disable'}})
@@ -155,7 +155,7 @@ class SecurityStepTest(unittest.TestCase):
         self.assertNotIn('automatic:', text)
         self.assertIn('Automatic mode is turned off', text)
         self.assertIn('Manual is the closest choice', text)
-        self.assertEqual(security.read_record(self.legion)['mode'], 'manual')
+        self.assertEqual(security.read_record(self.solis)['mode'], 'manual')
         o, _ = self.go(security='automatic', interactive=False, assume_yes=True)
         self.assertEqual(o.status, Status.ALREADY)  # record from the first call exists
 
@@ -170,7 +170,7 @@ class SecurityStepTest(unittest.TestCase):
         o, _ = self.go(answers=['2'])
         self.assertEqual(o.status, Status.FAILED)
         self.assertEqual(self.settings.read_bytes(), before)
-        self.assertFalse(self.legion.exists())
+        self.assertFalse(self.solis.exists())
 
     def test_invalid_json_untouched(self):
         self.put('{oops')
@@ -179,7 +179,7 @@ class SecurityStepTest(unittest.TestCase):
         self.assertEqual(self.settings.read_text(), '{oops')
 
     def record(self):
-        return json.loads((self.legion / 'installed.json').read_text(encoding='utf-8'))
+        return json.loads((self.solis / 'installed.json').read_text(encoding='utf-8'))
 
     def test_step_records_absent_mode_key_on_empty_settings(self):
         self.go(answers=['2'])
@@ -187,25 +187,25 @@ class SecurityStepTest(unittest.TestCase):
 
     def test_step_dry_run_records_nothing(self):
         self.go(answers=['2'], dry_run=True)
-        self.assertFalse((self.legion / 'installed.json').exists())
+        self.assertFalse((self.solis / 'installed.json').exists())
 
     def test_change_records_previous_value_and_backup(self):
         self.put({'permissions': {'defaultMode': 'acceptEdits'}})
-        self.assertEqual(security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos')[0], 0)
+        self.assertEqual(security.change(self.solis, self.claude, 'manual', from_claude=False, kind='macos')[0], 0)
         self.assertEqual(self.record()['security'], {'permissions.defaultMode': {'before': 'acceptEdits'}})
-        self.assertEqual(self.record()['backup'], [str(self.claude / 'settings.json.legion-backup')])
+        self.assertEqual(self.record()['backup'], [str(self.claude / 'settings.json.solis-backup')])
 
     def test_change_for_a_project_records_under_its_key_only(self):
         proj = Path(self.tmp.name) / 'proj'
         proj.mkdir()
-        code, _ = security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos', project=proj)
+        code, _ = security.change(self.solis, self.claude, 'manual', from_claude=False, kind='macos', project=proj)
         self.assertEqual(code, 0)
         rec = self.record()
         self.assertEqual(rec['project_security'], {asks.project_key(proj): {'permissions.defaultMode': {'absent': True}}})
         self.assertNotIn('security', rec)
 
     def test_change_user_level_records_security_not_project(self):
-        security.change(self.legion, self.claude, 'manual', from_claude=False, kind='macos')
+        security.change(self.solis, self.claude, 'manual', from_claude=False, kind='macos')
         self.assertNotIn('project_security', self.record())
 
     def test_befores_absent_and_before_values(self):

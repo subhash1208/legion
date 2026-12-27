@@ -23,10 +23,10 @@ class ClaudeCliTests(unittest.TestCase):
     def test_marketplace_sources_reads_each_kind(self):
         # real list --json shapes: github has repo, a local folder has path (seen live), git has url
         out = ('[{"name": "a", "source": "github", "repo": "o/r"},'
-               ' {"name": "b", "source": "directory", "path": "D:\\\\x\\\\legion"},'
+               ' {"name": "b", "source": "directory", "path": "D:\\\\x\\\\solis"},'
                ' {"name": "c", "source": "git", "url": "https://h/o/r.git"}]')
         self.assertEqual(ClaudeCli(Listing(out)).marketplace_sources(),
-                         {'a': 'o/r', 'b': r'D:\x\legion', 'c': 'https://h/o/r.git'})
+                         {'a': 'o/r', 'b': r'D:\x\solis', 'c': 'https://h/o/r.git'})
 
     def test_marketplace_names_parsed(self):
         self.assertEqual(ClaudeCli(FakeClaude(marketplaces=['a', 'b'])).marketplace_names(), {'a', 'b'})
@@ -80,7 +80,7 @@ class ClaudeCliTests(unittest.TestCase):
 
     def test_mcp_add_keeps_paths_with_spaces_as_one_arg(self):
         fake = FakeClaude()
-        p = 'D:/data/First Last/.legion/mcp/x.js'
+        p = 'D:/data/First Last/.solis/mcp/x.js'
         ClaudeCli(fake).mcp_add('s', 'node', [p], {})
         self.assertIn(p, fake.mutations[-1])
 
@@ -97,27 +97,27 @@ class ClaudeCliTests(unittest.TestCase):
 
     def test_install_path_found_by_plugin_id(self):
         out = ('[{"id": "ponytail@ponytail", "installPath": "/x/p"},'
-               ' {"id": "legion@legion", "installPath": "C:\\\\cache\\\\legion\\\\0.1.1"}]')
-        self.assertEqual(ClaudeCli(Listing(out)).install_path('legion@legion'), r'C:\cache\legion\0.1.1')
+               ' {"id": "solis@legion", "installPath": "C:\\\\cache\\\\solis\\\\0.1.1"}]')
+        self.assertEqual(ClaudeCli(Listing(out)).install_path('solis@legion'), r'C:\cache\solis\0.1.1')
 
     def test_install_path_missing_id_is_none(self):
-        self.assertIsNone(ClaudeCli(Listing('[{"id": "x@y", "installPath": "/p"}]')).install_path('legion@legion'))
+        self.assertIsNone(ClaudeCli(Listing('[{"id": "x@y", "installPath": "/p"}]')).install_path('solis@legion'))
 
     def test_install_path_unreadable_output_is_none(self):
-        for out in ('not json', '{"a": 1}', '[{"id": "legion@legion"}]', '[1, 2]', 'null'):
+        for out in ('not json', '{"a": 1}', '[{"id": "solis@legion"}]', '[1, 2]', 'null'):
             with self.subTest(out=out):
-                self.assertIsNone(ClaudeCli(Listing(out)).install_path('legion@legion'))
+                self.assertIsNone(ClaudeCli(Listing(out)).install_path('solis@legion'))
 
     def test_install_path_nonzero_exit_is_none(self):
         class Failing(Runner):
-            def run(self, argv, **kw): return Result(1, '[{"id": "legion@legion", "installPath": "/p"}]', '')
-        self.assertIsNone(ClaudeCli(Failing()).install_path('legion@legion'))
-        self.assertIsNone(ClaudeCli(Missing()).install_path('legion@legion'))
+            def run(self, argv, **kw): return Result(1, '[{"id": "solis@legion", "installPath": "/p"}]', '')
+        self.assertIsNone(ClaudeCli(Failing()).install_path('solis@legion'))
+        self.assertIsNone(ClaudeCli(Missing()).install_path('solis@legion'))
 
     def test_plugin_uninstall_argv_and_removes_it(self):
-        fake = FakeClaude(plugins=['legion@legion'])
-        self.assertEqual(ClaudeCli(fake).plugin_uninstall('legion@legion').code, 0)
-        self.assertEqual(fake.mutations[-1], ['claude', 'plugin', 'uninstall', 'legion@legion', '--scope', 'user'])
+        fake = FakeClaude(plugins=['solis@legion'])
+        self.assertEqual(ClaudeCli(fake).plugin_uninstall('solis@legion').code, 0)
+        self.assertEqual(fake.mutations[-1], ['claude', 'plugin', 'uninstall', 'solis@legion', '--scope', 'user'])
         self.assertEqual(ClaudeCli(fake).plugin_ids(), set())
 
     def test_plugin_uninstall_failure_is_a_result(self):
@@ -138,8 +138,8 @@ class ClaudeCliTests(unittest.TestCase):
         self.assertFalse(ClaudeCli(fake).mcp_exists('memory'))
 
     def test_mcp_details_shows_the_command_it_runs(self):
-        fake = FakeClaude(mcps=['memory'], commands={'memory': 'node C:/Legion/mcp/index.js'})
-        self.assertIn('C:/Legion/mcp/index.js', ClaudeCli(fake).mcp_details('memory'))
+        fake = FakeClaude(mcps=['memory'], commands={'memory': 'node C:/Solis/mcp/index.js'})
+        self.assertIn('C:/Solis/mcp/index.js', ClaudeCli(fake).mcp_details('memory'))
 
     def test_mcp_details_unknown_or_failed_is_empty(self):
         self.assertEqual(ClaudeCli(FakeClaude()).mcp_details('nope'), '')
@@ -147,7 +147,7 @@ class ClaudeCliTests(unittest.TestCase):
 
     def test_marketplace_names_failed_or_unreadable_list_is_empty_set(self):
         class Failing(Runner):
-            def run(self, argv, **kw): return Result(1, '[{"name": "legion"}]', '')
+            def run(self, argv, **kw): return Result(1, '[{"name": "solis"}]', '')
         for cli in (ClaudeCli(Missing()), ClaudeCli(Failing()), ClaudeCli(Listing('not json'))):
             with self.subTest(cli=cli):
                 names = cli.marketplace_names()
@@ -156,7 +156,7 @@ class ClaudeCliTests(unittest.TestCase):
 
     def test_marketplace_names_or_none_is_none_when_list_fails_or_is_unreadable(self):
         class Failing(Runner):
-            def run(self, argv, **kw): return Result(1, '[{"name": "legion"}]', '')
+            def run(self, argv, **kw): return Result(1, '[{"name": "solis"}]', '')
         for cli in (ClaudeCli(Missing()), ClaudeCli(Failing()), ClaudeCli(Listing('not json')),
                     ClaudeCli(Listing('{"a": 1}')), ClaudeCli(Listing('null')), ClaudeCli(Listing('[1]')),
                     ClaudeCli(Listing('[{"other": 1}]'))):

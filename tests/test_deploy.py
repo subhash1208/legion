@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from engine import deploy, state
-from installer import legion_cli
+from installer import solis_cli
 
 BUDGET_MSG = 'The budget must be a number, 0 or more, up to 1,000,000.'
 
@@ -46,9 +46,9 @@ class Deploy(unittest.TestCase):
         self.addCleanup(shutil.rmtree, base, ignore_errors=True)
         self.project = base / 'my project'
         self.project.mkdir()
-        self.home = base / 'legion home'
+        self.home = base / 'solis home'
         self.config = base / 'claude config'
-        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'LEGION_HOME': str(self.home),
+        self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'SOLIS_HOME': str(self.home),
                     'CLAUDE_CONFIG_DIR': str(self.config)}
         patcher = mock.patch.dict(os.environ, {'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'})
         patcher.start()  # the local test server must not go through a configured proxy
@@ -62,7 +62,7 @@ class Deploy(unittest.TestCase):
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = legion_cli.main(['deploy', *argv], env=self.env)
+            code = solis_cli.main(['deploy', *argv], env=self.env)
         return code, out.getvalue(), err.getvalue()
 
     def write_run(self, run_id):
@@ -73,14 +73,14 @@ class Deploy(unittest.TestCase):
 
     def test_load_missing_and_broken_read_empty(self):
         self.assertEqual(deploy.load(self.project), {})
-        self.touch('.legion/deploy.yaml', ': : [')
+        self.touch('.solis/deploy.yaml', ': : [')
         self.assertEqual(deploy.load(self.project), {})
 
     def test_load_drops_unreadable_budget(self):
         for bad in ('-5', 'nan', 'inf', 'ten', '2000000'):
-            self.touch('.legion/deploy.yaml', f'budget_amount: {bad}\nbudget_currency: EUR\n')
+            self.touch('.solis/deploy.yaml', f'budget_amount: {bad}\nbudget_currency: EUR\n')
             self.assertNotIn('budget_amount', deploy.load(self.project), bad)
-        self.touch('.legion/deploy.yaml', 'budget_amount: 1000000\n')
+        self.touch('.solis/deploy.yaml', 'budget_amount: 1000000\n')
         self.assertEqual(deploy.load(self.project)['budget_amount'], 1000000)
 
     def test_check_reasons_for_each_failure(self):
@@ -203,7 +203,7 @@ class Deploy(unittest.TestCase):
         self.assertFalse(deploy.status(self.project)['declined_this_run'])
 
     def test_broken_run_state_does_not_crash_decline_or_status(self):
-        self.touch('.legion/state.yaml', 'run_id: [\n')
+        self.touch('.solis/state.yaml', 'run_id: [\n')
         code, _, err = self.cli('record', '--declined')
         self.assertEqual(code, 0)
         self.assertNotIn('Traceback', err)
@@ -284,13 +284,13 @@ class Deploy(unittest.TestCase):
         self.assertIn('Budget: 12.5 EUR a month.', out)
 
     def test_status_plain_budget_defaults_to_usd(self):
-        self.touch('.legion/deploy.yaml', 'budget_amount: 7\n')
+        self.touch('.solis/deploy.yaml', 'budget_amount: 7\n')
         self.assertIn('Budget: 7 USD a month.', self.cli('status')[1])
 
-    def test_legion_cli_dispatches_deploy(self):
+    def test_solis_cli_dispatches_deploy(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(legion_cli.main(['deploy', 'status', '--json'], env=self.env), 0)
+            self.assertEqual(solis_cli.main(['deploy', 'status', '--json'], env=self.env), 0)
         self.assertFalse(json.loads(out.getvalue())['live'])
 
 

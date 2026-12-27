@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0
+
+- Legion is now Legion Solis, "Solis" for short: `/solis:start` and the other chat commands, the `solis` terminal command, and helper agents named `solis-...`. The old `legion` terminal command still works.
+- Updating from 0.8.1 moves you over. Your settings are copied from `~/.legion` to `~/.solis`, and the old folder is kept. From an older version, run the installer from a fresh copy.
+- **Only the plugin, or Legion added on claude.ai?** Follow "Coming from Legion 0.8 or older" in `docs/install.md`. On claude.ai add `solis` first: until then, project threads can be without safety checks.
+- A project's `.legion` folder is renamed to `.solis` when you open it, unless a run is unfinished, git is in the middle of a merge, or ignored files would become visible to git. Nothing is committed. Everyone on the same project should update first.
+- Safety checks protect the old and the new folder and command. A chat still open on 0.8.1 does not protect the new folder until you type `/reload-plugins`.
+- Uninstall removes what either name installed, and saves what Claude remembers from both folders.
+- A yes that you take back no longer counts: in the same message ("Yes, publish it. Wait, not yet."), or in a later one that starts with a word such as "Wait", "No" or "Don't".
+- "Run once" counts only for the reason you were shown. When a second check has a concern too, it asks "Another check also asks", and that question lists everything your yes covers.
+- Solis now asks before text that comes out of git is run as commands, such as `git log | sh`.
+- Fewer false alarms: searches with quotes in them, writing a text file that only mentions an install or a settings folder, and search patterns next to `2>&1`.
+- After an update, Solis also says what to do on a phone: start a new chat.
+- Solis says once when an old copy named `legion` is still on through your claude.ai account.
+
 ## 0.8.1
 
 - When a typed `yes` does not count, Legion says why, for example that it was typed in another chat.

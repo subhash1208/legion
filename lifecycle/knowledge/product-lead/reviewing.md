@@ -46,7 +46,7 @@ Use this format:
 ## Review
 
 **Verdict:** READY | NOT-READY
-**Reviewer:** legion-product-lead
+**Reviewer:** solis-product-lead
 **Iteration:** [1, 2, etc.]
 
 ### Earlier findings
@@ -58,9 +58,9 @@ Use this format:
 
 | Severity | Location | Finding | Required action |
 |---|---|---|---|
-| Critical | .legion/inception/requirements-analysis/requirements.md > FR3 | No acceptance criteria defined | Add a measurable pass/fail criterion to FR3 |
-| Important | .legion/inception/user-stories/stories.md > Stories US1.4 and US1.7 | US1.4 and US1.7 overlap in scope | Merge the stories or state a non-overlapping boundary for each |
-| Suggestion | .legion/inception/requirements-analysis/requirements.md > NFR2 | "High availability" is vague | Replace it with a measurable availability target, such as 99.9% |
+| Critical | .solis/inception/requirements-analysis/requirements.md > FR3 | No acceptance criteria defined | Add a measurable pass/fail criterion to FR3 |
+| Important | .solis/inception/user-stories/stories.md > Stories US1.4 and US1.7 | US1.4 and US1.7 overlap in scope | Merge the stories or state a non-overlapping boundary for each |
+| Suggestion | .solis/inception/requirements-analysis/requirements.md > NFR2 | "High availability" is vague | Replace it with a measurable availability target, such as 99.9% |
 
 ### Summary
 

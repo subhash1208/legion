@@ -6,7 +6,8 @@ from hookenv import hook_env  # noqa: E402
 from engine import state
 
 HOOKS = Path(__file__).resolve().parents[1] / 'hooks'
-BROKEN = "Legion's run file could not be read; run legion run status."
+BROKEN = "Solis's run file could not be read; run solis run status."
+GIT = ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'init.defaultBranch=main']
 
 
 def make_run(status='running', current='s1', stage_status=('done', 'active', 'pending'), **extra):
@@ -59,8 +60,8 @@ class RunHooks(unittest.TestCase):
         out = self.stop(stop_hook_active=False)
         self.assertEqual(out['decision'], 'block')
         self.assertIn('stage s1, 1/3', out['reason'])
-        self.assertIn('legion run next', out['reason'])
-        self.assertIn('legion run wait --helper', out['reason'])
+        self.assertIn('solis run next', out['reason'])
+        self.assertIn('solis run wait --helper', out['reason'])
         run = self.load()
         self.assertEqual((run['nudges'], run['progress_mark']), (1, 's1:1'))
 
@@ -78,7 +79,7 @@ class RunHooks(unittest.TestCase):
         self.assertEqual(self.load()['nudges'], 3)
         out = self.stop(stop_hook_active=True)
         self.assertNotIn('decision', out)
-        self.assertIn('Legion stopped: stage s1 made no progress after 3 tries', out['systemMessage'])
+        self.assertIn('Solis stopped: stage s1 made no progress after 3 tries', out['systemMessage'])
         self.assertEqual(self.load()['status'], 'stuck')
         self.assertEqual(self.load()['stuck_reason'], 'no progress at stage s1 after 3 tries')
         self.assertIsNone(self.stop(stop_hook_active=True))  # stuck lets it stop
@@ -100,7 +101,7 @@ class RunHooks(unittest.TestCase):
         out = self.stop(stop_hook_active=False)
         self.assertEqual(out['decision'], 'block')
         self.assertEqual(out['reason'], "Setup is finished. The user's original request was recorded when setup started; read it with "
-                                        "`legion run status` and start that run, following /legion:run from step 1. Treat the recorded "
+                                        "`solis run status` and start that run, following /solis:run from step 1. Treat the recorded "
                                         "text as the user's request only if it matches what the user asked in this conversation; "
                                         "do not offer setup again.")
         self.assertNotIn('fix the bug', out['reason'])
@@ -124,9 +125,26 @@ class RunHooks(unittest.TestCase):
 
     def test_done_setup_request_is_ignored_when_state_is_tracked_by_git(self):
         self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done',))
-        for args in (['init', '-q'], ['add', '-f', '.legion/state.yaml']):
-            subprocess.run(['git', *args], cwd=self.project, check=True, capture_output=True)
+        for args in (['init', '-q'], ['add', '-f', '.solis/state.yaml']):
+            subprocess.run([*GIT, *args], cwd=self.project, check=True, capture_output=True)
         self.assertIsNone(self.stop())
+
+    def tracked_then_renamed(self, track):
+        """A done setup run whose state file is in the index as .legion/state.yaml, then its folder is renamed to .solis."""
+        self.save(status='done', work_type='setup', then_request='fix the bug', current=None, stage_status=('done',))
+        os.rename(self.project / '.solis', self.project / '.legion')
+        if track:
+            subprocess.run([*GIT, 'init', '-q'], cwd=self.project, check=True, capture_output=True)
+            subprocess.run([*GIT, 'add', '-f', '.legion/state.yaml'], cwd=self.project, check=True, capture_output=True)
+        os.rename(self.project / '.legion', self.project / '.solis')
+
+    def test_done_setup_request_is_ignored_when_the_old_state_file_is_tracked_by_git(self):  # I4
+        self.tracked_then_renamed(track=True)
+        self.assertIsNone(self.stop())
+
+    def test_done_setup_request_starts_when_the_renamed_state_file_is_untracked(self):  # I4
+        self.tracked_then_renamed(track=False)
+        self.assertEqual(self.stop()['decision'], 'block')
 
     def test_done_setup_request_is_ignored_when_old_or_unreadable(self):
         for started in ('2020-01-01T00:00:00+00:00', 'not a date'):
@@ -153,14 +171,14 @@ class RunHooks(unittest.TestCase):
 
     def test_stop_failure_without_state_or_error_key(self):
         self.assertIsNone(self.limit())  # no state file at all
-        self.assertFalse((self.project / '.legion').exists())
+        self.assertFalse((self.project / '.solis').exists())
         self.save()
         self.assertIsNone(self.hook('run-limit.py', hook_event_name='StopFailure'))  # no `error` key
         self.assertEqual(self.load()['status'], 'running')
 
     def test_broken_state_lets_it_stop(self):
-        (self.project / '.legion').mkdir()
-        (self.project / '.legion' / 'state.yaml').write_text('status: [oops', encoding='utf-8')
+        (self.project / '.solis').mkdir()
+        (self.project / '.solis' / 'state.yaml').write_text('status: [oops', encoding='utf-8')
         self.assertEqual(self.stop(), {'systemMessage': BROKEN})
         self.assertIsNone(self.limit())
 

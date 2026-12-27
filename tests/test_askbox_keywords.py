@@ -105,7 +105,7 @@ class Keywords(unittest.TestCase):
 
 
 class OnceRecord(unittest.TestCase):
-    RECORD = {'id': 'ab12', 'reason': 'why', 'tool': 'Bash', 'target': 'legion update', 'once': True}
+    RECORD = {'id': 'ab12', 'reason': 'why', 'tool': 'Bash', 'target': 'solis update', 'once': True}
 
     def test_once_record_gets_the_simple_box(self):
         question, = _askbox.ask_box(self.RECORD)['questions']
