@@ -162,7 +162,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         positions = [out.index(f'Step {i} of 3') for i in (1, 2, 3)]
         self.assertEqual(positions, sorted(positions))
-        self.assertTrue(out.rstrip().endswith('Open Claude Code anywhere and say hi.'))
+        self.assertTrue(out.rstrip().endswith('Next: open a new terminal window, type claude and press Enter. Sign in if it asks, then say hi.'))
+
+    def test_closing_is_not_said_after_a_dry_run_or_cloud_run(self):
+        for argv in (['--dry-run'], ['--cloud']):
+            with self.subTest(argv=argv):
+                code, out = run_main([fake('a', Status.DONE)], argv=argv)
+                self.assertEqual(code, 0)
+                self.assertNotIn('say hi.', out)
 
     def test_failed_mandatory_step_exits_1_but_runs_the_rest(self):
         log = []

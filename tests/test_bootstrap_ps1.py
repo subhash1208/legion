@@ -17,7 +17,7 @@ STUBS = (
     "function Get-Python {{ '{py}' }}\n"
     "function mise {{ Add-Content -LiteralPath '{log}' -Value ($args -join ' '); $global:LASTEXITCODE = 0 }}\n"
 )
-WINGET_STUB = "function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {{ Write-Host 'stub winget' }}\n"
+WINGET_STUB = "function Install-WithWinget([string]$Why, [string]$Name, [string]$Link, [string[]]$WingetArgs) {{ Write-Host 'stub winget' }}\n"
 # The Python installer stand-in: a script, not a .cmd, because cmd.exe would expand %LOCALAPPDATA% in its arguments.
 PY_PS1 = "Set-Content -LiteralPath '{args}' -Value ($args -join ' ')\nWrite-Output 'installer-ran'\n"
 

@@ -1,40 +1,17 @@
 """solis uninstall, this machine's parts: the Windows Path, the shell profile, the command files, and Solis's folder."""
-import os, random, sys, unittest
+import os, random, subprocess, sys, time, unittest
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 
-from uninstall_support import Sandbox  # noqa: E402
+from uninstall_support import FakeWinreg, Sandbox  # noqa: E402
 from installer import uninstall_local as local  # noqa: E402
 from installer.command import SCRIPT_MARKS  # noqa: E402
 
 BLOCK = f'# solis: mise shims\nexport PATH="$HOME/.local/share/mise/shims:$PATH"\n# solis: end mise shims\n'
 MY_FOLDER = r'D:\Home\me\.local\bin'
-
-
-class FakeWinreg:
-    """Stands in for the winreg module: one user Path value, or a registry that refuses to open."""
-    HKEY_CURRENT_USER = 'HKCU'
-    KEY_READ, KEY_SET_VALUE = 1, 2
-
-    def __init__(self, value, fail=False):
-        self.value, self.fail, self.writes = value, fail, []
-
-    def OpenKey(self, hive, name, reserved, access):
-        if self.fail: raise OSError('registry locked')
-        return self
-
-    def __enter__(self): return self
-
-    def __exit__(self, *exc): return False
-
-    def QueryValueEx(self, key, name): return self.value, 2
-
-    def SetValueEx(self, key, name, reserved, kind, value):
-        self.writes.append(value)
-        self.value = value
 
 
 class LocalParts(Sandbox):
@@ -87,7 +64,7 @@ class LocalParts(Sandbox):
     @unittest.skipUnless(os.name == 'nt', 'the user Path is only edited on Windows')
     def test_path_part_is_the_user_path_on_windows(self):
         part = local.path_part({'tools': {'user_path': [MY_FOLDER]}})
-        self.assertEqual((part.key, part.label), ('path', 'The folders Solis added to your Windows Path (1)'))
+        self.assertEqual((part.key, part.label), ('path', 'The folders Solis added to your Windows Path (kept while Claude Code, Node, Python or other programs still use them)'))
         self.assertIsNone(local.path_part({'tools': {'profile': str(self.tmp / '.profile')}}))
 
     @unittest.skipUnless(os.name != 'nt', 'the user Path is only edited on Windows')
@@ -95,9 +72,10 @@ class LocalParts(Sandbox):
         self.assertIsNone(local.path_part({'tools': {'user_path': [MY_FOLDER]}}))
 
     def test_user_path_drops_only_solis_folders(self):
-        fake = FakeWinreg(r'C:\Tools;D:\Home\me\.local\bin;D:\x')
+        folder = self.tmp / 'solis-bin'  # empty: not in use, so Solis's entry goes
+        fake = FakeWinreg(rf'C:\Tools;{folder};D:\x')
         with mock.patch.dict(sys.modules, {'winreg': fake}):
-            lines = local._user_path([MY_FOLDER])
+            lines = local._user_path([str(folder)])
         self.assertEqual(lines, ['Removed: 1 folder(s) from your Windows Path.'])
         self.assertEqual(fake.writes, [r'C:\Tools;D:\x'])
 
@@ -136,9 +114,23 @@ class LocalParts(Sandbox):
         with mock.patch.object(local.subprocess, 'Popen') as popen:
             line = local._delete_script(script)
         self.assertTrue(script.exists())  # not deleted while this process still runs
-        self.assertEqual(popen.call_args.args[0], f'cmd /c ping -n 3 127.0.0.1 >nul & del /f /q "{script}"')
+        self.assertEqual(popen.call_args.args[0], f'cmd /c set /p x=& ping -n 3 127.0.0.1 >nul & del /f /q "{script}"')
         self.assertEqual(popen.call_args.kwargs['creationflags'], local.DETACHED | local.NEW_GROUP)
         self.assertEqual(line, f'Removed: {script} (it goes once this command ends).')
+
+    @unittest.skipUnless(os.name == 'nt', 'the batch file is deleted after it exits, only on Windows')
+    def test_cmd_shim_stays_until_a_slow_uninstall_ends_then_goes(self):
+        # deleting it sooner made cmd end a slow uninstall with "The batch file cannot be found."
+        self.bin.mkdir()
+        script = self.bin / 'solis.cmd'
+        script.write_text('@echo off\r\n', encoding='utf-8')
+        code = ('import sys, time; from pathlib import Path; from installer import uninstall_local as local; '
+                'p = Path(sys.argv[1]); local._delete_script(p); time.sleep(5); print(p.exists())')
+        r = subprocess.run([sys.executable, '-c', code, str(script)], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.strip(), 'True', r.stderr)
+        end = time.monotonic() + 30
+        while script.exists() and time.monotonic() < end: time.sleep(0.5)
+        self.assertFalse(script.exists())
 
     def test_solis_folder_is_recognised_by_any_marker_file(self):
         for n, name in enumerate(('app/VERSION', 'profile.json', 'security.json', 'installed.json')):

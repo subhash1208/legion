@@ -15,5 +15,9 @@
   "optional": {
     "superpowers": "superpowers@claude-plugins-official",
     "pstack": "pstack@legion"
+  },
+  "optional_about": {
+    "superpowers": "ways of working for Claude: brainstorm, plan, test and debug step by step",
+    "pstack": "extra skills for Claude: explain code, compare designs and review changes"
   }
 }

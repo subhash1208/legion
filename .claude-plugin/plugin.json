@@ -1,6 +1,6 @@
 {
   "name": "solis",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Legion Solis: an agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
   "license": "Apache-2.0",

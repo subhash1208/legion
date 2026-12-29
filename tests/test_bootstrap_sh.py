@@ -246,6 +246,37 @@ class BootstrapTest(unittest.TestCase):
             capture_output=True, text=True, env={**os.environ, "HOME": posix(self.home)})
         self.assertIn("Python 3.13", r.stdout, r.stderr)
 
+    def claude_install_lines(self, os_name, shell):
+        """The output of a real run (stubs) that installs Claude Code, for one OS and shell."""
+        self.present("git", "mise", "python3", "curl", "bash", "npm")
+        self.shims()
+        rc, out, _ = self.run_sh("--yes", os_name=os_name, shell=shell)
+        self.assertEqual(rc, 0, out)
+        return out
+
+    def test_macos_zsh_and_bash_are_told_to_skip_the_path_text(self):
+        skip = "If the text above asks you to change your PATH yourself, skip that: Solis does it for you."
+        for shell in ("/bin/zsh", "/bin/bash"):
+            with self.subTest(shell=shell):
+                out = self.claude_install_lines("Darwin", shell)
+                self.assertIn(skip, out)
+                self.assertNotIn("log out and in again once", out)
+
+    def test_other_systems_are_told_to_log_out_and_in(self):
+        for os_name, shell in (("Linux", "/bin/zsh"), ("Linux", "/bin/bash"), ("Darwin", "/usr/bin/tcsh")):
+            with self.subTest(os_name=os_name, shell=shell):
+                out = self.claude_install_lines(os_name, shell)
+                self.assertIn("If claude is not found in a new terminal, log out and in again once.", out)
+                self.assertNotIn("skip that", out)
+
+    def test_fish_gets_neither_path_line(self):
+        for os_name in ("Darwin", "Linux"):
+            with self.subTest(os_name=os_name):
+                out = self.claude_install_lines(os_name, "/usr/bin/fish")
+                self.assertIn("Claude Code", out)
+                self.assertNotIn("skip that", out)
+                self.assertNotIn("log out and in again once", out)
+
     def test_claude_install_is_download_then_run(self):
         self.present("git", "mise", "python3", "curl", "bash", "npm")
         self.shims()
@@ -283,7 +314,7 @@ class BootstrapTest(unittest.TestCase):
         for line in out.splitlines():
             if line.startswith("would run:") and re.search(r"install(?!er)|use -g|fsSL", line):
                 installs += 1
-                self.assertTrue(last.startswith("I need "), f"{line!r} after {last!r}")
+                self.assertTrue(last.startswith(("I need ", "Downloading and installing Claude Code.")), f"{line!r} after {last!r}")
             elif not line.startswith("would run:"):
                 last = line
         self.assertGreaterEqual(installs, 5)

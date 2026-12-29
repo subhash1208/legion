@@ -14,8 +14,8 @@ REMOTE = "Away from your computer? A remote desktop app lets you reach its termi
 LATER = ('You can tighten security from chat any time. Loosening it needs a command you run yourself in a '
          'terminal (`solis security <mode>`). ' + REMOTE)
 NO_SANDBOX_WINDOWS = ('The locked-box (sandboxed) mode does not run on plain Windows. You can install WSL2 and use '
-                      'it there. Meanwhile the safety rules and Solis hooks still apply in the other two modes.')
-NO_SANDBOX_WSL1 = 'The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and hooks still apply.'
+                      "it there. Meanwhile the safety rules and Solis's safety checks still apply in the other two modes.")
+NO_SANDBOX_WSL1 = "The locked-box (sandboxed) mode needs WSL2; this is WSL1. The safety rules and Solis's safety checks still apply."
 
 
 class ModeError(Exception):
@@ -189,7 +189,7 @@ def step_security(ctx: Context) -> Outcome:
 
 
 STEP = Step('security', 'Choose how much Claude does on its own',
-            'You pick one of three modes; nothing is chosen for you.', False, step_security)
+            'You pick how much Claude may do without asking; nothing is chosen for you.', False, step_security)
 
 
 # Strictness, least to most strict. An unrecorded mode counts as the strictest, so Claude can only ever tighten.

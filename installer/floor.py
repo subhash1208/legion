@@ -143,11 +143,11 @@ def find_pin(ctx: Context) -> str | Outcome:
     """The absolute path (forward slashes, so Git Bash runs it) of the Python 3.9+ the hooks should use, or a Problem."""
     need = f'Python {prereqs._dotted(prereqs.MIN_PYTHON)} or newer'
     found = prereqs.find_python(ctx.run)
-    if not found: return Outcome(Status.FAILED, f'no {need} was found for the hooks. {prereqs.BOOTSTRAP}')
+    if not found: return Outcome(Status.FAILED, f'no {need} was found for the safety checks. {prereqs.BOOTSTRAP}')
     r = ctx.run.run([found[0], '-c', 'import sys; print(sys.executable)'], timeout=30)
     exe = r.out.strip().replace('\\', '/') if r.code == 0 else ''
     if not re.match(r'(/|[A-Za-z]:/)', exe):
-        return Outcome(Status.FAILED, f'could not find the full path of {found[0]} ({need}) to pin the hooks to it.')
+        return Outcome(Status.FAILED, f'could not find the full path of {found[0]} ({need}) for the safety checks.')
     if not prereqs._version(ctx.run, [exe, '--version'], prereqs.MIN_PYTHON):
         return Outcome(Status.FAILED, f'the Python at {exe} does not run, or is older than {need}. {prereqs.BOOTSTRAP}')
     return exe
@@ -188,14 +188,13 @@ def step_floor(ctx: Context) -> Outcome:
     if added:
         done.append(f'{"Would add" if dry else "Added"} {len(added)} safety rules to {path}.')
     if fork:
-        done.append(f'{"Would set" if dry else "Set"} {FORK_KEY}=0 in {path}: helpers now finish before Claude carries on, '
-                    'because Solis turns off Claude Code\'s fork mode.')
+        done.append(f'{"Would set" if dry else "Set"} Claude Code so that helper agents finish before Claude carries on.')
     if new_pin:
         if not dry: write_atomic(pin_file, pin + '\n')
-        done.append(f'{"Would pin" if dry else "Pinned"} the hooks to {pin} in {pin_file}.')
+        done.append(f"Solis's safety checks {'would use' if dry else 'will use'} the Python at {pin}.")
     return Outcome(Status.DONE, ' '.join(done))
 
 
-STEP = Step('floor', 'Add the safety floor',
-            'These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions. It also pins the hooks to your Python 3.9 or newer.',
+STEP = Step('floor', 'Add the safety rules',
+            "These rules stop Claude from reading your secrets, wiping folders, force-pushing or loosening its own permissions. Solis's safety checks also get their own fixed Python.",
             True, step_floor)

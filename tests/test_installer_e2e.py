@@ -111,9 +111,10 @@ class E2ETest(unittest.TestCase):
 
     def test_output_explains_jargon(self):
         _, out, _ = self.run_installer(Fake(), '--yes', '--security', 'manual')
-        for word, hint in (('MCP', 'helper programs Claude can call'), ('plugin', 'agents, skills')):
-            first = next(i for i, l in enumerate(out) if word.lower() in l.lower())
-            self.assertTrue(any(hint in l for l in out[:first + 1]), f'{word} used before it is explained')
+        first = next(i for i, l in enumerate(out) if 'plugin' in l.lower())
+        self.assertTrue(any('agents, skills' in l for l in out[:first + 1]), 'plugin used before it is explained')
+        for word in ('MCP', 'hooks', 'dependencies'):
+            self.assertFalse([l for l in out if word.lower() in l.lower()], f'{word} is never explained, so it is not used')
 
     def test_docs_match_data(self):
         docs = (ROOT / 'docs' / 'install.md').read_text(encoding='utf-8')

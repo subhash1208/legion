@@ -22,11 +22,16 @@ def official(code):
             "Set-Content -LiteralPath $Path -Value \"Write-Output 'LEAK-1'; exit %d\" }\n" % code)
 
 
-def ps(args, env):
+def ps(args, env, **kw):
     e = dict(os.environ)
     e.update(env)
     return subprocess.run([PS, '-NoProfile', '-ExecutionPolicy', 'Bypass'] + args,
-                          capture_output=True, text=True, env=e, stdin=subprocess.DEVNULL, timeout=120)
+                          capture_output=True, text=True, env=e, stdin=subprocess.DEVNULL, timeout=120, **kw)
+
+
+# A stand-in for Claude Code's installer: writes UTF-8 bytes straight to stdout, whatever the console encoding.
+UTF8_CHILD = ("$b = [Text.Encoding]::UTF8.GetBytes('caf' + [char]0x00E9 + ' ok ' + [char]0x2713 + [char]10)\n"
+              "[Console]::OpenStandardOutput().Write($b, 0, $b.Length)\n")
 
 
 @unittest.skipUnless(PS and os.name == 'nt', 'install.ps1 is the Windows installer')
@@ -94,6 +99,37 @@ class InstallClaudeCodePs1(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('LEAK-1', r.stdout)
         self.assertEqual(self.installer_args(), '-m installer --yes --installed claude=script')
+
+    def test_official_installer_success_says_to_skip_its_path_text(self):
+        r = self.bootstrap(official(0), 'claude')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('If the text above asks you to change your Path yourself, skip that: Solis does it for you.', r.stdout)
+
+    def fetch_child(self, child):
+        """Install-ClaudeCode with the download replaced by child. Its output lines are captured by an Out-Host stand-in
+        and written, with the result, to result.txt as UTF-8, so the text is checked as Install-ClaudeCode read it."""
+        (self.tmp / 'child.ps1').write_text(child, encoding='ascii')
+        result = self.tmp / 'result.txt'
+        body = ("$script:Got = ''\n"
+                "function Out-Host { process { $script:Got += [string]$_ + [Environment]::NewLine } }\n"
+                "function Save-Download([string]$Url, [string]$Path) { Copy-Item -LiteralPath '%s' -Destination $Path }\n"
+                "$before = [Console]::OutputEncoding.CodePage\n"
+                "$ok = Install-ClaudeCode\n"
+                "$text = 'ok=' + $ok + [Environment]::NewLine + 'restored=' + ([Console]::OutputEncoding.CodePage -eq $before)\n"
+                "[IO.File]::WriteAllText('%s', ($text + [Environment]::NewLine + $script:Got), [Text.Encoding]::UTF8)\n"
+                % (self.tmp / 'child.ps1', result))
+        f = self.tmp / 'drv.ps1'
+        f.write_text(". '%s' -TestOnly\n" % SCRIPT + body, encoding='ascii')
+        return f, result
+
+    def test_claude_installer_text_arrives_as_utf8(self):
+        f, result = self.fetch_child(UTF8_CHILD)
+        r = ps(['-File', str(f)], {'SOLIS_FAKE_MISSING': 'claude', **self.isolated()})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = result.read_text(encoding='utf-8')
+        self.assertIn('caf\u00e9 ok \u2713', text)
+        self.assertIn('ok=True', text)
+        self.assertIn('restored=True', text)  # the console encoding is put back afterwards
 
 
 if __name__ == '__main__':

@@ -82,7 +82,7 @@ def step_plugins(ctx: Context) -> Outcome:
     if not opts.with_optional:
         if ui.interactive and not ui.assume_yes:
             for name, pid in optional.items():
-                if pid not in have and not same_name(pid, have) and ui.ask_yes_no(f'Also install {name}? (optional)'): extras.append(pid)
+                if pid not in have and not same_name(pid, have) and ui.ask_yes_no(f'Also install {name}? It adds {DATA["optional_about"][name]}. (optional)'): extras.append(pid)
         else:
             notes.append(f'Optional extras not installed. To add them: {option("with")} {",".join(optional)}')
     sources = {**DATA['marketplaces'], 'legion': opts.marketplace_source or DATA['legion_marketplace_source']}
