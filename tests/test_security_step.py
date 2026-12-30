@@ -48,7 +48,7 @@ class SecurityStepTest(unittest.TestCase):
         text = ' '.join(said)
         self.assertIn('does not run on plain Windows', text)
         self.assertIn('WSL2', text)
-        self.assertIn('safety rules and Solis hooks still apply', text)
+        self.assertIn("safety rules and Solis's safety checks still apply", text)
         self.assertNotIn('sandboxed:', text)
         self.assertEqual(o.status, Status.DONE)
 

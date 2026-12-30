@@ -35,8 +35,10 @@ Add `--dry-run` (Windows: `-DryRun`) to see what would happen without changing a
 previews every step. On Windows, `-DryRun` previews only the tool steps (Git, mise, Node, Python, Claude Code) and not
 the Solis steps; to preview those, run `python -m installer --dry-run` from this folder once Python is installed.
 
-On Windows, install Git before adding the plugin by itself. Without Git Bash (it comes with Git), Solis's checks cannot
-run and Claude's commands are blocked.
+If you add only the plugin on Windows, install Git first: without it Claude Code cannot add the plugin, and Solis's checks cannot run.
+The installer gets Git and mise through winget, Microsoft's own installer. Installing them accepts their licence terms
+and winget's terms; to read about them first, run `winget show Git.Git` or `winget show jdx.mise`. Windows may ask you to
+allow changes (for Git, and for Microsoft Visual C++, which mise needs). Choose Yes.
 
 If you already have Claude Code and Python 3.9 or newer, there is a shorter route: run `claude plugin marketplace add
 subhash1208/legion-marketplace#main`, then `claude plugin install solis-full@legion`. That adds the Solis plugin and its three helper plugins (ponytail, property-based-testing, mutation-testing).
@@ -55,16 +57,17 @@ actions until you run the installer or turn it off with `claude plugin disable s
    `ponytail@legion`, `property-based-testing@legion` and `mutation-testing@legion`.
 3. **Memory and thinking tools (optional, needs Node 24 or newer).** Skipped with a plain note when Node is missing. Adds two small helper programs Claude can call (called MCP servers):
    `memory` gives Claude a memory between chats, and `sequential-thinking` helps it break complex tasks into steps.
-4. **Safety floor.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
-   force-pushing, running downloaded scripts blindly, or loosening its own permissions. It also turns off Claude Code's fork
-   mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`), so helpers now finish before Claude carries on.
+4. **Safety rules.** Adds rules to your Claude settings that stop Claude from reading your secrets, wiping folders,
+   force-pushing, running downloaded scripts blindly, or loosening its own permissions. Solis's safety checks also get their
+   own fixed Python. It also turns off Claude Code's fork mode (the `CLAUDE_CODE_FORK_SUBAGENT` setting in `env` becomes `0`),
+   so helpers now finish before Claude carries on.
 5. **Security mode.** You choose how much Claude does without asking (see below).
 6. **The `solis` command.** Copies Solis's code to `~/.solis/app`, adds the `solis` command to `~/.local/bin`
    (`solis.cmd` too on Windows), and sets up Solis's agents with the right model for each job. If that folder is
    not on your PATH, the installer tells you how to add it, so you can type `solis` in your own terminal. Claude does not
    need that folder on its PATH: Solis sets up the command for Claude at the start of each session.
 
-When it finishes it says: *Open Claude Code anywhere and say hi.*
+When it finishes it says: *Next: open a new terminal window, type claude and press Enter. Sign in if it asks, then say hi.*
 
 You can then delete the folder you downloaded. Solis runs from its own copy in `~/.solis/app`, and `solis update` gets new versions from GitHub.
 
@@ -81,8 +84,10 @@ Solis's safety checks (its hooks) run in a plain shell that does not read your p
 to find Python by themselves. The installer therefore puts mise's "shims" folder on your PATH. The PATH is the list of
 folders your computer searches when you type a program name; a shim is a tiny stand-in that points to the right
 version. On macOS, Linux and WSL2 the installer adds the shims folder to the front of your PATH in your shell profile,
-so new terminals use the mise versions by default. On Windows it adds the folder to the end of your user Path, so a
-Python or Node that comes earlier on your Path still runs first for `python` and `node`.
+so new terminals use the mise versions by default. On Windows it adds the folder to your user Path. If your Path has the
+Microsoft Store's `WindowsApps` folder, its `python` is not a real Python, and no later entry of your Path holds a
+Python or Node, the folder goes just before that entry, so `python` finds mise's Python first.
+Otherwise it goes at the end, so a Python or Node already on your Path still runs first for `python` and `node`.
 
 Solis's hooks run on the Python the installer finds first through mise and saves in `~/.solis/python`, so they use
 that known Python and not whichever one is first on your PATH. The checks need Python 3.9 or newer; 3.14 is the
@@ -232,16 +237,18 @@ it asks are in the [README](../README.md#setting-up-a-project).
 Run `solis uninstall` in your own terminal, not inside Claude Code, and close every Claude Code window first.
 
 It lists the parts Solis installed and asks about each one. `solis uninstall --all` removes every part without asking
-about each one. `solis uninstall --dry-run` shows the list and changes nothing. Then it asks whether to remove the tools the setup
-installed (Git, mise, Node, Python, Claude Code) or only show the commands to remove them. To go ahead, type `yes`;
-anything else changes nothing. `--all` asks this too.
+about each one. `solis uninstall --dry-run` shows the list and changes nothing. A normal run then asks whether to keep the tools the
+setup installed (Git, mise, Node, Python, Claude Code) or remove them too. Only `remove` removes them; anything else keeps
+them, and Solis shows the commands to remove them later. Before the final question it lists what will be removed and what
+stays. To go ahead, type `yes`; anything else changes nothing. `--all` asks this too.
 
 Project skills: the `solis-*` (and, from Legion 0.8 or older, `legion-*`) skill folders Solis wrote in each project's `.claude/skills` are removed as their own
 part, even if you edited or committed them. Answer no when asked about them to keep them, or copy them somewhere else
 first; `--all` removes them without asking.
 
 What stays: the `.solis` folder (or `.legion` from Legion 0.8 or older) in each of your projects (your run files), and anything you had before Solis, or
-anything Solis cannot tell it installed.
+anything Solis cannot tell it installed. The folders Solis added to your PATH (the Windows user Path, or the lines in your shell
+profile) stay while Claude Code, Node, Python or other programs still use them; Solis says which ones it left and why.
 
 If Solis's folder holds a memory file, uninstall copies it to `solis-memory-backup.jsonl` in the folder above Solis's
 folder before it deletes anything, and says where it went.

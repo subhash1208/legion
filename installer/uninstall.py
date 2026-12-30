@@ -20,8 +20,8 @@ OLD_RULES = ['Edit(~/.legion/security.json)', 'Edit(~/.legion/python)']  # the s
 REFUSE = f"Run solis uninstall in your own terminal, not inside Claude: it removes Solis's safety rules. {security.REMOTE}"
 HEAD = 'Solis will remove what it installed. Your project run files stay.'
 NOTHING = 'Solis is not installed here: nothing to remove.'
-ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '
-CONFIRM = 'Type yes to remove the parts above: '
+ASK_TOOLS = 'Keep them, or remove them too? [keep/remove] '
+CONFIRM = 'Type yes to remove these: '
 CLOSE = ("Close every Claude Code window first: an open one keeps Solis's helper tools running and its folder "
          'cannot be deleted.')
 LEFT = 'Left alone: {} (you had it before Solis, or Solis cannot tell).'
@@ -245,17 +245,39 @@ def uninstall(env, stdin, *, all_: bool, dry_run: bool, run: Runner, ask, confir
         print(f'Tools the setup installed: {names}.')
         use_tools = ask(ASK_TOOLS).strip().lower() == 'remove'
         if not use_tools:
+            print('They stay. To remove one later:')
             for name, value in tool_list:
                 print(f'  {name}:')
                 for line in describe(value): print(f'    {line}')
     if not chosen and not use_tools:
         print('Nothing was changed.')
         return 0
+    print()
+    print('These will be removed:')
+    for p in chosen: print(f'  - {p.label}')
+    if use_tools: print(f'  - The tools the setup installed ({names})')
+    print('Everything else stays.')
     if not confirm(CONFIRM):
         print('Nothing was changed.')
         return 1
-    failed = False
-    for p in chosen: failed = _emit(p.remove()) or failed
-    if use_tools:
-        for name, value in tool_list: failed = _emit(run_tool(name, value, call)) or failed
+    failed = commands_gone = False
+    for p in chosen:
+        if p.key == 'path': continue
+        lines = p.remove()
+        failed = _emit(lines) or failed
+        if p.key == 'home':  # a command file that could not be deleted still needs its folder
+            commands_gone = (any(line.startswith('Removed: ') and "Solis's folder" not in line for line in lines)
+                             and not any(line.startswith('Could not: remove') for line in lines))
+    done = {}  # tool name -> its result lines, for the tools that ran
+    try:
+        if use_tools:
+            for name, value in tool_list:
+                done[name] = run_tool(name, value, call)
+                failed = _emit(done[name]) or failed
+    finally:
+        # the PATH part runs last even after Ctrl+C: mise's shims count as gone only when mise itself was removed
+        mise = [line for name in ('mise', 'Node 26 and Python 3.14') for line in done.get(name, [])]
+        mise_gone = 'mise' in done and not any('by hand' in line for line in mise)  # failed, or Solis cannot remove it
+        for p in chosen:
+            if p.key == 'path': failed = _emit(p.remove(mise_gone, commands_gone)) or failed
     return 1 if failed else 0

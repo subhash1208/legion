@@ -142,7 +142,7 @@ elif [ -z "$PM" ]; then
 fi
 
 say "Getting ready"
-say "  Solis needs Node 26 and Python 3.14 (mise provides them) and the mise shims on your PATH, because its hooks start in a shell that does not run mise."
+say "  Solis needs Node 26 and Python 3.14. A small tool called mise installs them, and its folder goes on your PATH so Solis's safety checks can find them."
 
 # ---- 1. git ----
 if ! have git; then
@@ -218,10 +218,16 @@ fi
 # ---- 6. Claude Code ----
 if ! have claude; then
   say "I need Claude Code because it is the program Solis extends."
+  say "Downloading and installing Claude Code. This can take a few minutes, and nothing may show until it is done."
   if [ -n "$DRY" ]; then
     fetch_run https://claude.ai/install.sh claude-install.sh bash
     say "if that fails, would run: npm install -g @anthropic-ai/claude-code"
   elif fetch_run https://claude.ai/install.sh claude-install.sh bash; then
+    case "$OS:${SHELL:-}" in
+      Darwin:*/zsh|Darwin:*/bash) say "If the text above asks you to change your PATH yourself, skip that: Solis does it for you." ;;
+      *:*/fish) ;;  # fish does not read the profile, so Claude's own PATH advice above is the one to follow
+      *) say "If claude is not found in a new terminal, log out and in again once." ;;
+    esac
     HOW_CLAUDE=script
   else
     say "The official installer did not work, so I am trying npm instead."

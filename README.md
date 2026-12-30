@@ -20,7 +20,7 @@ plugins, safety rules, security mode):
 Or add only the plugin from Claude Code. (A marketplace is the list of plugins Claude Code installs from.) This needs Python 3.9 or newer already installed; without it Solis's safety
 checks block actions and the plugin is no use:
 
-On Windows, install Git first. Without Git Bash (it comes with Git), Solis's checks cannot run and Claude's commands are blocked.
+On Windows, install Git first: without it Claude Code cannot add the plugin, and Solis's checks cannot run.
 
 ```
 claude plugin marketplace add subhash1208/legion-marketplace#main
@@ -135,7 +135,7 @@ Type these in Claude Code:
 - **Contacted over the internet**: a version check once a day to `raw.githubusercontent.com` (turn it off with `SOLIS_NO_UPDATE_CHECK=1`); downloads during install of any tool the installer is missing (Git, mise, Node, Python, Claude Code) and the helper packages; plugin marketplaces on GitHub when plugins are added or updated; and the Context7 plugin, which receives the lookup queries Claude writes.
 
 ## Uninstall
-Full setup: run `solis uninstall` in your own terminal, not inside Claude, and close every Claude Code window first. It lists what Solis installed and asks about each part, including what Legion 0.8 and older installed. `solis uninstall --dry-run` shows the list and changes nothing. If Solis's folder holds a memory file, uninstall first copies it to `solis-memory-backup.jsonl` in the folder above Solis's folder.
+Full setup: run `solis uninstall` in your own terminal, not inside Claude, and close every Claude Code window first. It lists what Solis installed and asks about each part, including what Legion 0.8 and older installed. `solis uninstall --dry-run` shows the list and changes nothing. A normal run then asks whether to keep the tools the setup installed (Git, mise, Node, Python, Claude Code) or remove them too; anything but `remove` keeps them. Folders on your PATH stay while Claude Code, Node, Python or other programs still use them, and Solis says which ones it left. If Solis's folder holds a memory file, uninstall first copies it to `solis-memory-backup.jsonl` in the folder above Solis's folder.
 
 Plugin only: clone the repo, then run the uninstaller from the clone (use `python3` on macOS and Linux):
 

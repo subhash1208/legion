@@ -60,7 +60,7 @@ def step_mcp(ctx: Context) -> Outcome:
         return Outcome(Status.DONE, f'Would add: {", ".join(todo)}.')
     npm_err = None
     if any(not entry_path(home, s['package'], s['entry']).exists() for s in todo.values()):
-        ctx.ui.say('  Installing the MCP servers (helper programs Claude can call) with their exact pinned dependencies.')
+        ctx.ui.say('  Installing them now, in the exact versions Solis was checked with.')
         npm_err = _npm_ci(ctx, home)
     for name, s in todo.items():
         entry = entry_path(home, s['package'], s['entry'])

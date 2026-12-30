@@ -11,14 +11,17 @@ from .paths import custom_home, default_homes, is_own, solis_home
 
 # the blocks the installer adds to the shell profile: this name's, then Legion 0.8's
 MARKS = (('# solis: mise shims', '# solis: end mise shims'), ('# legion: mise shims', '# legion: end mise shims'))
+TOOL_FILES = ('claude', 'node', 'python', 'solis', 'legion')  # the names a Path folder can keep in use, for the Left lines
+LATER = "To remove one later, edit Path in Windows's Environment Variables."
 DETACHED, NEW_GROUP = 0x00000008, 0x00000200  # Windows: a process that outlives this one and has no console
+WAITING: list[subprocess.Popen] = []  # kept so their pipes stay open until this process ends
 
 
 @dataclass
 class Part:
     key: str
     label: str
-    remove: Callable[[], list[str]]  # result lines: Removed / Left / Could not
+    remove: Callable[..., list[str]]  # result lines: Removed / Left / Could not; the path part takes what is already gone (see _usage)
 
 
 def _text(path: Path) -> str:
@@ -30,20 +33,59 @@ def _path_key(entry: str) -> str:
     return os.path.expandvars(entry).casefold().rstrip('\\')
 
 
-def _user_path(entries: list[str]) -> list[str]:
-    """Take the folders Solis added out of the user Path in the registry (Windows only)."""
+def _usage(folder: Path, mise_gone: bool, commands_gone: bool) -> tuple[bool, list[str]]:
+    """(in use, the names it holds). Any file keeps a folder in use; a missing folder is not in use. What this run
+    removed can still be on disk for a while: mise's shims (mise_gone) and, on Windows, solis.cmd (commands_gone)."""
+    if mise_gone and [p.casefold() for p in folder.parts[-2:]] == ['mise', 'shims']: return False, []
+    held = _stems(folder) - ({'solis', 'legion'} if commands_gone else set())
+    return bool(held), [n for n in TOOL_FILES if n in held]
+
+
+def _stems(folder: Path) -> set[str]:
+    """Casefolded file stems in folder, without Mac metadata or Claude Code's leftover copies; empty when unreadable."""
+    try: return {p.stem.casefold() for p in folder.iterdir()
+                 if p.is_file() and p.name != '.DS_Store' and not p.name.casefold().startswith('claude.exe.old.')}
+    except OSError: return set()
+
+
+def _tail(names: list[str], where: str = 'it') -> str:
+    """'so claude keeps working.' or 'so node and python keep working.'; the reason when no name is in it."""
+    if not names: return f'because other programs in {where} are still used.'
+    text = ' and '.join(names) if len(names) < 3 else f'{", ".join(names[:-1])} and {names[-1]}'
+    return f"so {text} {'keeps' if len(names) == 1 else 'keep'} working."
+
+
+def _block_folders() -> list[Path]:
+    """The folders the shell profile block puts first on the PATH: mise's shims, then ~/.local/bin."""
+    home = Path.home()
+    return [home / '.local' / 'share' / 'mise' / 'shims', home / '.local' / 'bin']
+
+
+def _user_path(entries: list[str], mise_gone: bool = False, commands_gone: bool = False) -> list[str]:
+    """Take the folders Solis added out of the user Path in the registry (Windows only), except those still in use."""
     import winreg
     want = {_path_key(e) for e in entries}
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
             value, kind = winreg.QueryValueEx(key, 'Path')
             parts = value.split(';')
-            keep = [e for e in parts if _path_key(e) not in want]
-            if len(keep) == len(parts): return ['Left: your Windows Path (the Solis folders are not in it).']
+            if not any(_path_key(e) in want for e in parts): return ['Left: your Windows Path (the Solis folders are not in it).']
+            keep, lines, gone = [], [], 0
+            for e in parts:
+                if _path_key(e) not in want:
+                    keep.append(e)
+                    continue
+                used, names = _usage(Path(os.path.expandvars(e)), mise_gone, commands_gone)
+                if used:
+                    keep.append(e)
+                    lines.append(f'Left on your Windows Path: {e}, {_tail(names)}')
+                else: gone += 1
+            if lines: lines.append(LATER)
+            if not gone: return lines
             winreg.SetValueEx(key, 'Path', 0, kind, ';'.join(keep))
     except OSError as e:
         return [f'Could not: change your Windows Path ({e}). Remove the Solis folders from it by hand.']
-    return [f'Removed: {len(parts) - len(keep)} folder(s) from your Windows Path.']
+    return [f'Removed: {gone} folder(s) from your Windows Path.', *lines]
 
 
 def _strip_block(text: str) -> str | None:
@@ -58,10 +100,17 @@ def _strip_block(text: str) -> str | None:
     return out
 
 
-def _profile(prof: Path) -> list[str]:
+def _profile(prof: Path, mise_gone: bool = False, commands_gone: bool = False) -> list[str]:
     try:
-        new = _strip_block(prof.read_text(encoding='utf-8'))
+        text = prof.read_text(encoding='utf-8')
+        new = _strip_block(text)
         if new is None: return [f"Left: {prof} (Solis's block is not in it any more)."]
+        uses = [_usage(folder, mise_gone, commands_gone) for folder in _block_folders()]
+        if any(used for used, _ in uses):  # the whole block stays: its lines put these folders first on the PATH
+            names = [n for n in TOOL_FILES if any(n in held for _, held in uses)]
+            mark, end = next((m, e) for m, e in MARKS if any(line.strip() == m for line in text.splitlines()))
+            why = _tail(names, 'the folders they add')
+            return [f'Left: the Solis lines in {prof}, {why} To remove them later, delete the lines from "{mark}" to "{end}".']
         floor.write_atomic(prof, new, user_file=True)
     except (OSError, UnicodeDecodeError):
         return [f'Could not: remove the Solis block from {prof} (delete the lines from "{MARKS[0][0]}" to "{MARKS[0][1]}" by hand).']
@@ -73,20 +122,23 @@ def path_part(rec: dict | None) -> Part | None:
     if os.name == 'nt':
         entries = [str(e) for e in t.get('user_path') or []]
         if not entries: return None
-        return Part('path', f'The folders Solis added to your Windows Path ({len(entries)})', lambda: _user_path(entries))
+        return Part('path', 'The folders Solis added to your Windows Path (kept while Claude Code, Node, Python or other programs still use them)',
+                    lambda *gone: _user_path(entries, *gone))
     prof = t.get('profile')
     if not prof or _strip_block(_text(Path(prof))) is None: return None
-    return Part('path', 'The mise shims line Solis added to your shell profile', lambda: _profile(Path(prof)))
+    return Part('path', 'The lines Solis added to your shell profile (kept while Claude Code, Node, Python or other programs still use them)',
+                lambda *gone: _profile(Path(prof), *gone))
 
 
 def _delete_script(p: Path) -> str:
     if os.name != 'nt' or p.suffix.lower() != '.cmd':
         try: p.unlink(); return f'Removed: {p}.'
         except OSError: return f'Could not: remove {p} (delete it by hand).'
-    # cmd reads a batch file as it runs, so this one is deleted after this process has exited
+    # cmd reads a batch file as it runs, so this one is deleted after this process has exited: "set /p" waits on a pipe
+    # that closes only then, however long the rest of the uninstall takes; ping gives the batch file time to end
     try:
-        subprocess.Popen(f'cmd /c ping -n 3 127.0.0.1 >nul & del /f /q "{p}"', creationflags=DETACHED | NEW_GROUP,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        WAITING.append(subprocess.Popen(f'cmd /c set /p x=& ping -n 3 127.0.0.1 >nul & del /f /q "{p}"', creationflags=DETACHED | NEW_GROUP,
+                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     except OSError: return f'Could not: remove {p} (delete it by hand).'
     return f'Removed: {p} (it goes once this command ends).'
 

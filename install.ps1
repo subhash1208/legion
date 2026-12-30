@@ -16,6 +16,8 @@ $ErrorActionPreference = 'Stop'
 $ShimsDir = '%LOCALAPPDATA%\mise\shims'
 $ClaudeBin = '%USERPROFILE%\.local\bin'
 $ClaudeDocs = 'https://code.claude.com/docs/en/setup'
+$GitPage = 'https://git-scm.com/download/win'
+$MisePage = 'https://mise.jdx.dev/installing-mise.html'
 
 function Test-Cmd([string]$Name) {
     # SOLIS_FAKE_MISSING is for tests only: it replaces the real lookup.
@@ -71,10 +73,43 @@ function Set-UserRegPath([string]$Value) {
     try {
         $key.SetValue('Path', $Value, [Microsoft.Win32.RegistryValueKind]::ExpandString)
     } finally { $key.Close() }
+    # A direct registry write tells nobody, so new terminals would keep the old Path. Clearing a variable that does
+    # not exist changes nothing, but .NET then tells Windows that the environment changed. ($null would arrive as ''
+    # and set the variable on newer PowerShell.)
+    [Environment]::SetEnvironmentVariable('SOLIS_PATH_CHANGED', [NullString]::Value, 'User')
+}
+
+# True when the python.exe in a folder is a real Python; the Microsoft Store stub, or a missing file, is not.
+function Test-StorePython([string]$Dir) { return (Test-Python ($Dir + '\python.exe')) }
+
+# A Path entry as a plain folder: variables filled in, no spaces, quotes or \ around it.
+function Get-EntryDir([string]$Entry) {
+    return [Environment]::ExpandEnvironmentVariables($Entry).Trim().Trim('"').TrimEnd('\')
+}
+
+# Index of the Microsoft Store folder in the user Path when its python is not real and no later entry
+# holds a python or node, else -1. A Python or Node already on a later entry must keep coming first.
+function Get-StoreStub([string]$Path) {
+    $entries = @($Path -split ';')
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        $dir = Get-EntryDir $entries[$i]
+        if ($dir -notlike '*\Microsoft\WindowsApps' -or (Test-StorePython $dir)) { continue }
+        for ($j = $i + 1; $j -lt $entries.Count; $j++) {
+            $later = Get-EntryDir $entries[$j]
+            if ($later -eq '') { continue }
+            foreach ($tool in @('python.exe', 'python.bat', 'python.cmd', 'node.exe', 'node.cmd')) {
+                # File.Exists, not Test-Path with Join-Path: an entry on an unplugged drive must not stop the install
+                if ([IO.File]::Exists($later + '\' + $tool)) { return -1 }
+            }
+        }
+        return $i
+    }
+    return -1
 }
 
 # Adds $Dir to the user Path once. Returns $true when it changed something.
-function Add-UserPath([string]$Dir) {
+# -Before puts it right ahead of a Store folder whose python is not real, so mise's python wins there.
+function Add-UserPath([string]$Dir, [switch]$Before) {
     $current = Get-RegPath 'User'
     $want = [Environment]::ExpandEnvironmentVariables($Dir).TrimEnd('\').ToLowerInvariant()
     foreach ($e in ($current -split ';')) {
@@ -82,7 +117,13 @@ function Add-UserPath([string]$Dir) {
         if ([Environment]::ExpandEnvironmentVariables($e).TrimEnd('\').ToLowerInvariant() -eq $want) { return $false }
     }
     if ($DryRun) { Write-Host "Would add $Dir to your user Path."; return $false }
-    if ($current -eq '' -or $current.EndsWith(';')) { $new = $current + $Dir } else { $new = $current + ';' + $Dir }
+    $at = -1
+    if ($Before) { $at = Get-StoreStub $current }
+    if ($at -ge 0) {
+        $entries = [System.Collections.ArrayList]@($current -split ';')
+        $entries.Insert($at, $Dir)
+        $new = $entries -join ';'
+    } elseif ($current -eq '' -or $current.EndsWith(';')) { $new = $current + $Dir } else { $new = $current + ';' + $Dir }
     Set-UserRegPath $new
     return $true
 }
@@ -109,18 +150,18 @@ function Test-HookSh {
         if ($d -and (Test-Path (Join-Path $d 'Git\usr\bin\sh.exe'))) { return $true }
         if ($d -and (Test-Path (Join-Path $d 'Git\bin\sh.exe'))) { return $true }
     }
-    Write-Host 'Problem: Git for Windows (which provides sh) was not found, and Solis hooks need it.'
-    Write-Host '  Fix: install Git from https://git-scm.com/download/win and run this again.'
+    Write-Host "Problem: Git for Windows was not found, and Solis's safety checks need it."
+    Write-Host "  Fix: install Git from $GitPage and run this again."
     return $false
 }
 
-function Install-WithWinget([string]$Why, [string[]]$WingetArgs) {
+function Install-WithWinget([string]$Why, [string]$Name, [string]$Link, [string[]]$WingetArgs) {
     $shown = 'winget ' + ($WingetArgs -join ' ')
-    Write-Host "I need this because $Why"
+    Write-Host $Why
     if ($DryRun) { Write-Host "Would run: $shown"; return }
     Write-Host "Running: $shown"
     & winget @WingetArgs --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw "winget failed ($shown). Install it by hand and run this again." }
+    if ($LASTEXITCODE -ne 0) { throw "winget could not install $Name (its message is above). If you chose No when Windows asked, run this again and choose Yes. Or install $Name yourself from $Link, then run this again." }
 }
 
 # Claude Code's installer puts claude.exe in %USERPROFILE%\.local\bin: make sure new terminals and this one find it.
@@ -135,24 +176,36 @@ function Add-ClaudePath {
 function Save-Download([string]$Url, [string]$Path) {
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Path
 }
+# The installer's text is UTF-8: returns the console encoding to restore, or $null when there is no console.
+function Use-Utf8Console {
+    try {
+        $old = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        return $old
+    } catch { return $null }
+}
 function Install-ClaudeCode {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('claude-install-' + [guid]::NewGuid().ToString('N') + '.ps1')
     Write-Host 'I need Claude Code because Solis is a plugin for it.'
+    Write-Host 'Downloading and installing Claude Code. This can take a few minutes, and nothing may show until it is done.'
     if ($DryRun) {
         Write-Host "Would run: Invoke-WebRequest https://claude.ai/install.ps1 -OutFile $tmp"
         Write-Host "Would run: powershell -ExecutionPolicy Bypass -File $tmp"
         Write-Host 'If that fails: npm install -g @anthropic-ai/claude-code'
         return $true
     }
+    $enc = Use-Utf8Console
     try {
         Save-Download 'https://claude.ai/install.ps1' $tmp
         & powershell -NoProfile -ExecutionPolicy Bypass -File $tmp | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'the Claude Code installer failed' }
+        Write-Host 'If the text above asks you to change your Path yourself, skip that: Solis does it for you.'
         $script:ClaudeHow = 'script'
         return $true
     } catch {
         Write-Host "The official Claude Code installer did not work ($($_.Exception.Message))."
     } finally {
+        if ($enc) { [Console]::OutputEncoding = $enc }
         if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
     }
     if (Test-Cmd 'npm') {
@@ -203,29 +256,54 @@ try {
     $installed = @()   # NAME=HOW pairs for the Python installer's record
     $pathAdded = @()
 
+    $count = [int]$needGit + [int]$needMise + [int]$needClaude
+    $pronoun = 'it'
+    if ($count -gt 1) { $pronoun = 'them' }
+    if ($changed) {
+        if ($count -gt 1) { Write-Host 'Solis needs these programs, and this computer does not have them:' }
+        else { Write-Host 'Solis needs this program, and this computer does not have it:' }
+        if ($needGit) { Write-Host '  - Git' }
+        if ($needMise) { Write-Host '  - mise, a small tool that installs Node 26 and Python 3.14' }
+        if ($needClaude) { Write-Host '  - Claude Code' }
+    }
+
     if (($needGit -or $needMise) -and -not (Test-Cmd 'winget')) {
-        Write-Host 'I need winget (Windows Package Manager) to install Git and mise, and it was not found.'
-        Write-Host '  Git:  https://git-scm.com/download/win'
-        Write-Host '  mise: https://mise.jdx.dev/installing-mise.html'
-        Write-Host '  Install them, then run this again.'
+        $what = @(); $links = @(); $wpron = 'it'
+        if ($needGit) { $what += 'Git'; $links += "  Git:  $GitPage" }
+        if ($needMise) { $what += 'mise'; $links += "  mise: $MisePage" }
+        if ($needGit -and $needMise) { $wpron = 'them' }
+        Write-Host "I need winget (Windows Package Manager) to install $($what -join ' and '), and it was not found."
+        foreach ($l in $links) { Write-Host $l }
+        Write-Host "  Install $wpron, then run this again."
         exit 1
     }
 
-    if (($needGit -or $needMise -or $needClaude) -and -not $Yes -and -not $DryRun) {
+    if ($needGit -or $needMise) {
+        $wg = @(); $ids = @(); $allow = @()
+        if ($needGit) { $wg += 'Git'; $ids += 'winget show Git.Git'; $allow += 'for Git' }
+        if ($needMise) { $wg += 'mise'; $ids += 'winget show jdx.mise'; $allow += 'for Microsoft Visual C++ (mise needs it)' }
+        $through = 'comes through'; $terms = 'its licence terms'; $about = 'it'
+        if ($wg.Count -gt 1) { $through = 'come through'; $terms = 'their licence terms'; $about = 'them' }
+        Write-Host ("$($wg -join ' and ') $through winget, Microsoft's own installer. Installing $about accepts $terms and winget's terms.")
+        Write-Host ("To read about $about first: " + ($ids -join ', '))
+        Write-Host ('Windows may ask you to allow changes, ' + ($allow -join ' and ') + '. Choose Yes.')
+    }
+
+    if ($changed -and -not $Yes -and -not $DryRun) {
         $args0 = [Environment]::GetCommandLineArgs() -join ' '
         if ($args0 -match '(?i)-NonInteractive' -or [Console]::IsInputRedirected) {
             Write-Host 'Some tools are missing and I cannot ask you here. Nothing was installed.'
             Write-Host 'Run again in a terminal, or add -Yes:  powershell -ExecutionPolicy Bypass -File install.ps1 -Yes'
             exit 1
         }
-        $ans = Read-Host 'Some tools are missing and will be installed. Install them now? [y/N]'
+        $ans = Read-Host "Install $pronoun now? [y/N]"
         if ($ans -notmatch '^(?i)y') { Write-Host 'Nothing was installed.'; exit 1 }
     }
 
     Write-Host 'Getting ready'
-    Write-Host '  Solis needs Node 26 and Python 3.14 (mise provides them) and the mise folder on your Path, because its hooks run without your profile.'
-    if ($needGit) { Install-WithWinget 'Solis and Claude Code use Git, and their hooks use its sh.' @('install', '--id', 'Git.Git'); $installed += 'git=winget' }
-    if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' @('install', 'jdx.mise'); $installed += 'mise=winget' }
+    Write-Host "  Solis needs Node 26 and Python 3.14. A small tool called mise installs them, and its folder goes on your Path so Solis's safety checks can find them."
+    if ($needGit) { Install-WithWinget 'Solis and Claude Code use Git to get plugins and to run safety checks.' 'Git' $GitPage @('install', '--id', 'Git.Git'); $installed += 'git=winget' }
+    if ($needMise) { Install-WithWinget 'mise installs Node 26 and Python 3.14 for you.' 'mise' $MisePage @('install', 'jdx.mise'); $installed += 'mise=winget' }
     if (-not $DryRun) { Update-SessionPath }
 
     if (-not (Test-MiseTools)) {
@@ -240,14 +318,14 @@ try {
         }
     }
 
-    $shimAdded = Add-UserPath $ShimsDir
+    $shimAdded = Add-UserPath $ShimsDir -Before
     if ($shimAdded) { $pathAdded += $ShimsDir }
     if (-not $DryRun) { Update-SessionPath }
 
     if (-not $DryRun) {
         if (-not (Test-HookSh)) { exit 1 }
     } else {
-        Write-Host 'Would check that Git sh exists. (Hooks use the Python the installer pins, so the Path order does not matter.)'
+        Write-Host "Would check that Git for Windows is ready for Solis's safety checks."
     }
 
     if ($needClaude) {

@@ -11,7 +11,7 @@ from . import busy, command, floor, mcp, move_home, plugins, prereqs, profile, r
 from .paths import solis_home
 
 STEPS: list[Step] = [prereqs.STEP, plugins.STEP, mcp.STEP, floor.STEP, security.STEP, command.STEP]
-CLOSING = 'Open Claude Code anywhere and say hi.'
+CLOSING = 'Next: open a new terminal window, type claude and press Enter. Sign in if it asks, then say hi.'
 STILL_OLD = 'Your old Legion install is still in place and still works. Run the installer again when this is fixed.'
 
 
@@ -110,5 +110,5 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None, ui: Ui 
             moved = move_home.move(env, args.dry_run)
             if moved: ui.say(moved)
     if failed: return 1
-    ui.say(f'\n{CLOSING}')
+    if not (args.dry_run or args.cloud): ui.say(f'\n{CLOSING}')
     return 0

@@ -168,6 +168,21 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(len([q for q in prompts if 'Also install' in q]), 1)  # only superpowers is asked
         self.assertFalse([q for q in prompts if 'Also install pstack' in q])
 
+    def test_optional_question_says_what_the_extra_is(self):
+        prompts, answers = [], ['n', 'n', 'n']  # superpowers, pstack, then the auto-update question
+        ui = Ui(False, True, out=lambda _: None, read=lambda q: (prompts.append(q), answers.pop(0))[1])
+        plugins.step_plugins(Context(ui, FakeClaude(), {'CLAUDE_CONFIG_DIR': SCRATCH.name, 'SOLIS_HOME': fresh_solis()}, Options()))
+        self.assertTrue(any(q.startswith('Also install superpowers? It adds ways of working for Claude: brainstorm, plan, '
+                                         'test and debug step by step. (optional)') for q in prompts), prompts)
+        self.assertTrue(any(q.startswith('Also install pstack? It adds extra skills for Claude: explain code, compare designs '
+                                         'and review changes. (optional)') for q in prompts), prompts)
+
+    def test_every_optional_extra_has_a_plain_description(self):
+        self.assertEqual(set(plugins.DATA['optional_about']), set(plugins.DATA['optional']))
+        for name, about in plugins.DATA['optional_about'].items():
+            with self.subTest(name=name):
+                self.assertTrue(about.strip() and about == about.strip() and not about.endswith('.'))
+
 
 class StepAutoUpdateTest(unittest.TestCase):
     def setUp(self):

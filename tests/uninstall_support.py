@@ -21,6 +21,29 @@ class Tty(io.StringIO):
         return True
 
 
+class FakeWinreg:
+    """Stands in for the winreg module: one user Path value, or a registry that refuses to open."""
+    HKEY_CURRENT_USER = 'HKCU'
+    KEY_READ, KEY_SET_VALUE = 1, 2
+
+    def __init__(self, value, fail=False):
+        self.value, self.fail, self.writes = value, fail, []
+
+    def OpenKey(self, hive, name, reserved, access):
+        if self.fail: raise OSError('registry locked')
+        return self
+
+    def __enter__(self): return self
+
+    def __exit__(self, *exc): return False
+
+    def QueryValueEx(self, key, name): return self.value, 2
+
+    def SetValueEx(self, key, name, reserved, kind, value):
+        self.writes.append(value)
+        self.value = value
+
+
 class Sandbox(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -67,7 +90,7 @@ class Sandbox(unittest.TestCase):
     def build(self, fake):
         return walk.build(self.env, fake)
 
-    def uninstall_run(self, fake, *, answers=(), all_=False, dry_run=False, confirmed=True, env=None):
+    def uninstall_run(self, fake, *, answers=(), all_=False, dry_run=False, confirmed=True, env=None, code=0):
         """Run the uninstall walk; returns code, printed text, prompts asked, and commands the terminal would run."""
         prompts, calls, replies = [], [], iter(answers)
 
@@ -81,7 +104,7 @@ class Sandbox(unittest.TestCase):
 
         def call(argv):
             calls.append(argv)
-            return 0
+            return code
 
         out = io.StringIO()
         with redirect_stdout(out):

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.3
+
+- Uninstall keeps any folder on your PATH that Claude Code, Node, Python or other programs still use, so `claude`, `node` and `python` keep working. It says which folders it left and why.
+- Uninstall asks "Keep them, or remove them too?" for the tools, and lists what will be removed before the final yes.
+- On a new Windows install, typing `python` runs Python instead of pointing you to the Microsoft Store. A Python or Node you already have still comes first.
+- After a Windows install, the next terminal you open finds the new programs, such as `claude`. Before, you could have to sign out of Windows first.
+- The installer says which programs are missing and what installing them means (winget terms, Windows's permission question) before it asks.
+- If Git or mise does not get installed, for example because you said no, the installer names it, links to its page and says what to do.
+- Clearer installer messages: plain words for the safety rules, what each optional extra adds, and what to do when it finishes.
+
 ## 0.9.2
 
 - The old plugin names `legion` and `legion-full` are gone from the plugin list. It shows `solis`, `solis-full` and the helper plugins.

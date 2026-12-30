@@ -202,7 +202,8 @@ class StepTests(unittest.TestCase):
         self.assertIs(o.status, Status.DONE)
         data = json.loads(self.f.read_text('utf-8'))
         self.assertEqual(data['env'], {'FOO': '1', 'CLAUDE_CODE_FORK_SUBAGENT': '0'})
-        self.assertIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
+        self.assertIn('Set Claude Code so that helper agents finish before Claude carries on.', o.message)
+        self.assertNotIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
 
     def test_step_user_value_left_alone(self):
         self.f.write_text('{"env": {"CLAUDE_CODE_FORK_SUBAGENT": "1"}}')
@@ -213,7 +214,8 @@ class StepTests(unittest.TestCase):
     def test_step_fork_dry_run_shows_it_and_writes_nothing(self):
         self.f.write_text('{"permissions": {"deny": []}}')
         o = floor.step_floor(ctx(self.home, dry_run=True))
-        self.assertIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
+        self.assertIn('Would set Claude Code so that helper agents finish before Claude carries on.', o.message)
+        self.assertNotIn('CLAUDE_CODE_FORK_SUBAGENT', o.message)
         self.assertEqual(self.f.read_text(), '{"permissions": {"deny": []}}')
 
     def test_step_dry_run_writes_nothing(self):
@@ -225,7 +227,10 @@ class StepTests(unittest.TestCase):
 
     def test_step_writes_the_python_pin_once(self):
         pin = self.home.parent / 'solis' / 'python'
-        self.assertIs(floor.step_floor(ctx(self.home)).status, Status.DONE)
+        o = floor.step_floor(ctx(self.home))
+        self.assertIs(o.status, Status.DONE)
+        self.assertIn(f"Solis's safety checks will use the Python at {PIN}.", o.message)
+        self.assertNotIn('Pinned', o.message)
         self.assertEqual(pin.read_bytes(), (PIN + '\n').encode())
         before = (self.f.read_bytes(), self.f.stat().st_mtime_ns, pin.stat().st_mtime_ns)
         self.assertIs(floor.step_floor(ctx(self.home)).status, Status.ALREADY)

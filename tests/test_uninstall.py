@@ -12,8 +12,8 @@ from installer import floor, uninstall_tools  # noqa: E402
 
 REFUSE = ("Run solis uninstall in your own terminal, not inside Claude: it removes Solis's safety rules. "
           'Away from your computer? A remote desktop app lets you reach its terminal.')
-ASK_TOOLS = 'Remove them, or only show the commands to remove them? [remove/show] '
-CONFIRM = 'Type yes to remove the parts above: '
+ASK_TOOLS = 'Keep them, or remove them too? [keep/remove] '
+CONFIRM = 'Type yes to remove these: '
 NOTHING_FOUND = 'Solis is not installed here: nothing to remove.'
 NOTHING_CHANGED = 'Nothing was changed.'
 EXE = 'claude.exe' if os.name == 'nt' else 'claude'
@@ -125,12 +125,42 @@ class UninstallFlow(Sandbox):
 
     def test_tools_show_prints_commands(self):
         self.record(tools={'claude': 'npm', 'git': 'brew'})  # the record also marks the Solis folder: its part is asked first
-        r = self.uninstall_run(FakeClaude(), answers=['n', 'show'])
+        r = self.uninstall_run(FakeClaude(), answers=['n', 'keep'])
         self.assertIn('Tools the setup installed: Claude Code, Git.', r.out)
+        self.assertIn('They stay. To remove one later:', r.out)
         self.assertIn('    npm uninstall -g @anthropic-ai/claude-code', r.out)
         self.assertIn('    brew uninstall git', r.out)
         self.assertEqual((r.prompts[-1], r.calls, r.code), (ASK_TOOLS, [], 0))
         self.assertTrue(r.out.endswith(NOTHING_CHANGED + '\n'))
+
+    def test_tools_odd_or_empty_answer_keeps_them(self):
+        for answer in ('', 'show', 'yes', 'delete'):
+            with self.subTest(answer=answer):
+                self.record(tools={'git': 'brew'})
+                r = self.uninstall_run(FakeClaude(), answers=['n', answer])
+                self.assertEqual((r.calls, r.code), ([], 0))
+                self.assertIn('They stay. To remove one later:', r.out)
+
+    def test_removal_list_names_the_chosen_parts_before_the_question(self):
+        self.make_solis()
+        self.record(plugins=['solis@legion'], floor_rules=floor.floor_rules())
+        self.write_settings({'permissions': {'deny': floor.floor_rules()}})
+        r = self.uninstall_run(FakeClaude(plugins=['solis@legion']), answers=['y', 'n', 'n', 'n'])
+        block = '\nThese will be removed:\n  - The Solis plugin and its helpers (1 plugin)\nEverything else stays.\n'
+        self.assertIn(block, r.out)
+        self.assertEqual(r.prompts[-1], CONFIRM)
+
+    def test_removal_list_includes_the_tools_when_chosen(self):
+        self.record(tools={'claude': 'npm'})
+        r = self.uninstall_run(FakeClaude(), answers=['n', 'remove'])
+        self.assertIn('\nThese will be removed:\n  - The tools the setup installed (Claude Code)\nEverything else stays.\n', r.out)
+        self.assertNotIn('They stay.', r.out)
+
+    def test_removal_list_absent_when_nothing_is_chosen(self):
+        self.record(tools={'git': 'brew'})
+        r = self.uninstall_run(FakeClaude(), answers=['n', 'keep'])
+        self.assertNotIn('These will be removed:', r.out)
+        self.assertNotIn(CONFIRM, r.prompts)
 
     def test_tools_remove_calls_commands(self):
         self.record(tools={'claude': 'npm', 'git': 'brew'})
