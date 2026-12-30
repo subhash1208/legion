@@ -8,6 +8,8 @@ Tested in a real cloud session on 2026-12-22 with Legion 0.3.6: all six setup st
 
 **Project threads (tested 2026-12-22, with the marketplace's first address, `subhash1208/legion`):** an ordinary cloud session needs only the setup script below. A project thread needs the setup script and Solis added on claude.ai too: open Customize, then Plugins, add the marketplace `subhash1208/legion-marketplace`, then add the `solis` plugin. Adding `ponytail`, `property-based-testing` and `mutation-testing` too is optional and makes Solis better. With only the script, the plugin and its guards are off in threads.
 
+**Updates on claude.ai (seen 2026-12-30):** when you add the marketplace, turn on **Sync automatically** for it (it is offered for marketplaces added from GitHub). Without it, press **Check for updates** after a release. Start a new chat to get a new version. If you added the marketplace earlier, turn on the same setting there.
+
 Choose the environment in the project's settings (Project settings, Environment, Cloud environment). With "Select a cloud environment" still showing, the setup script does not run, and threads use only the claude.ai copy of Solis, which can be an older version. Tested 2026-12-30.
 
 **Did you add the `legion` plugin on claude.ai before?** Add the `solis` plugin there first, then remove the `legion` plugin, not the marketplace of the same name. `legion` is the old name and its last versions are empty, so until `solis` is added, project threads can be without safety checks.
@@ -84,7 +86,7 @@ If the install fails, the cloud session will not start, or it starts without Sol
 
 For a project, open the project, then its settings icon, Environment, Edit, Setup script.
 
-If you also added Solis on claude.ai, the copy from the setup script wins.
+If you also added Solis on claude.ai, the copy from the setup script wins. To update that claude.ai copy, see **Updates on claude.ai** near the top of this page.
 
 **Old setup scripts:** a script from before Legion 0.5.0 that calls `/tmp/legion/bin/legion` stops working. Paste the current script from this page instead.
 

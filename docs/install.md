@@ -142,7 +142,7 @@ Solis is Legion under its new name. How you move depends on how you installed it
   The list must show `solis@legion` as enabled. The old `legion` entry may still show as disabled once; it is gone the next time. If you had `legion-full`, use `solis-full` in line two.
   Your settings stay in `~/.legion`, and Solis keeps using them there.
 - **Added on claude.ai (project threads):** open Customize, then Plugins, and add `solis` **first**. Until you do, project threads can be
-  without safety checks. Then remove `legion` there.
+  without safety checks. Then remove `legion` there. If you already added the marketplace there, turn on **Sync automatically** for it (see [cloud.md](cloud.md)); without it, press **Check for updates** after a release. Start a new chat to get a new version.
 
 What moves with the installer or `legion update`:
 
