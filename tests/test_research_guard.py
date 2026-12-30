@@ -63,6 +63,12 @@ class ResearchGuardTest(unittest.TestCase):
             self.assertEqual(self.ps(command), 2, command)
         self.assertEqual(self.call('Monitor', {'command': 'ls'}), 2)
 
+    def test_plugin_registered_researcher_has_no_shell(self):
+        for agent in ('solis:researcher', 'solis-researcher'):
+            self.assertEqual(self.bash('ls docs', agent), 2, agent)
+            self.assertEqual(self.bash('echo x > docs/research/n.md', agent), 2, agent)
+            self.assertEqual(self.ps('Get-ChildItem docs', agent), 2, agent)
+
     def test_researcher_tools_have_no_shell(self):
         frontmatter = (ROOT / 'agent-templates/researcher.md').read_text(encoding='utf-8-sig').split('---')[1]
         tools = next(line for line in frontmatter.splitlines() if line.startswith('tools:'))

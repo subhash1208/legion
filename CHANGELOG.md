@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4
+
+- The plugin now brings its helper agents itself, instead of only writing them as files after a chat starts. Before, a cloud project thread with only the claude.ai copy of Solis could say "Agent type 'solis-researcher' not found".
+- The cloud guide says to choose the environment in the project's settings. Without that, the setup script does not run in project threads.
+- Safety checks no longer ask about `stat`, a command that only reads file details. Before, a cloud thread asked about a plain listing.
+
 ## 0.9.3
 
 - Uninstall keeps any folder on your PATH that Claude Code, Node, Python or other programs still use, so `claude`, `node` and `python` keep working. It says which folders it left and why.

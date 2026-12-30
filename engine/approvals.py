@@ -83,7 +83,7 @@ MAX_PARTS = 900  # bounds the time one call may take (about 1 s per million unit
 # Readers: commands that only print or search, so the text they name is not a command. A reader with one of its options below
 # runs a program or writes a file, and is classified like any other command. Anything not listed is not a reader.
 READERS = {'grep', 'rg', 'cat', 'less', 'more', 'head', 'tail', 'ls', 'echo', 'printf', 'type', 'get-content', 'gc',
-           'findstr', 'select-string', 'jq', 'wc', 'diff'}
+           'findstr', 'select-string', 'jq', 'wc', 'diff', 'stat'}
 GIT_QUIET = {'commit', 'log', 'show', 'diff', 'grep', 'status'}
 FIND_RUNS_OR_WRITES = {'-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls'}
 READER_OPTIONS = {'grep': {'--pre'}, 'rg': {'--pre', '--hostname-bin'}, 'git': {'--open-files-in-pager', '--output', '--ext-diff'},

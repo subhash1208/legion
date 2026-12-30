@@ -37,9 +37,9 @@ If it is empty, or a required detail cannot be inferred, ask the user what to pl
 ## Delegation
 
 - Every `Agent` call uses `run_in_background: false`, foreground only.
-- Use only the Solis roles above. No generic or built-in fallback: never `general-purpose`,
-  `Explore`, `Plan`, or other built-in or plugin agents.
-- If a matching Solis role is unavailable, stop and report the blocker. Do not substitute an agent
-  and do not do the work yourself.
+- Use only the Solis roles above. Never `general-purpose`, `Explore`, `Plan`, other built-in agents, or
+  another plugin's agents.
+- If `solis-<role>` is not listed, use `solis:<role>`. If neither is, stop and report the blocker. Do not
+  do the work yourself.
 
 Relay the plan and progress back to the user without editorialising.

@@ -43,6 +43,14 @@ class AgentsTest(unittest.TestCase):
         for role in ROLES:
             self.assertEqual(frontmatter(role)[0]['name'], role)
 
+    def test_plugin_registers_every_agent_template(self):
+        listed = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['agents']
+        files = sorted(p.name for p in (ROOT / 'agent-templates').glob('*.md'))
+        self.assertEqual(listed, [f'./agent-templates/{name}' for name in files])
+        for path in listed:
+            self.assertTrue((ROOT / path).is_file(), path)  # a directory or a missing file would not register
+        self.assertEqual({Path(p).stem for p in listed}, set(ROLES))
+
     def test_agents_match_pro(self):
         pro = table('pro')
         for role in ROLES:

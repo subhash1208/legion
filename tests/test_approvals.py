@@ -512,6 +512,30 @@ class Classify(unittest.TestCase):
              'echo hi > mcp.json', 'echo hi > .mcp.json.bak', 'cp x .mcp.json.bak', 'ls .claude.json', 'echo x 2>&1 .mcp.json',
              'echo "claude mcp add x"', 'grep "claude mcp add" notes.md'])
 
+    def test_stat_reads_like_cat(self):
+        for args in ('x', "-c '%n %y' ~/.claude/agents/*", '--format=%y .mcp.json', '~/.claude/agents/*', '*.json'):
+            with self.subTest(args=args):
+                self.assertIsNone(sh('stat ' + args))
+                self.assertEqual(sh('stat ' + args), sh('cat ' + args))
+
+    def test_stat_that_writes_or_runs_is_classified_like_cat(self):
+        for args in ('x > .mcp.json', 'x | tee .mcp.json', 'x; claude mcp add y', '$(claude mcp add x)'):
+            with self.subTest(args=args):
+                self.assertIsNotNone(sh('stat ' + args))
+                self.assertEqual(sh('stat ' + args), sh('cat ' + args))
+
+    def test_everyday_brackets_are_quiet(self):
+        self.check(None, ['find . \\( -name "*.json" -o -name "*.yaml" \\)', 'mkdir "surge (old)"', 'cp "notes (1).md" surge',
+                          'git commit -m "say \\"vercel deploy (prod)\\" now"', 'git commit -m "fix (x) [y]"', 'grep "a(b" f',
+                          'echo "run (claude mcp add x) later"', 'for f in *; do echo "$f (ok)"; done',
+                          'cat notes.txt | grep "(TODO)"', 'git commit -m "claude mcp add (docs)"',
+                          'ls -la --time-style=full-iso ~/.claude/agents; echo ---; stat -c \'%n birth=%w mtime=%y\' '
+                          '~/.claude/agents ~/.claude/agents/*; echo ---; date; ps -eo lstart,cmd | cut -c1-220',
+                          'find . \\( -name surge -o -name dist \\)', 'cd ${ROOT}/vercel', 'mkdir -p ${OUT}/surge'])
+        for command in ('Get-Content (Join-Path $HOME "notes.json")', 'Select-String "vercel deploy" (Get-ChildItem docs)'):
+            with self.subTest(command=command):
+                self.assertIsNone(approvals.classify('PowerShell', {'command': command}))
+
     def test_install_target(self):
         t = lambda c: next((x for x in approvals.install_targets(c) if x), None)
         for command, want in (
