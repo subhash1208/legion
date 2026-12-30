@@ -55,10 +55,12 @@ def _tail(names: list[str], where: str = 'it') -> str:
     return f"so {text} {'keeps' if len(names) == 1 else 'keep'} working."
 
 
-def _block_folders() -> list[Path]:
-    """The folders the shell profile block puts first on the PATH: mise's shims, then ~/.local/bin."""
+def _block_folders(text: str) -> list[Path]:
+    """The folders the shell profile block puts on the PATH: mise's shims, ~/.local/bin, and Homebrew's git folder
+    when the block has the line that adds it (the Solis line only, which is why the match is anchored)."""
     home = Path.home()
-    return [home / '.local' / 'share' / 'mise' / 'shims', home / '.local' / 'bin']
+    brew = re.findall(r'^export PATH="\$HOME/\.local/share/mise/shims:\$HOME/\.local/bin:(/[^:"]+):', text, re.M)
+    return [home / '.local' / 'share' / 'mise' / 'shims', home / '.local' / 'bin', *map(Path, brew)]
 
 
 def _user_path(entries: list[str], mise_gone: bool = False, commands_gone: bool = False) -> list[str]:
@@ -105,7 +107,7 @@ def _profile(prof: Path, mise_gone: bool = False, commands_gone: bool = False) -
         text = prof.read_text(encoding='utf-8')
         new = _strip_block(text)
         if new is None: return [f"Left: {prof} (Solis's block is not in it any more)."]
-        uses = [_usage(folder, mise_gone, commands_gone) for folder in _block_folders()]
+        uses = [_usage(folder, mise_gone, commands_gone) for folder in _block_folders(text)]
         if any(used for used, _ in uses):  # the whole block stays: its lines put these folders first on the PATH
             names = [n for n in TOOL_FILES if any(n in held for _, held in uses)]
             mark, end = next((m, e) for m, e in MARKS if any(line.strip() == m for line in text.splitlines()))

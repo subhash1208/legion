@@ -169,6 +169,26 @@ class UninstallFlow(Sandbox):
         self.assertEqual((r.code, r.prompts[-1]), (0, CONFIRM))
         self.assertIn('Removed: Git.', r.out)
 
+    def test_homebrew_script_is_left_alone_when_it_is_the_only_tool(self):
+        self.record(tools={'homebrew': 'script'})  # the record also marks the Solis folder: its part is asked first
+        r = self.uninstall_run(FakeClaude(), answers=['n'])
+        self.assertEqual((r.code, r.calls), (0, []))
+        self.assertNotIn(ASK_TOOLS, r.prompts)
+        self.assertEqual(r.out.count('Left: Homebrew. '), 1)
+        self.assertIn('Other programs may use it, so Solis leaves it. To remove it yourself, see '
+                      'https://github.com/Homebrew/install#uninstall-homebrew', r.out)
+        self.assertNotIn('brew uninstall', r.out)
+
+    def test_homebrew_stays_out_of_the_tools_question_and_removal_list(self):
+        self.record(tools={'git': 'brew', 'homebrew': 'script'})
+        r = self.uninstall_run(FakeClaude(), answers=['n', 'remove'])
+        self.assertEqual((r.code, r.calls), (0, [['brew', 'uninstall', 'git']]))
+        self.assertEqual(r.prompts[1:], [ASK_TOOLS, CONFIRM])  # prompts[0] is the Solis folder's own question
+        self.assertEqual(r.out.count('Left: Homebrew. '), 1)
+        self.assertIn('Tools the setup installed: Git.', r.out)
+        self.assertIn('  - The tools the setup installed (Git)', r.out)
+        self.assertNotIn('Homebrew)', r.out)
+
     def test_tools_refused_at_final_question_runs_nothing(self):
         self.record(tools={'git': 'brew'})
         r = self.uninstall_run(FakeClaude(), answers=['n', 'remove'], confirmed=False)

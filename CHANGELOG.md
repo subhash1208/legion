@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+- On a Mac without Homebrew, the installer asks first, then installs Homebrew with Homebrew's own installer. It explains what happens, including the Mac password and Apple's command line tools. A no installs nothing and shows the command to run yourself.
+- On an Intel Mac, the installer stops before it installs anything and says what to do instead. Homebrew's installer no longer works on Intel Macs. An Intel Mac that already has Homebrew keeps working as before. In Intel mode (Rosetta) on Apple Silicon, the installer stops and says how to turn Rosetta off for Terminal.
+- On Mac and Linux, Claude Code's own installer now really runs. Before, its download failed and Solis used npm.
+- In fish, the installer prints the one command to run, because fish does not read the lines Solis adds to a profile.
+- Run with `sudo` from a normal account, the installer stops at once and asks you to run it again without sudo: Solis asks for your password itself when it needs it.
+- On Mac and Linux, uninstall and loosening security now ask their questions. Before, they always stopped with nothing changed.
+- Works on a bare Debian, with no Git, curl, Node or Python: the installer refreshes apt's package list and installs curl and libatomic when they are missing. Ubuntu gets the same steps.
+- Uninstall never removes Homebrew. If the installer put it there, uninstall says it was left and links to Homebrew's uninstall help.
+
 ## 0.9.4
 
 - The plugin now brings its helper agents itself, instead of only writing them as files after a chat starts. Before, a cloud project thread with only the claude.ai copy of Solis could say "Agent type 'solis-researcher' not found".

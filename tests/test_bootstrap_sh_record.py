@@ -15,7 +15,9 @@ GENERIC = '#!/bin/sh\necho "{n} $*" >> "$STUB_LOG"\n'
 PYTHON = ('#!/bin/sh\ncase $1 in --version) echo "Python 3.13.1"; exit 0;; esac\n'
           'echo "python3 $*" >> "$STUB_LOG"\n')
 CURL = ('#!/bin/sh\necho "curl $*" >> "$STUB_LOG"\ncase ",$STUB_FAIL," in *,curl,*) exit 22;; esac\n'
-        'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf "exit 0\\n" > "$2"; fi; shift; done\n')
+        'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out=$2; fi; shift; done\n'
+        'case $out in *"/$STUB_TMP/"*) ;; *) echo "refused $out" >> "$STUB_LOG"; exit 23;; esac\n'
+        'printf "exit 0\\n" > "$out"\n')
 MISE_OK = '#!/bin/sh\n[ "$1" = which ] && exit 1\nexit 0\n'  # what the download of mise leaves behind
 
 
@@ -42,6 +44,7 @@ class InstalledRecordTest(unittest.TestCase):
                 self.skipTest(f"no real {name} next to sh")
             self.put(name, f'#!/bin/sh\nexec "{posix(path)}" "$@"\n')
         self.put("id", "#!/bin/sh\necho 1000\n")
+        self.put("ldconfig", '#!/bin/sh\necho "libatomic.so.1 (libc6,x86-64) => /usr/lib/libatomic.so.1"\n')  # a normal Linux
 
     def put(self, name, body):
         p = self.stubs / name
@@ -55,7 +58,7 @@ class InstalledRecordTest(unittest.TestCase):
     def run_sh(self, *args, os_name="Linux", **env):
         e = {
             "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": "/bin/zsh", "SOLIS_OS": os_name,
-            "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
+            "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"), "STUB_TMP": self.tmp.name,
             "SOLIS_HOME": posix(self.tmp / "solis"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
             "SOLIS_BIN": posix(self.tmp / "bin"),
         }

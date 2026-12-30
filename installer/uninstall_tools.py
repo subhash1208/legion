@@ -13,6 +13,9 @@ MISE = {'winget': ['winget', 'uninstall', '--id', 'jdx.mise', '-e'], 'brew': ['b
         'script': ['mise', 'implode']}
 MISE_TOOLS = ['mise', 'unuse', '-g', 'node@26', 'python@3.14']
 CLAUDE_NPM = ['npm', 'uninstall', '-g', '@anthropic-ai/claude-code']
+# Homebrew is shared with other programs, so Solis only points at its own uninstall help.
+HOMEBREW_LEFT = ('Other programs may use it, so Solis leaves it. To remove it yourself, see '
+                 'https://github.com/Homebrew/install#uninstall-homebrew')
 
 
 def _claude_files() -> list[Path]:
@@ -51,6 +54,11 @@ def tools(rec: dict | None, env: Mapping[str, str] | None = None) -> list[tuple[
     if t.get('mise_tools'): out.append(('Node 26 and Python 3.14', _tool('Node 26 and Python 3.14', MISE_TOOLS, after=under)))
     if t.get('mise'): out.append(('mise', _tool('mise', MISE.get(t['mise']), after=under)))
     return out
+
+
+def homebrew_left(rec: dict | None) -> list[str]:
+    """The line that says Homebrew stays, when the setup installed it. It is never offered for removal."""
+    return [f'Left: Homebrew. {HOMEBREW_LEFT}'] if ((rec or {}).get('tools') or {}).get('homebrew') else []
 
 
 def describe(value: list | str) -> list[str]:
