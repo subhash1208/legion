@@ -98,6 +98,16 @@ class SkillsFormat(unittest.TestCase):
                   "that skill's rule in the same change, and say so in one line."):
             self.assertIn(s, core)
 
+    def test_roles_fall_back_to_plugin_agents(self):
+        core = (ROOT / 'rules' / 'core.md').read_text(encoding='utf-8')
+        self.assertIn('Use `solis:<role>` only if `solis-<role>` is not listed; if neither is, stop and report.', core)
+        self.assertIn('If a `solis-<role>` agent is not listed, dispatch `solis:<role>` instead', self.read('run'))
+
+    def test_plan_falls_back_to_plugin_agents(self):
+        text = self.read('plan')
+        self.assertIn('If `solis-<role>` is not listed, use `solis:<role>`.', text)
+        self.assertNotIn('built-in or plugin agents', text)  # the old rule forbade every plugin agent
+
     def test_start_follows_the_spec_order(self):
         text = self.read('start')
         steps = ["Hi, I'm ***", 'And what should I call you?', 'user_name=', 'Pro or Max',

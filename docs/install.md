@@ -208,7 +208,7 @@ When the memory helper is installed (it needs Node 24 or newer), every answer is
 | `solis --version` | Shows which Solis version you have |
 
 Solis writes its agents as `~/.claude/agents/solis-*.md`. It never touches an agent file of yours, and it only sets
-the main model if you have not picked one yourself.
+the main model if you have not picked one yourself. The plugin also lists its agents as `solis:<role>`, so they work before those copies exist.
 
 ## Your first run
 In a project folder, open Claude Code and say `/solis:run fix the typo in the README`. Solis picks a work type (here

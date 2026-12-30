@@ -1,6 +1,6 @@
 """Routing (spec 7.6): writes Solis's agents into <claude home>/agents as solis-<role>.md with the plan's model
-and effort, and sets the main chat's model. Plugin agents are namespaced (solis:x) and cannot be overridden by name,
-so the plugin ships templates only and these copies are the agents (verified 2026-12-03, see docs/hook-rules.md).
+and effort, and sets the main chat's model. The plugin also registers its templates as solis:<role> (plugin.json
+agents); these copies carry the plan's model and effort and come first (see docs/hook-rules.md).
 Safe to run at every session start: it writes only what differs."""
 from __future__ import annotations
 import copy, json, re

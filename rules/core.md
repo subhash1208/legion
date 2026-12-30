@@ -8,7 +8,7 @@ The main chat plans and orchestrates; it does not write code, tests or documents
 - review of a larger code change → `solis-reviewer`
 - documents → `solis-scribe`
 - memory writes → `solis-memory-updater`
-Never substitute `general-purpose`, `Explore`, `Plan` or other agents. If a role is missing, stop and report it.
+Never substitute `general-purpose`, `Explore`, `Plan` or other agents. Use `solis:<role>` only if `solis-<role>` is not listed; if neither is, stop and report.
 
 ## Flow
 0. A big ask (a whole app, a feature with design and tests, a full plan) belongs in `/solis:run`, the conductor. When no run is active and the user asks for one in plain chat, offer once, in one line, for example: "This looks like a full feature. Want me to run it as a Solis run, with stages, tests and approvals?" Start the run only after the user says yes. If they say no, do it with the flow below and do not ask again for that request. When the user types `/solis:run`, it always goes through the engine, however small. The rest of this flow covers small changes. Inside `/solis:run`, inline stages are the exception to the rule above: the main chat writes the stage's artifacts itself.

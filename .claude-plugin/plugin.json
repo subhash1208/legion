@@ -1,8 +1,27 @@
 {
   "name": "solis",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Legion Solis: an agentic crew setup that takes one prompt to production. One prompt. A legion of agents.",
   "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
   "license": "Apache-2.0",
+  "agents": [
+    "./agent-templates/architect.md",
+    "./agent-templates/architecture-reviewer.md",
+    "./agent-templates/aws-platform.md",
+    "./agent-templates/compliance.md",
+    "./agent-templates/composer.md",
+    "./agent-templates/design.md",
+    "./agent-templates/devsecops.md",
+    "./agent-templates/implementer.md",
+    "./agent-templates/memory-updater.md",
+    "./agent-templates/operations.md",
+    "./agent-templates/pipeline-deploy.md",
+    "./agent-templates/product-lead.md",
+    "./agent-templates/product.md",
+    "./agent-templates/researcher.md",
+    "./agent-templates/reviewer.md",
+    "./agent-templates/scribe.md",
+    "./agent-templates/tester.md"
+  ],
   "keywords": ["agents", "sdlc", "lifecycle", "subagents", "skills", "hooks", "safety", "production"]
 }

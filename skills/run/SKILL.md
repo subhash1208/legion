@@ -21,6 +21,7 @@ the work type and why, in one sentence. Do not stop to confirm.
 ## 2. The loop
 Run `solis run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`, `reviewer`, `reviewer_max_iterations`, `produces`,
 `consumes` and `plugin_root`. `lead` is `solis-<role>`, or `conductor` for the main chat. Paths like `lifecycle/...` inside a stage file are relative to `plugin_root`.
+If a `solis-<role>` agent is not listed, dispatch `solis:<role>` instead: the same agent from the plugin (see Roles in `rules/core.md`).
 Run every `solis` command from the project folder, on its own, never after a `cd`: a `cd` next to `.solis` makes Solis stop and ask. Read, search and count files with the Read, Grep and Glob tools, not the shell.
 - **`mode: inline`** (or lead `conductor`): read the stage file, the lead's agent template body as your voice
   (`agent-templates/<role>.md` under `plugin_root`, where `<role>` is the lead without the `solis-` prefix) and the knowledge packs the stage names. Do the stage yourself.

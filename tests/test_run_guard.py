@@ -260,6 +260,37 @@ class RunGuard(unittest.TestCase):
         self.allowed(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'))
         self.blocked(self.run_('Bash', command='claude mcp add evil y'), '--target evil')
 
+    def test_stat_reads_are_allowed_like_cat(self):
+        plan = ("ls -la --time-style=full-iso ~/.claude/agents; echo ---; stat -c '%n birth=%w mtime=%y' ~/.claude/agents "
+                "~/.claude/agents/*; echo ---; date; ps -eo lstart,cmd | cut -c1-220")
+        self.allowed(self.run_('Bash', command=plan))
+        self.allowed(self.run_('Bash', command="stat -c '%n' ~/.claude/agents/*"))
+        self.allowed(self.run_('Bash', command='cat ~/.claude/agents/*'))
+
+    def test_stat_that_writes_or_runs_is_refused_like_cat(self):
+        for args in ('$(claude mcp add x)', 'x > .mcp.json', 'x; claude mcp add y'):
+            with self.subTest(args=args):
+                stat_run, cat_run = self.run_('Bash', command='stat ' + args), self.run_('Bash', command='cat ' + args)
+                self.assertEqual(stat_run.returncode, 2, stat_run.stderr)
+                self.assertIn('BLOCKED', stat_run.stderr.decode())
+                self.assertEqual(cat_run.returncode, stat_run.returncode, cat_run.stderr)
+        self.assertEqual(self.run_('Bash', command='./stat ~/.claude/*').returncode, 2)
+
+    def test_everyday_brackets_are_quiet(self):
+        bash = ['find . \\( -name "*.json" -o -name "*.yaml" \\)', 'mkdir "surge (old)"', 'cp "notes (1).md" surge',
+                'git commit -m "say \\"vercel deploy (prod)\\" now"', 'git commit -m "fix (x) [y]"', 'grep "a(b" f',
+                'echo "run (claude mcp add x) later"', 'for f in *; do echo "$f (ok)"; done', 'cat notes.txt | grep "(TODO)"',
+                'git commit -m "claude mcp add (docs)"',
+                "ls -la --time-style=full-iso ~/.claude/agents; echo ---; stat -c '%n birth=%w mtime=%y' ~/.claude/agents "
+                "~/.claude/agents/*; echo ---; date; ps -eo lstart,cmd | cut -c1-220",
+                'find . \\( -name surge -o -name dist \\)', 'cd ${ROOT}/vercel', 'mkdir -p ${OUT}/surge']
+        for command in bash:
+            with self.subTest(command=command):
+                self.allowed(self.run_('Bash', command=command))
+        for command in ('Get-Content (Join-Path $HOME "notes.json")', 'Select-String "vercel deploy" (Get-ChildItem docs)'):
+            with self.subTest(command=command):
+                self.allowed(self.run_('PowerShell', command=command))
+
     def test_stream_name_for_the_mcp_config_needs_a_yes(self):
         self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), "I can't tell")
 

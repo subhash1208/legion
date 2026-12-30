@@ -267,10 +267,11 @@ Floor design notes:
 Plugin agents are namespaced (`solis:implementer`), so a user agent named `implementer` does **not** replace
 them: both are listed. Checked with `claude -p --plugin-dir <solis> --model haiku` in a throwaway project that held
 `.claude/agents/implementer.md`; the Agent tool listed `implementer` and `solis:implementer` side by side.
-So the plugin ships its agents as `agent-templates/` (not loaded by Claude Code), and `solis apply` writes them to
+So the plugin ships its agents as `agent-templates/`, and `solis apply` writes them to
 `<claude home>/agents/solis-<role>.md` with the plan's `model` and `effort`. Each copy carries a
 `<!-- solis-routed ... -->` marker; only marked files are rewritten or removed, and session start rewrites any copy
 that differs from its template (so an edited tool list is put back).
+From 2026-12-30 (Solis 0.9.4), `plugin.json` also lists the templates in `agents`, so Claude Code registers them as `solis:<role>` as soon as the plugin loads, because the routed copies are written only after session start and a first message could find no agent. Seen on a laptop on 2026-12-30: the agents registered as `solis:<role>`. A cloud thread with only the claude.ai copy of Solis is not tested yet. The plugin's copies use the model and effort in the templates, which match the Pro values in `routing/routing.json`. The routed `solis-<role>` copies stay the first choice.
 
 ## research-write-guard (the researcher agent only)
 Other agents are not limited by it. The researcher's shell tools (Bash, PowerShell,
