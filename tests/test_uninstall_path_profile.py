@@ -1,5 +1,5 @@
 """solis uninstall: the shell profile block stays while Claude Code, Node, Python, the solis command or other programs use its folders."""
-import sys, unittest
+import os, sys, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +10,11 @@ from installer import uninstall_local as local  # noqa: E402
 
 PROFILE = '# solis: mise shims\nexport PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"\n# solis: end mise shims\n'
 LEGACY = PROFILE.replace('# solis:', '# legion:')
+
+
+def brew_block(brew):
+    """The block a run writes when Homebrew's git folder leads the PATH."""
+    return f'# solis: mise shims\nexport PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:{brew.as_posix()}:$PATH"\n# solis: end mise shims\n'
 REMOVED_BLOCK = 'Removed: the Solis block from {}.'
 FOLDERS = 'because other programs in the folders they add are still used.'
 
@@ -91,6 +96,20 @@ class ShellProfile(Sandbox):
         prof = self.profile(f'alias x=1\n{LEGACY}')
         self.assertEqual(local._profile(prof), [REMOVED_BLOCK.format(prof)])
         self.assertEqual(prof.read_text(encoding='utf-8'), 'alias x=1\n')
+
+    @unittest.skipIf(os.name == 'nt', 'the shell profile block is a POSIX profile')
+    def test_block_with_homebrew_folder_kept_while_brew_is_there(self):
+        brew = put(self.tmp / 'brew-bin', 'brew', 'git')
+        prof = self.profile(brew_block(brew))
+        self.assertEqual(local._profile(prof), [kept(prof, FOLDERS)])
+        self.assertEqual(prof.read_text(encoding='utf-8'), brew_block(brew))
+
+    @unittest.skipIf(os.name == 'nt', 'the shell profile block is a POSIX profile')
+    def test_block_with_homebrew_folder_removed_once_brew_folder_is_empty(self):
+        brew = put(self.tmp / 'brew-bin')
+        prof = self.profile(brew_block(brew))
+        self.assertEqual(local._profile(prof), [REMOVED_BLOCK.format(prof)])
+        self.assertEqual(prof.read_text(encoding='utf-8'), '')
 
 
 if __name__ == '__main__':

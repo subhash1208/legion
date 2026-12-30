@@ -27,4 +27,4 @@ Old installs and links still use these, so nothing else may take them:
 
 - If `.claude-plugin/marketplace.json` changed (a new helper version, a new plugin), bring the product list along right after the merge: on an up-to-date `main`, with a clone of `subhash1208/legion-marketplace` next to this folder, run `python tools/product_list.py ../legion-marketplace/.claude-plugin/marketplace.json`, look at the difference, and commit it there. A new Solis version alone needs nothing there.
 - Repeat the claude.ai step in item 11, so the `solis` plugin there is current.
-- Change the first line of the cloud setup script to the new version, for example `# Solis 0.9.4`, so cloud environments install it. See [cloud.md](cloud.md#update-solis-in-the-cloud).
+- Change the first line of the cloud setup script to the new version, for example `# Solis 0.10.0`, so cloud environments install it. See [cloud.md](cloud.md#update-solis-in-the-cloud).

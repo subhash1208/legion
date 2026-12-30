@@ -13,7 +13,7 @@ from .mcp import load_servers
 from .paths import claude_home, solis_home
 from .runner import Runner
 from .uninstall_local import Part, _is_solis_home, home_part, path_part, solis_folders
-from .uninstall_tools import describe, run_tool, tools
+from .uninstall_tools import describe, homebrew_left, run_tool, tools
 
 OLD_RULES = ['Edit(~/.legion/security.json)', 'Edit(~/.legion/python)']  # the safety rules Legion 0.8 wrote into settings.json
 
@@ -222,7 +222,8 @@ def uninstall(env, stdin, *, all_: bool, dry_run: bool, run: Runner, ask, confir
     rec = receipt.read(solis_home(env))
     parts, left = build(env, run)
     tool_list = tools(rec, env)
-    if not parts and not tool_list:
+    brew = homebrew_left(rec)
+    if not parts and not tool_list and not brew:
         print(NOTHING)
         return 0
     names = ', '.join(n for n, _ in tool_list)
@@ -230,10 +231,10 @@ def uninstall(env, stdin, *, all_: bool, dry_run: bool, run: Runner, ask, confir
     print(HEAD)
     print()
     for n, label in enumerate(labels, 1): print(f'  {n}. {label}')
-    if left:
+    if brew or left:
         print()
-        for line in left: print(line)
-        print(LEFT_HINT)
+        for line in brew + left: print(line)
+        if left: print(LEFT_HINT)
     print()
     print(CLOSE)
     if dry_run:

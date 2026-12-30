@@ -17,6 +17,8 @@ plugins, safety rules, security mode):
 - Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
 - macOS, Linux, WSL2: `sh install.sh`
 
+On a Mac without Homebrew, the installer asks first and then installs it with Homebrew's own installer. Homebrew's installer no longer works on Intel Macs; on those, the installer says what to install by hand. See [docs/install.md](docs/install.md).
+
 Or add only the plugin from Claude Code. (A marketplace is the list of plugins Claude Code installs from.) This needs Python 3.9 or newer already installed; without it Solis's safety
 checks block actions and the plugin is no use:
 

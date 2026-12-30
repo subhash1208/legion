@@ -25,7 +25,9 @@ PYTHON = (
 )
 CURL = (
     '#!/bin/sh\necho "curl $*" >> "$STUB_LOG"\ncase ",$STUB_FAIL," in *,curl,*) exit 22;; esac\n'
-    'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf "exit 0\\n" > "$2"; fi; shift; done\n'
+    'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out=$2; fi; shift; done\n'
+    'case $out in *"/$STUB_TMP/"*) ;; *) echo "refused $out" >> "$STUB_LOG"; exit 23;; esac\n'
+    'printf "exit 0\\n" > "$out"\n'
 )
 MISE = '#!/bin/sh\n[ "$1" = which ] && exit 1\n' + GENERIC.split("\n", 1)[1].replace("{n}", "mise")
 ID = "#!/bin/sh\necho 1000\n"
@@ -72,7 +74,7 @@ class BootstrapTest(unittest.TestCase):
     def run_sh(self, *args, os_name="Darwin", shell="/bin/zsh", script=SCRIPT, **env):
         e = {
             "PATH": str(self.stubs), "HOME": posix(self.home), "SHELL": shell,
-            "SOLIS_OS": os_name, "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"),
+            "SOLIS_OS": os_name, "STUB_LOG": posix(self.log), "TMPDIR": posix(self.tmp / "t"), "STUB_TMP": self.tmp.name,
             "SOLIS_HOME": posix(self.tmp / "solis"), "CLAUDE_CONFIG_DIR": posix(self.tmp / "claude"),
             "SOLIS_BIN": posix(self.tmp / "bin"),
         }
@@ -276,6 +278,7 @@ class BootstrapTest(unittest.TestCase):
                 self.assertIn("Claude Code", out)
                 self.assertNotIn("skip that", out)
                 self.assertNotIn("log out and in again once", out)
+                self.assertIn("Fish does not read the lines Solis adds. Run this once: fish_add_path ~/.local/share/mise/shims ~/.local/bin", out)
 
     def test_claude_install_is_download_then_run(self):
         self.present("git", "mise", "python3", "curl", "bash", "npm")
