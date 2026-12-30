@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brew_support import GENERIC, SH, BrewSandbox, sh_path  # noqa: E402
 
 FISH_LOCAL = "Fish does not read the lines Solis adds. Run this once: fish_add_path ~/.local/share/mise/shims ~/.local/bin"
-SUDO = "Run this again without sudo. Solis asks for your password itself when it needs it."
+SUDO = "Run this from your normal account, without sudo. Solis asks for your password itself when it needs it."
 
 
 @unittest.skipUnless(SH, "needs sh")

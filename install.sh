@@ -121,6 +121,34 @@ git_ok() {
   apple_tools
 }
 
+# libatomic.so.1: Node 26 loads it, and a bare Debian or Ubuntu lacks it. ldconfig may sit in /sbin, off a normal user's PATH.
+has_libatomic() {
+  l=$(ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null)
+  case $l in *libatomic.so.1*) return 0 ;; esac
+  return 1
+}
+
+# A bare Debian or Ubuntu has empty package lists: apt refreshes once per run, before the first install.
+pkg_refresh() {
+  [ "$PM" = apt-get ] && [ -z "$REFRESHED" ] || return 0
+  REFRESHED=1
+  # one broken extra source fails the refresh, but the packages below may still install
+  # shellcheck disable=SC2086
+  run $SUDO apt-get update || say "The package list was not fully refreshed. I am going on with what is there."
+}
+
+# pkg_install <package...>: the system package manager. Pacman is left alone: a refresh without an upgrade is unsafe there.
+# shellcheck disable=SC2086
+pkg_install() {
+  pkg_refresh
+  case $PM in
+    apt-get) run $SUDO apt-get install -y "$@" ;;
+    dnf) run $SUDO dnf install -y "$@" ;;
+    pacman) run $SUDO pacman -S --noconfirm "$@" ;;
+    zypper) run $SUDO zypper install -y "$@" ;;
+  esac
+}
+
 brew_explain() {
   wait=
   [ -t 0 ] && wait="Homebrew waits for you to press Return. "
@@ -163,7 +191,7 @@ if [ -n "$CLOUD" ]; then handover "$@"; fi
 
 # sudo from a normal account would install into root's home, and Claude's installer refuses that.
 if [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ]; then
-  die "Run this again without sudo. Solis asks for your password itself when it needs it."
+  die "Run this from your normal account, without sudo. Solis asks for your password itself when it needs it."
 fi
 
 # ---- 0. what is missing ----
@@ -180,10 +208,15 @@ else
     if have "$p"; then PM=$p; break; fi
   done
 fi
+REFRESHED=
 MISSING=
 git_ok || MISSING="$MISSING git"
 have mise || MISSING="$MISSING mise"
 have claude || MISSING="$MISSING claude"
+if [ "$OS" != Darwin ]; then  # a bare Linux may lack curl (the installers need it) and libatomic (Node 26 needs it)
+  if ! have "$DL" && { ! have claude || { ! have mise && ! have apt && ! have dnf; }; }; then MISSING="$MISSING curl"; fi
+  if [ -n "$PM" ] && [ "$PM" != pacman ] && ! mise_ready && ! has_libatomic; then MISSING="$MISSING libatomic"; fi
+fi
 BREW=
 if [ "$OS" = Darwin ] && ! have brew; then
   case $MISSING in *git*|*mise*) BREW=1 ;; esac
@@ -191,6 +224,12 @@ fi
 if [ -n "$BREW" ]; then
   check_mac
   [ "$(id -u)" != 0 ] || die "Homebrew will not install when run as administrator. Run this again without sudo."
+fi
+
+if [ -z "$PM" ]; then
+  by_hand=
+  for w in git curl; do case $MISSING in *"$w"*) by_hand="$by_hand $w" ;; esac; done
+  [ -z "$by_hand" ] || die "no known package manager (apt-get, dnf, pacman, zypper). Install these by hand, then run this again:$by_hand"
 fi
 
 if [ -n "$MISSING" ] && [ -z "$DRY" ]; then
@@ -201,6 +240,9 @@ if [ -n "$MISSING" ] && [ -z "$DRY" ]; then
         brew_explain
         printf 'Install Homebrew too? [y/N] '
       else
+        if [ "$PM" = apt-get ] && [ "$MISSING" != " claude" ]; then  # Claude alone does not come through apt
+          say "apt installs the system packages, with the small helpers they need. It may ask for your password."
+        fi
         printf 'Install these now? [y/N] '
       fi
       read -r ans
@@ -215,9 +257,6 @@ if [ -n "$MISSING" ] && [ -z "$DRY" ]; then
       exit 1
     fi
   fi
-fi
-if [ -z "$PM" ]; then
-  case $MISSING in *git*) die "no known package manager (apt-get, dnf, pacman, zypper) to install git." ;; esac
 fi
 
 say "Getting ready"
@@ -237,16 +276,25 @@ if [ -n "$BREW" ]; then
   [ -n "$DRY" ] || set -- "$@" --installed "homebrew=script"
 fi
 
+# ---- 0c. curl and libatomic (Linux only, when needed) ----
+PKGS=
+case $MISSING in *curl*) if [ "$PM" = apt-get ]; then PKGS="curl ca-certificates"; else PKGS=curl; fi ;; esac
+case $MISSING in *libatomic*) case $PM in apt-get|zypper) PKGS="$PKGS libatomic1" ;; dnf) PKGS="$PKGS libatomic" ;; esac ;; esac
+if [ -n "$PKGS" ]; then
+  case $MISSING in *curl*) say "I need curl to download the installers." ;; esac
+  case $MISSING in *libatomic*) say "I need libatomic because Node 26 loads it on this Linux." ;; esac
+  # shellcheck disable=SC2086
+  pkg_install $PKGS || die "the system packages did not install ($PKGS). Install them by hand, or ask the person who manages this computer, then run this again."
+  case $MISSING in *curl*) [ -n "$DRY" ] || have "$DL" || die "curl is still not found. Open a new terminal and run this again." ;; esac
+fi
+
 # ---- 1. git ----
 if ! git_ok; then
   say "I need Git because Solis and Claude Code use it to fetch plugins and track your work."
   case $PM in
     brew) if [ -n "$DRY" ]; then say "would run: brew install git${BREW:+, if git is still missing}"; else brew install git && brew_path; fi ;;
-    apt-get) run $SUDO apt-get install -y git ;;
-    dnf) run $SUDO dnf install -y git ;;
-    pacman) run $SUDO pacman -S --noconfirm git ;;
-    zypper) run $SUDO zypper install -y git ;;
-  esac || die "git did not install. Install git yourself, then run this again."
+    *) pkg_install git ;;
+  esac || die "git did not install. Install git yourself, or ask the person who manages this computer, then run this again."
   if [ -z "$DRY" ] && ! git_ok; then die "git is still not found. Open a new terminal and run this again."; fi
   [ -n "$DRY" ] || set -- "$@" --installed "git=$PM"
 fi
@@ -258,7 +306,9 @@ if ! have mise; then
     run brew install mise || die "mise did not install through Homebrew. Install it from https://mise.jdx.dev/installing-mise.html, then run this again."
     HOW_MISE=brew
   elif have apt; then
-    run $SUDO apt install -y extrepo && run $SUDO extrepo enable mise && run $SUDO apt update \
+    pkg_refresh
+    # as in pkg_refresh, a failed update alone does not stop: without mise in the list the install below fails and says so
+    run $SUDO apt install -y extrepo && run $SUDO extrepo enable mise && { run $SUDO apt update || :; } \
       && run $SUDO apt install -y mise || die "mise did not install through the package repository."
     HOW_MISE=apt
   elif have dnf; then

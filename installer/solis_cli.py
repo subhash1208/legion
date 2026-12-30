@@ -36,14 +36,12 @@ def from_claude(env, stdin) -> bool:
 
 def ask(question: str) -> str:
     """Ask on the terminal device itself, not stdin, so piped input cannot answer. No terminal gives ''."""
+    # Two handles: one terminal device cannot be opened 'r+' on Linux and macOS (Python raises "not seekable").
+    out_name, in_name = ('CONOUT$', 'CONIN$') if os.name == 'nt' else ('/dev/tty', '/dev/tty')
     try:
-        if os.name == 'nt':
-            with open('CONOUT$', 'w', encoding='utf-8') as out, open('CONIN$', encoding='utf-8') as inp:
-                out.write(question); out.flush()
-                return inp.readline().strip()
-        with open('/dev/tty', 'r+', encoding='utf-8') as tty:
-            tty.write(question); tty.flush()
-            return tty.readline().strip()
+        with open(out_name, 'w', encoding='utf-8') as out, open(in_name, encoding='utf-8') as inp:
+            out.write(question); out.flush()
+            return inp.readline().strip()
     except OSError:
         return ''
 

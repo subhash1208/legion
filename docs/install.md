@@ -20,10 +20,10 @@ you already have Python 3.9 or newer. It does not remove your own Python or Node
 security fixes. The two extra helpers (memory and step-by-step thinking) need Node 24 or newer; without it the
 installer skips them with a plain note and carries on.
 
-You do not need administrator rights for the tools mise installs (more on mise below). On Linux there are two
-exceptions, both run with sudo (administrator rights): when Git is missing, the installer installs it with your package
-manager; and when mise is not installed, the installer enables the mise package repository, through `extrepo` on Debian
-or Ubuntu and the jdxcode/mise COPR repository on Fedora. On a Mac, Homebrew is the exception: it needs an administrator account.
+You do not need administrator rights for the tools mise installs (more on mise below). On Linux there are several
+exceptions, all run with sudo (administrator rights): when Git, curl or libatomic is missing, the installer installs it with your package
+manager (on Debian and Ubuntu it first refreshes the package list, and curl comes with ca-certificates); and when mise is not installed, the installer enables the mise package repository, through `extrepo` on Debian
+or Ubuntu and the jdxcode/mise COPR repository on Fedora. Uninstall leaves curl and libatomic, since other programs share them. On a Mac, Homebrew is the exception: it needs an administrator account.
 
 On a Mac without Homebrew, when Git or mise is missing, the installer first explains Homebrew and asks "Install Homebrew too?". A yes runs Homebrew's own installer, which needs an administrator account, may ask for your Mac password and installs Apple's command line tools. A no installs nothing and shows the command to run yourself. Homebrew's installer no longer works on Intel Macs: on one without Homebrew, the installer stops before installing anything and tells you to install Git with `xcode-select --install` and mise from [mise's install page](https://mise.jdx.dev/installing-mise.html). An Intel Mac that already has Homebrew keeps working as before. If Terminal runs in Intel mode (Rosetta) on an Apple Silicon Mac, the installer stops and says how to turn Rosetta off for Terminal. Uninstall never removes Homebrew. If the installer put it there, uninstall says it was left and links to [Homebrew's uninstall help](https://github.com/Homebrew/install#uninstall-homebrew).
 

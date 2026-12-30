@@ -53,6 +53,7 @@ class BootstrapTest(unittest.TestCase):
                 self.skipTest(f"no real {name} next to sh")
             self.put(name, f'#!/bin/sh\nexec "{posix(path)}" "$@"\n')
         self.put("id", ID)
+        self.put("ldconfig", '#!/bin/sh\necho "libatomic.so.1 (libc6,x86-64) => /usr/lib/libatomic.so.1"\n')  # a normal Linux
         self.put("sh", GENERIC.format(n="sh"))
 
     def put(self, name, body):

@@ -44,6 +44,7 @@ class InstalledRecordTest(unittest.TestCase):
                 self.skipTest(f"no real {name} next to sh")
             self.put(name, f'#!/bin/sh\nexec "{posix(path)}" "$@"\n')
         self.put("id", "#!/bin/sh\necho 1000\n")
+        self.put("ldconfig", '#!/bin/sh\necho "libatomic.so.1 (libc6,x86-64) => /usr/lib/libatomic.so.1"\n')  # a normal Linux
 
     def put(self, name, body):
         p = self.stubs / name

@@ -7,6 +7,8 @@
 - On Mac and Linux, Claude Code's own installer now really runs. Before, its download failed and Solis used npm.
 - In fish, the installer prints the one command to run, because fish does not read the lines Solis adds to a profile.
 - Run with `sudo` from a normal account, the installer stops at once and asks you to run it again without sudo: Solis asks for your password itself when it needs it.
+- On Mac and Linux, uninstall and loosening security now ask their questions. Before, they always stopped with nothing changed.
+- Works on a bare Debian, with no Git, curl, Node or Python: the installer refreshes apt's package list and installs curl and libatomic when they are missing. Ubuntu gets the same steps.
 - Uninstall never removes Homebrew. If the installer put it there, uninstall says it was left and links to Homebrew's uninstall help.
 
 ## 0.9.4
