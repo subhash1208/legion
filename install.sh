@@ -367,8 +367,7 @@ case ${SHELL:-} in
     case ":$START_PATH:" in
       *":$HOME/.local/share/mise/shims:"*) ;;
       *)
-        fish_dirs="~/.local/share/mise/shims ~/.local/bin${GIT_DIR:+ $GIT_DIR}"
-        say "Fish does not read the lines Solis adds. Run this once: fish_add_path $fish_dirs" ;;
+        say "Fish does not read the lines Solis adds. Run this once: fish_add_path ~/.local/share/mise/shims ~/.local/bin${GIT_DIR:+ $GIT_DIR}" ;;
     esac ;;
 esac
 
