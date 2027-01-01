@@ -11,6 +11,7 @@ CONFIG = json.loads((HOOKS / 'hooks.json').read_text(encoding='utf-8'))
 DATA = Path(__file__).parent / 'data' / 'harmless_commands.json'
 CALLS = json.loads(DATA.read_text(encoding='utf-8'))
 GUARD = re.compile(r'run\.sh" ([a-z-]+)')
+WINDOWS_ONLY = re.compile(r'(?:cd|Set-Location) [A-Z]:|\.\./temp/app')
 
 
 def guards_for(tool):
@@ -44,9 +45,9 @@ def cwd_of(call):
 
 
 def jobs_for(indexes):
-    """(call index, guard) pairs; the `../temp/app` call names two folders on Windows only, so other systems skip it."""
+    """(call index, guard) pairs; a call that moves to a drive (`cd D:/x`) or names `../temp/app` fits Windows only."""
     return [(i, name) for i in indexes for name in guards_for(CALLS[i]['tool'])
-            if os.name == 'nt' or '../temp/app' not in json.dumps(CALLS[i])]
+            if os.name == 'nt' or not WINDOWS_ONLY.search(json.dumps(CALLS[i]))]
 
 
 class HarmlessCommands(unittest.TestCase):
