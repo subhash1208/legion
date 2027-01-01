@@ -87,6 +87,11 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 - When an external call fails (timeout, refused connection, bad response), return a clear error instead of crashing; never retry on 401 or 403.
 - IF a process-scoped singleton is unavoidable, it needs: bounded size; a lock matching the concurrency model, never held across an `await`; an explicit reset function wired into config refresh; and a test asserting reset clears it (request it from tester in the handoff). A single atomic get/set needs no lock; any check-then-act or read-modify-write does.
 
+# App Checks
+- Inside a run, build against the plan's `## Checks`. For an app with a screen or saved data, the traps list the stage names (`app-traps.md`) applies too.
+- Before the first hand-over of an app with a screen, do the browser check in code-generation Step 4 and report what you saw. After a page fix, the tester repeats it, not you.
+- If the page cannot be opened, say so in the handoff. Never claim a browser check that did not run.
+
 # Tests (owned by tester)
 - You write production code only. You do NOT create or edit test files (`tests/`, `test_*.py`, `*.spec.*`, `*.test.*`); tester owns all of them.
 - You MUST run the existing relevant suite and keep it GREEN.

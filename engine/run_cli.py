@@ -1,5 +1,5 @@
 """`solis run`: the run state and the commands the lifecycle stage files call. Exit codes: 0 done, 1 refused,
-2 bad input, 3 broken state. next, skip, wait, continue and reopen never mark a stage done."""
+2 bad input, 3 broken state. next, skip, wait, continue, review and reopen never mark a stage done."""
 import datetime, json, os, re, shutil, sys
 from pathlib import Path
 
@@ -9,6 +9,7 @@ from installer import paths, profile
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 MAX_THEN = 2000
+REOPEN_MAX = 3  # send-backs per stage before the user is asked
 BUSY = ('running', 'waiting', 'paused')
 HELPER_WAIT = 'a helper agent to report'
 NO_RUN = 'There is no run in progress. Start one with: solis run start --work-type NAME --request "TEXT"'
@@ -25,11 +26,13 @@ def parser():
     sub.add_parser('work-types', help='list the work types')
     n = sub.add_parser('next', help='make the next stage active and show it')
     n.add_argument('--json', action='store_true')
-    k = sub.add_parser('skip', help='skip a conditional stage')
-    k.add_argument('slug')
+    k = sub.add_parser('skip', help='skip conditional stages')
+    k.add_argument('slugs', nargs='+')
     k.add_argument('--reason', required=True)
     d = sub.add_parser('done', help='mark the active stage done, after the gate checks its outputs')
     d.add_argument('slug')
+    rv = sub.add_parser('review', help='count a review round of the active stage')
+    rv.add_argument('slug')
     w = sub.add_parser('wait', help='wait for an answer from the user, or for a helper agent')
     w.add_argument('question', nargs='?', default='')
     w.add_argument('--helper', action='store_true', help='wait for a helper agent that runs in the background')
@@ -105,7 +108,8 @@ def start(project, args, root) -> int:
         'schema': state.SCHEMA, 'run_id': f'{today}-{n}', 'request': args.request, 'work_type': args.work_type,
         'then_request': args.then or None,
         'status': 'running', 'waiting_for': None,
-        'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None} for s in order],
+        'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None, 'reviews': 0, 'reopens': 0}
+                   for s in order],
         'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None,
         'stuck_reason': None, 'started_at': state.now()})
     print(f'Started a {args.work_type} run with {len(order)} stages. Next: solis run next')
@@ -136,8 +140,14 @@ def _artifact_path(project, stages, artifact):
             return f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(artifact)}'
 
 
+def _reviewed(run, stage, root) -> bool:
+    """True when the stage has a reviewer in this run: the work type may drop it (no_review)."""
+    return bool(stage.reviewer) and stage.slug not in graph.no_review(graph.load_work_types(root), run.get('work_type'))
+
+
 def describe(project, run, slug, stages, root) -> dict:
     s = stages[slug]
+    reviewed = _reviewed(run, s, root)
     produces = [{'artifact': a, 'path': f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(a)}'}
                 for a in s.produces]
     consumes = []
@@ -148,8 +158,9 @@ def describe(project, run, slug, stages, root) -> dict:
             consumes.append({'artifact': name, 'path': rel})
     lead = s.lead or 'conductor'
     return {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
-            'lead': lead if lead == 'conductor' else f'solis-{lead}', 'mode': s.mode, 'reviewer': s.reviewer,
-            'reviewer_max_iterations': s.reviewer_max_iterations,
+            'lead': lead if lead == 'conductor' else f'solis-{lead}', 'mode': s.mode,
+            'reviewer': s.reviewer if reviewed else None,
+            'reviewer_max_iterations': s.reviewer_max_iterations if reviewed else None,
             'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
 
 
@@ -202,25 +213,60 @@ def next_stage(project, run, as_json, root) -> int:
     return 0
 
 
-def skip(project, run, args, root) -> int:
-    stage = _find(run, args.slug)
+def _skip_problem(run, slug, stages):
+    """(exit code, line) when the stage cannot be skipped now, else None."""
+    stage = _find(run, slug)
     if stage is None:
-        print(f'There is no stage "{args.slug}" in this run.')
-        return 2
+        return 2, f'There is no stage "{slug}" in this run.'
     if stage['status'] not in ('pending', 'active'):
-        print(f'The stage {args.slug} is already {stage["status"]}.')
-        return 1
-    found = graph.load_stages(root).get(args.slug)
+        return 1, f'The stage {slug} is already {stage["status"]}.'
+    found = stages.get(slug)
     if not found or found.execution != 'CONDITIONAL':
-        print(f'The stage {args.slug} always runs and cannot be skipped.')
-        return 1
-    stage['status'], stage['reason'] = 'skipped', args.reason
-    if run['current'] == args.slug:
-        run['current'] = None
+        return 1, f'The stage {slug} always runs and cannot be skipped.'
+    return None
+
+
+def skip(project, run, args, root) -> int:
+    stages = graph.load_stages(root)
+    slugs = list(dict.fromkeys(args.slugs))
+    for slug in slugs:  # all or none: the first refusal changes nothing
+        bad = _skip_problem(run, slug, stages)
+        if bad:
+            print(bad[1])
+            return bad[0]
+    for slug in slugs:
+        _find(run, slug).update(status='skipped', reason=args.reason)
+        if run['current'] == slug:
+            run['current'] = None
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
         run.update(status='running', nudges=0, stuck_reason=None)
     state.save(project, run)
-    print(f'Skipped {args.slug}: {args.reason}')
+    for slug in slugs:
+        print(f'Skipped {slug}: {args.reason}')
+    return 0
+
+
+def review(project, run, slug, root) -> int:
+    stage = _find(run, slug)
+    if stage is None:
+        print(f'There is no stage "{slug}" in this run.')
+        return 2
+    if stage['status'] != 'active':
+        print(f'The stage {slug} is {stage["status"]}, and reviews are counted only for the active stage. '
+              'Run: solis run next')
+        return 1
+    found = graph.load_stages(root)[slug]
+    if not _reviewed(run, found, root):
+        print(f'The stage {slug} has no reviewer in this run, so there is no review to count.')
+        return 1
+    used, limit = stage.get('reviews', 0), found.reviewer_max_iterations
+    if used >= limit:  # changes nothing: the stage goes on with what is open listed
+        print(f'The review limit for {slug} is used up ({limit} rounds): stop reviewing, fix what is clear, list what '
+              f'is still open in the stage summary, then run: solis run done {slug}')
+        return 1
+    stage['reviews'] = used + 1
+    state.save(project, run)
+    print(f'Review round {used + 1} of {limit} for {slug}.')
     return 0
 
 
@@ -240,6 +286,7 @@ def done(project, run, args, root, env) -> int:
             print(f'- {p}')
         return 1
     stage['status'] = 'done'
+    _clear_marks(run)
     run.update(current=None, nudges=0)
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
         run.update(status='running', nudges=0, stuck_reason=None)
@@ -264,6 +311,10 @@ def wait(project, run, question, helper=False) -> int:
     elif not question:
         print('Name the question for the user: solis run wait "<question>". For a helper agent: solis run wait --helper')
         return 2
+    if not helper:  # the refused send-backs are now put to the user; their answer grants one more each
+        for s in run['stages']:
+            if s.get('reopen_asked'):
+                s['reopen_put'] = True
     run['status'], run['waiting_for'] = 'waiting', question
     state.save(project, run)
     if helper:
@@ -290,10 +341,23 @@ def resume(project, run) -> int:
     if run['status'] not in ('waiting', 'paused', 'stuck'):
         print(f'The run is {run["status"]}, so there is nothing to continue.')
         return 1
+    # a wait with a question sets reopen_put; a done, reopen, helper wait or stop never does, so only that answer grants
+    answered = run['status'] == 'waiting' and run['waiting_for'] not in (None, HELPER_WAIT)
+    for s in run['stages']:
+        if answered and s.pop('reopen_put', False):  # else the marks wait for the answer
+            s.pop('reopen_asked', None)
+            s['reopen_limit'] = s.get('reopen_limit', REOPEN_MAX) + 1
     run.update(status='running', waiting_for=None, nudges=0, paused=None, stuck_reason=None)
     state.save(project, run)
     print('Carrying on. Next: solis run next')
     return 0
+
+
+def _clear_marks(run) -> None:
+    """Drop the send-back marks: a later question or continue must not grant a send-back the user never answered."""
+    for s in run['stages']:
+        s.pop('reopen_asked', None)
+        s.pop('reopen_put', None)
 
 
 def reopen(project, run, args) -> int:
@@ -304,11 +368,21 @@ def reopen(project, run, args) -> int:
     if stage['status'] != 'done':
         print(f'The stage {args.slug} is {stage["status"]}, and only a finished stage can be reopened.')
         return 1
+    limit = stage.get('reopen_limit', REOPEN_MAX)
+    if stage.get('reopens', 0) >= limit:
+        stage['reopen_asked'] = True  # `reopen_put` follows once `solis run wait "<question>"` asks the user
+        state.save(project, run)
+        print(f'The stage {args.slug} has been sent back {limit} times already. Ask the user what to do with: '
+              'solis run wait "<question>"; when they answer, run: solis run continue, and reopen again only on a yes')
+        return 1
+    stage['reopens'] = stage.get('reopens', 0) + 1
     later = False
     for s in run['stages']:
         later = later or s is stage
         if later and s['status'] != 'skipped' or s['status'] == 'active':
             s['status'] = 'pending'
+            s['reviews'] = 0  # rebuilt work gets its own review rounds
+    _clear_marks(run)
     stage['reason'] = args.reason
     dropped = {s['slug'] for s in run['stages'][run['stages'].index(stage):]}  # a second pass asks again
     run['approvals'] = [a for a in run['approvals'] if not isinstance(a, dict) or a.get('stage') not in dropped]
@@ -404,6 +478,8 @@ def main(argv, *, env=None, root=None) -> int:
             return skip(project, run, args, root)
         if args.cmd == 'done':
             return done(project, run, args, root, env)
+        if args.cmd == 'review':
+            return review(project, run, args.slug, root)
         if args.cmd == 'wait':
             return wait(project, run, args.question, args.helper)
         if args.cmd == 'pause':

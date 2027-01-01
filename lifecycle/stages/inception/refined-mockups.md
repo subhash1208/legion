@@ -87,7 +87,7 @@ For a non-UI project, write the API developer experience specification in `mocku
 
 ### Step 4: Review
 
-The reviewer (`solis-product-lead`) checks the artifacts, at most twice. Fix what it finds.
+The reviewer (`solis-product-lead`) checks the artifacts. Each round starts with `solis run review refined-mockups`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

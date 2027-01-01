@@ -84,7 +84,7 @@ Where a required field is unknown, write "Unknown (open question)" and list it u
 
 ### Step 5: Review
 
-The reviewer (`solis-product-lead`) checks the two artifacts for gaps and unsupported claims, at most twice. Fix what it finds.
+The reviewer (`solis-product-lead`) checks the two artifacts for gaps and unsupported claims. Each round starts with `solis run review intent-capture`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

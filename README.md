@@ -102,7 +102,7 @@ the run pauses; say continue later and it picks up where it was. If Claude stops
 to work, and after 3 tries with no progress the run is marked stuck and you are told.
 
 Check on it any time with `solis run status`. Other commands: `solis run start`, `work-types`, `next`, `done`, `skip`,
-`wait`, `continue`, `pause`, `reopen`, `approve`. The run file `.solis/state.yaml` is never edited by hand; a guard blocks it.
+`wait`, `continue`, `pause`, `review`, `reopen`, `approve`. The run file `.solis/state.yaml` is never edited by hand; a guard blocks it.
 
 ## What Solis changes on your computer
 - **Claude settings** (`settings.json` in your Claude folder): safety rules, the helper setting (`CLAUDE_CODE_FORK_SUBAGENT`, so helpers finish before Claude carries on), your security mode, and the main model and effort once you pick a plan. Solis keeps a backup copy first.

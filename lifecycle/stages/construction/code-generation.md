@@ -58,7 +58,7 @@ outputs: application code in the project, plus code-generation-plan.md, unit-tes
 <!-- import-hash: 11e4b184435ffde8b829b43b0553102c82c2027f -->
 # Code Generation
 
-Lead: `implementer`, reviewed by `solis-reviewer`. Plan the build, then write the production code. This stage runs as a subagent: you write the plan and the production code, and you never dispatch other agents or edit test files. The conductor dispatches `solis-tester` to write the test files, before you for test-first methodologies and after you for test-after, and dispatches `solis-reviewer` once the Step 5 files exist.
+Lead: `implementer`, reviewed by `solis-reviewer`. Plan the build, then write the production code. This stage runs as a subagent: you write the plan and the production code, and you never dispatch other agents or edit test files. The conductor dispatches `solis-tester` to write the test files, before you for test-first methodologies; for test-after, it dispatches `solis-tester` beside `solis-reviewer` once the Step 5 files exist.
 
 Construction runs once for the whole project. If the work has units of work, build them one after another inside this stage, with a section per unit in each artifact.
 
@@ -82,6 +82,7 @@ Read, when they exist:
 - `.solis/inception/contract-design/contract-summary.md`
 - `.solis/inception/units-generation/unit-of-work.md` and `unit-of-work-story-map.md`
 - `.solis/inception/requirements-analysis/requirements.md`
+- `lifecycle/knowledge/implementer/app-traps.md`, for an app with a screen or saved data, at every depth
 
 Smaller work types (bugfix, poc, refactor, security-patch, infra, express) skip Units Generation and the design stages by design. When those inputs are absent, scope the work from the requirements and the project; on brownfield also use `.solis/inception/reverse-engineering/`. Never invent the content of a missing artifact.
 
@@ -97,12 +98,14 @@ Write `.solis/construction/code-generation/code-generation-plan.md` with a check
 - documentation (inline and API)
 - deployment artifacts (Dockerfiles, infrastructure-as-code)
 
+Put `## Checks` in the plan after the Summary and before the steps, and add it to an approved plan from before this version if it lacks one. One line per user action, in the order a user meets them, with each `app-traps.md` line that applies folded into the action it affects. Builder, tester and reviewer all check against this one list. A small app (the `express` work type, or Minimal depth) gets at most 15 lines.
+
 **Name every data-model element.** A step that creates or changes an object, entity, table, field or column names each one, with the requirement, acceptance criterion, business rule or design element that asks for it; a key, index or created or updated time that the element needs shares its reason. "Schema changes" with no names is not a plan step. An element that nothing upstream asks for goes under `## Assumptions`, one line each, naming the step that adds it and why the work needs it, and the Summary gets an `Adds:` line. A plan that adds no such element has no `Adds:` line.
 
 When the deliverable is infrastructure-as-code (always in the `infra` work type), this stage writes it, from `infrastructure-specification.md` and `monitoring-design.md`. Its tests are the checks the tooling offers (assertion tests, `terraform test`, policy-as-code rules). Static checks (format and validate, synth, lint) are build steps that Build and Test runs. If the language has no line-coverage tool, say so in the plan rather than reporting a figure.
 
 **Test files are required in the plan.** Scale them with the depth chosen in Requirements Analysis:
-- **Minimal**: one test per requirement and a happy-path test per component. A bugfix or security-patch gets a targeted regression test at the narrowest level that reproduces the defect.
+- **Minimal** (always for `express`): each `## Checks` line tested once, one test per requirement, and no more test lines than about 1x the production code. A bugfix or security-patch gets a targeted regression test at the narrowest level that reproduces the defect.
 - **Standard**: 5 to 8 unit tests per component, plus integration test stubs at key boundaries.
 - **Comprehensive**: 10 to 15 tests per component across unit, integration and end-to-end.
 
@@ -112,6 +115,7 @@ Add the work type's floor on top: `mvp`, `enterprise`, `feature` and `infra` als
 
 **Testing Contract.** Put a `## Testing Contract` section in the plan that states, in one place:
 - the methodology and order, taken from the user's testing rules in `.solis/memory/project.md` and the team practices in `.solis/inception/practices-discovery/` if they exist, otherwise test-after
+- the depth: Minimal, Standard or Comprehensive (always Minimal for `express`)
 - the exact unit-scoped command to run the tests
 - the coverage floor and where it is checked
 - the line "Run the selected tests in CI before merge." only when the plan runs CI Pipeline
@@ -121,7 +125,7 @@ Order the plan steps by the methodology:
 - **BDD**: executable scenarios first for each observable feature slice, implement the slice across every layer, run the scenarios green, then refactor.
 - **ATDD**: acceptance tests first for the whole feature, implement against them, run them green, then refactor.
 - **Mixed**: keep the exact ordering the rules state.
-- **Test-after**: for each layer, you implement it, then the tester writes and runs its tests.
+- **Test-after**: implement every layer; the tester then writes and runs the tests once (Step 6).
 
 Test-runner readiness comes before the first executable test step: on a new project, bootstrap the minimal runner, configuration and dependency; on brownfield, verify the command first. A Red or Green step is invalid if no runnable command exists. Number the steps. Keep dependency order, deviating only when the architecture requires it.
 
@@ -150,12 +154,15 @@ Anything that spends money or deploys is a separate approval and is not part of 
 
 ### Step 4: Generate
 
-Say once, in one line, how many plan steps will be built. Then work through the plan step by step, in order, ticking each box as you finish it. Write the production code and configuration in the project. Test files are written by `solis-tester`, which the conductor dispatches in the order the Testing Contract sets: test-first (TDD, BDD, ATDD) puts the tester before you for each step, so you implement against its failing tests, and test-after puts it after you. Follow the Testing Contract exactly: for TDD each Red command's failing output is recorded before Green; for BDD and ATDD the first scenario or acceptance run's failing output is recorded before the implementation. A data-model element nothing in the approved plan asks for is built only after the plan names it: add it to the plan as its own step, with its `## Assumptions` line and the `Adds:` line, and only then write the code. Surface a defined target you cannot meet; never relax it.
+Say once, in one line, how many plan steps will be built. Then work through the plan step by step, in order, ticking each box as you finish it. Write the production code and configuration in the project. Test files are written by `solis-tester`, which the conductor dispatches in the order the Testing Contract sets: test-first (TDD, BDD, ATDD) puts the tester before you for each step, so you implement against its failing tests, and test-after runs it beside the reviewer (Step 6). Follow the Testing Contract exactly: for TDD each Red command's failing output is recorded before Green; for BDD and ATDD the first scenario or acceptance run's failing output is recorded before the implementation. A data-model element nothing in the approved plan asks for is built only after the plan names it: add it to the plan as its own step, with its `## Assumptions` line and the `Adds:` line, and only then write the code. Surface a defined target you cannot meet; never relax it.
+
+For an app with a screen, check it in a real browser before you hand over: open it in headless Chrome or Edge already on the computer (install nothing), do its main use once from the page (for example, add one item and see it), and confirm the console shows no error. Checks that a unit test cannot show (phone width, double-click opening, keyboard) are covered by this check. If two tries to drive the browser fail, stop and record why; delete any helper scripts afterwards.
 
 ### Step 5: Write the Summary
 
 Write `.solis/construction/code-generation/code-summary.md`:
 - files created and modified
+- the browser check: what was opened and seen, or why it could not run
 - key implementation decisions
 - test coverage summary
 - tests written but not run in this stage, each with the reason (for example, an integration suite that needs a container runtime that is not available). A test left to CI is not run when the plan skips CI Pipeline or the repository has no CI configuration: record it here, never as run
@@ -177,7 +184,13 @@ Write `.solis/construction/code-generation/traceability.json`. It lists in `upst
 
 ### Step 6: Review
 
-The conductor dispatches the reviewer (`solis-reviewer`, read-only) once the Step 5 files exist. It checks the finished work: the code, plan, test instructions, code summary and traceability, at most twice. The conductor sends its findings back to you; fix what it finds in the code. Only `solis-tester` edits tests, so the conductor sends test findings to it.
+The conductor dispatches the reviewer (`solis-reviewer`, read-only) once the Step 5 files exist. For test-after it dispatches `solis-tester` beside the reviewer, as two Agent calls in one message, and says so in the reviewer's dispatch: then no tester packet exists yet, so the reviewer judges the code only and leaves tests and their coverage to the tester. For test-first the reviewer runs alone, with the tester packet. The reviewer checks the finished work: the code, plan, test instructions, code summary and traceability.
+
+Each review round starts with `solis run review code-generation`; the engine counts it and refuses at `reviewer_max_iterations`. After the last round, fix what is clear, let the tester recheck once (with the browser check when a page changed), list what is open in `code-summary.md`, and go on. A retry after an API error is the same round: do not run `solis run review` again.
+
+The conductor sends you only the Critical and Important findings and the bugs the tester found, in one message; Suggestions are listed in `code-summary.md` and not fixed. If nothing is left to fix, the stage is finished: no recheck and no second round. Otherwise fix them in one pass, then the tester runs one recheck: the failing steps and the features next to them, and, when a fix changed a page or its scripts, the Step 4 browser check on the fixed app; it updates that line in `code-summary.md`. For test-after, the tester fills the test parts of `code-summary.md` (coverage, tests not run) at the end of its first run and updates them in the recheck. Only `solis-tester` edits tests, and it does so in that recheck, not while you work, so test-only findings go to it in the same pass.
+
+If production code changed after a round (from review or test findings, also when that round was GREEN), the next round runs after the tester's recheck, with the earlier findings, the new diff and the tester's packet.
 
 ### Last Step: Finish
 

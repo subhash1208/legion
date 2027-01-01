@@ -68,13 +68,13 @@ Test volume scales with the depth chosen in Requirements Analysis. The pyramid r
 
 | Strategy | Tests per Component | Test Types | Total (typical) |
 |----------|-------------------|------------|-----------------|
-| Minimal (Nyquist) | 1 per requirement + happy-path floor | Unit only | ~5-15 |
+| Minimal (Nyquist) | per code-generation Step 2: each `## Checks` line once, one per requirement | Unit only | see code-generation Step 2 |
 | Standard | 5-8 | Unit + integration | ~20-50 |
 | Comprehensive | 10-15 | Unit + integration + E2E + perf + security | ~50-100+ |
 
-- **Minimal** uses a requirement-driven model (1 test per requirement, not per component). The pyramid doesn't apply — unit tests only.
+- **Minimal** follows code-generation Step 2 (the `## Checks` lines and one test per requirement). The pyramid doesn't apply — unit tests only.
 - **Standard** and **Comprehensive** use a per-component model. The pyramid proportions (75/20/5) apply within the generated set.
-- All levels are soft guidelines. The LLM can exceed when context demands (e.g., security-critical code at Minimal depth).
+- Standard and Comprehensive are soft guidelines: they may exceed them when context demands (e.g., security-critical code). Minimal never does.
 
 See the test rules in `lifecycle/stages/construction/code-generation.md` for the authoritative guidance.
 

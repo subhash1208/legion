@@ -38,11 +38,11 @@ Run `solis deploy status --json`. It reports `budget_amount`, `budget_currency`,
 
 ### Step 2: Check the Work Type
 
-Run `solis run status` and read the work type. For a bugfix, refactor or security-patch run, when `live` is not true, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer --reason "This app is not live yet, so there is nothing to update."` and stop.
+Run `solis run status` and read the work type. For a bugfix, refactor or security-patch run, when `live` is not true, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer` in one command together with each later go-live stage that `solis run status --json` lists as pending, with `--reason "This app is not live yet, so there is nothing to update."`, and stop.
 
 ### Step 3: Check the Tests
 
-A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.solis/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `solis run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `solis run continue`, and follow the answer. If they say no, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer --reason "The user did not want to go on without test results."` and stop. If they say yes, go on. If the tests failed, or build-and-test was skipped and nothing runnable changed, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer --reason "<plain reason>"` and stop.
+A deploy run has no test results in this run, so go on. Otherwise read the build and test results from `.solis/construction/build-and-test/` (if they exist). If build-test-results does not exist and build-and-test was not skipped, ask with `solis run wait "I cannot find the test results. Go on anyway, yes or no?"`, then `solis run continue`, and follow the answer. If they say no, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer` with each later go-live stage that `solis run status --json` lists as pending, `--reason "The user did not want to go on without test results."` and stop. If they say yes, go on. If the tests failed, or build-and-test was skipped and nothing runnable changed, write `answer: skipped` to `.solis/operation/go-live-offer/deploy-answer.md` (overwriting any old file), then run `solis run skip go-live-offer` with each later go-live stage that `solis run status --json` lists as pending, `--reason "<plain reason>"`, and stop.
 
 ### Step 4: Ask the Question
 
@@ -69,7 +69,7 @@ If the user says no to the follow-up because the host or address is wrong, run `
 
 ### Step 5: Record the Answer
 
-- **Not now:** run `solis deploy record --declined`. Write `deploy-answer.md` with `answer: not now`. Tell the user they can run `/solis:deploy` any time they want to put this on the internet. Run `solis run done go-live-offer`. Never ask again in this run.
+- **Not now:** run `solis deploy record --declined`. Write `deploy-answer.md` with `answer: not now`. Tell the user they can run `/solis:deploy` any time they want to put this on the internet. Skip the later stages of this run that are still pending (`hosting-choice`, `deploy-ready`, `go-live` and `watch-setup`, only those `solis run status --json` lists) in one command: `solis run skip <slugs> --reason "The user chose not to go online now."`. Never ask again in this run.
 - **Yes, first time:** write `answer: yes`.
 - **Yes, to put changes live:** write `answer: redeploy`.
 

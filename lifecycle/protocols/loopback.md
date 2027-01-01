@@ -20,4 +20,4 @@ Construction runs once for the whole project, so a loopback into construction re
 
 ## Limits
 
-If the same stage has been reopened twice for the same reason, stop and ask the user with `solis run wait "<question>"` instead of looping again.
+The engine refuses a reopen after 3 send-backs of a stage. Then ask the user with `solis run wait "<question>"`, run `solis run continue` after the answer, and on a yes run the reopen again.

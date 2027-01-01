@@ -93,7 +93,7 @@ For an external boundary, name the outside consumer in the Consumer column (for 
 
 ### Step 4: Review
 
-The reviewer (`solis-architecture-reviewer`) checks the summary, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the summary. Each round starts with `solis run review contract-design`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

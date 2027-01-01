@@ -119,7 +119,7 @@ Each markdown artifact ends with `## Assumptions & Open Questions` (write `None.
 
 ### Step 7: Review
 
-The reviewer (`solis-product-lead`) checks the personas, stories and traceability, at most twice. Fix what it finds.
+The reviewer (`solis-product-lead`) checks the personas, stories and traceability. Each round starts with `solis run review user-stories`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 
