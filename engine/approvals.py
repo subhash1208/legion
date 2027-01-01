@@ -9,7 +9,7 @@ import os
 import re
 from pathlib import Path
 
-from engine import shell_words
+from engine import powershell_plain, shell_words
 from installer import paths
 from installer.floor import write_atomic
 
@@ -337,11 +337,15 @@ def win_name(segment):
     return re.sub(r'^(.*?):.*$', r'\1', segment).rstrip('. ').casefold()
 
 
+GLUED = re.compile(r"\s*\$\w+=(?!['\"])(.*)")  # `$x=vercel --prod`: a command glued to an assignment (a quoted value is text)
+
+
 def parts(command, norm=flat):
     """The command's parts (flat), `solis run ...` itself and plain readers left out."""
     ps = [p for p in split_command(command) if p.strip()]
     if any(len(p) > MAX_PART for p in ps):
         raise _Spent
+    ps += [m[1] for m in map(GLUED.match, ps) if m and m[1].strip()]
     ps = [p for p in ps if not is_solis_run(p) and not is_reader(p)]
     _charge(sum(20 + len(p) // 20 for p in ps))  # the patterns run on each; a part costs about 20 word-steps of time
     return [norm(p) for p in ps]
@@ -710,6 +714,33 @@ def _ansi_c(body):
     return re.sub(r'\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)', one, body)
 
 
+# node -e code that requires only local files or core modules and names no tool is plain: it runs no command, and its text is
+# not read as shell (an apostrophe or escape in it would make the whole command unreadable)
+NODE_CODE = re.compile(r'(\bnode\s+(?:-e|--eval)\s+)(?:"((?:[^"\\]|\\.)*)"|\'([^\']*)\')')
+NODE_REQUIRE = re.compile(r"""require\(\s*(['"])([^'"\\]+)\1\s*\)""")
+NODE_MODULES = {'fs', 'path', 'assert', 'util', 'os'}
+NODE_BAD = ('process', 'global', 'constructor', 'prototype', 'eval', 'import', 'module', 'reflect', 'proxy', '__', 'child_',
+            'spawn', 'exec', 'fork', 'shell', 'worker', 'dlopen', 'wasm', 'rmsync', 'unlink', 'rmdir', '`', '$(')
+NODE_TOOLS = set(HOSTS) | set(STRICT) | {'terraform', 'pulumi', 'kubectl', 'aws', 'gcloud', 'az', 'helm', 'cdk', 'sam', 'serverless',
+                                          'sls', 'drop', 'dropdb', 'dokku', 'render', 'git', 'docker', 'npm', 'pnpm', 'yarn', 'bun',
+                                          'twine', 'cargo', 'gh', 'make', 'prisma', 'supabase', 'claude', 'mcp', 'env', 'config',
+                                          'secrets'}
+NODE_TOOL_WORD = re.compile(r'\b(?:' + '|'.join(map(re.escape, sorted(NODE_TOOLS, key=len, reverse=True))) + r')\b', re.I)
+
+
+def _plain_code(code):
+    """True when a node -e string runs no command: its requires are local files or core modules, and no risky word appears."""
+    if any(w in code.lower() for w in NODE_BAD) or 'Function' in code or NODE_TOOL_WORD.search(code):
+        return False
+    mods = NODE_REQUIRE.findall(code)
+    return len(mods) == code.count('require') and all(m[1].startswith(('./', '../')) or m[1] in NODE_MODULES for m in mods)
+
+
+def _plain_node_code(part):
+    """`part` with each plain `node -e` code string replaced by an empty one (see _plain_code)."""
+    return NODE_CODE.sub(lambda m: m.group(1) + "''" if _plain_code(m.group(2) or m.group(3) or '') else m.group(0), part)
+
+
 def unfold(command):
     """(the command with $'...' decoded, $IFS read as a space and earlier NAME=value assignments filled in; the inner texts:
     what is piped into a shell, and the strings of `python -c` style code that runs a command). Each is classified as a
@@ -747,6 +778,7 @@ def unfold(command):
             big.add(assigned.group(1))
         elif assigned:
             env[assigned.group(1)] = assigned.group(2).strip('\'"')
+    out = [_plain_node_code(part) for part in out]
     for part in out:  # python -c "..." and the like: every string in code that runs a command is a command too
         words = slashed(part).split()
         if any(_tool(w) in LANGUAGES for w in words[:3]) and LANGUAGE_FLAGS & set(words):
@@ -761,7 +793,7 @@ def _views(command):
     return found, [u[0] for u in unfolded], list(dict.fromkeys(t for u in unfolded for t in u[1]))
 
 
-def _command_kinds(command, depth=0):
+def _command_kinds(command, depth=0, plain=False):
     """The kinds one shell command needs: its readings and unfolded text, then every inner text unfold() pulled out of it
     (piped into a shell, a string of code that runs a command), each classified the same way down to 5 levels (deeper: a
     deploy)."""
@@ -778,13 +810,13 @@ def _command_kinds(command, depth=0):
         for part in split_command(text):
             words = part.split()
             at = _command_index(words)
-            if at < len(words) and HIDDEN_WORD.match(words[at]) and '=' not in words[at]:  # `$x=1` assigns
+            if not plain and at < len(words) and HIDDEN_WORD.match(words[at]) and '=' not in words[at]:  # `$x=1` assigns
                 raise _Spent
     for text in inner:
-        found |= _command_kinds(text, depth + 1)
+        found |= _command_kinds(text, depth + 1, plain)
     for text in dict.fromkeys(shown + unfolded):  # what runs inside $( ), backticks, <( ), >( ) is a command of its own
         for body in dict.fromkeys(_substitutions(text)):
-            found |= _command_kinds(body, depth + 1)
+            found |= _command_kinds(body, depth + 1, plain)
     return found
 
 
@@ -806,8 +838,10 @@ def kinds(tool_name, tool_input):
         if _unclear_in_own_shell(command, tool_name):
             return Unchecked(KINDS)
 
+        plain = tool_name == 'PowerShell' and powershell_plain.plain_powershell(command)
+
         def work():
-            return _command_kinds(command) | ({'install'} if _install_targets(command, 0) else set())
+            return _command_kinds(command, 0, plain) | ({'install'} if _install_targets(command, 0) else set())
         results = _within_budget(command, lambda: under_each_dialect(work, tool_name), None)  # one budget for both readings
         found = Unchecked(KINDS) if results is None or None in results else set().union(*results)
         ignored = IGNORED_READING.get(tool_name)

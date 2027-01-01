@@ -180,7 +180,7 @@ Known limits:
 | P8 | Files named secret, or a token after `-`, `_` or `.`, with a data or text extension (`.json`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.env`, `.pem`, `.txt`), e.g. `secrets.txt` or `app_tokens.txt`; a data file named api key (`api-keys.json`); a text file named api key (`docs/api-keys.txt`). Allowed: `design-tokens.*` and a bare `tokens.json` | block for file tools (Read, Edit, Write), ask for a shell command; api key `.txt` files ask in both |
 | P9 | `.claude.json` | block |
 | P10 | Backup suffix hiding a secret name | ask |
-| P11 | Glob that can match a secret file: `*.pem`, `*.jks` and `.env.*` (block); `*.key`, `.env*`, `*.crt`, `*.json` (ask) | block, or ask when the glob matches secrets only by name |
+| P11 | Glob that can match a secret file: `*.pem`, `*.jks` and `.env.*` (block); `*.key`, `.env*`, `*.crt` and a name like `cred*.json` (ask). A plain `*.json` or `**/*.json` is not a secret glob | block; ask when the glob matches secrets only by name; allow for a plain `*.json` or `**/*.json` |
 | P12 | Grep file glob matching a secret file | ask |
 | P13 | Shell command naming a secret path | ask |
 | P14 | Reading `.env` (not a template such as `.env.example`) or a `.pem`-style key into the transcript (a `.key` file asks) | block |

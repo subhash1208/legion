@@ -27,7 +27,9 @@ CODE_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", "
             ".swift")
 # Concrete names a glob pattern must not be able to match.
 GLOB_SAMPLES = (".env", ".env.local", "server.pem", "server.key", "credentials.json")
-FRAGMENT_SPLIT_RE = re.compile(r"[\s;|&()<>\"'`=,]+")
+FRAGMENT_SPLIT_RE = re.compile(r"[\s;|&()<>\"'`=,{}]+")  # braces end a word too: cat {a,server.key} names server.key
+# a bare name.key passed inside call brackets (S.KEY in mem.setItem(S.KEY, ..)) is an identifier, not a key file
+CALL_KEY_RE = re.compile(r"(\.\w+\()\w+\.KEY(?=[,)])")  # a method argument such as S.KEY is an identifier; lowercase files still ask
 
 PATH_RULES = [(re.compile(p, re.I), why) for p, why in (
     (r"(^|[\\/])\.env(?![\w.-]*\.(example|sample|template)$)(\.|$)", "Environment files hold secrets."),
@@ -190,6 +192,8 @@ def path_reason(raw, cwd):
         for pattern, why in PATH_RULES:
             if pattern.search(candidate):
                 return f"tool target {raw!r} is protected. {why}"
+    if raw in ("*.json", "**/*.json"):  # a plain data glob names no secret file; a Grep without a glob searches these files too, so no reach is added
+        return None
     resolved = os.path.normpath(os.path.join(cwd, os.path.expanduser(raw)))
     reason = token_reason(raw, True) or token_reason(resolved, True)
     if reason:
@@ -341,7 +345,7 @@ def command_reason(command):
     for pattern, why in SHELL_RULES:
         if pattern.search(command):
             return Ask(f"command sends a secret-bearing variable in a request header; confirm the host. {why}")
-    for fragment in FRAGMENT_SPLIT_RE.split(command):
+    for fragment in FRAGMENT_SPLIT_RE.split(CALL_KEY_RE.sub(r"\1", command)):
         path_arg = "://" not in fragment and ("/" in fragment or "\\" in fragment)  # a word with a slash is a path
         reason = token_reason(fragment, path_arg)
         if reason:
