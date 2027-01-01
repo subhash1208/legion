@@ -156,13 +156,43 @@ Anything that spends money or deploys is a separate approval and is not part of 
 
 Say once, in one line, how many plan steps will be built. Then work through the plan step by step, in order, ticking each box as you finish it. Write the production code and configuration in the project. Test files are written by `solis-tester`, which the conductor dispatches in the order the Testing Contract sets: test-first (TDD, BDD, ATDD) puts the tester before you for each step, so you implement against its failing tests, and test-after runs it beside the reviewer (Step 6). Follow the Testing Contract exactly: for TDD each Red command's failing output is recorded before Green; for BDD and ATDD the first scenario or acceptance run's failing output is recorded before the implementation. A data-model element nothing in the approved plan asks for is built only after the plan names it: add it to the plan as its own step, with its `## Assumptions` line and the `Adds:` line, and only then write the code. Surface a defined target you cannot meet; never relax it.
 
-For an app with a screen, check it in a real browser before you hand over: open it in headless Chrome or Edge already on the computer (install nothing), do its main use once from the page (for example, add one item and see it), and confirm the console shows no error. Checks that a unit test cannot show (phone width, double-click opening, keyboard) are covered by this check. If two tries to drive the browser fail, stop and record why; delete any helper scripts afterwards.
+For an app with a screen, check it in a real browser before you hand over. Write `.solis/construction/code-generation/browser-steps.json`, a JSON list of steps: the app's main use once, then each `## Checks` line a page can show (a result or warning on screen, a reload with the data kept, two tabs when data is kept in the browser, one bad input). Then run both commands:
+
+```
+solis browser check index.html --steps .solis/construction/code-generation/browser-steps.json
+solis browser check index.html
+```
+
+The first runs the steps. The second checks for a blank page, console errors and buttons cut off at 360 px wide (phone width). Never add `--watch` or `--hidden`: the user's saved watch setting decides. If the command says no browser was found, or a needed action is missing from the steps, say so in `code-summary.md` and do not write your own browser script. The tester reruns the same steps file after a page fix and may add steps.
+
+Each step is one object. SEL is a CSS selector, or `text=` and the words on a button or link:
+
+- `{"fill": SEL, "value": "text"}` for text, number and date fields (dates as 2026-12-31), `{"choose": SEL, "value": "option"}` for a list, `{"click": SEL}` for buttons, links, checkboxes and radio buttons, `{"press": "Enter"}` for a key
+- `{"see": "text"}` and `{"not_see": "text"}` for words on the page (write the full text, such as "Total: 12.00", since a part of it also matches), `{"value": SEL, "is": "text"}` for what a field holds (`checked` or `unchecked` for a checkbox)
+- `{"reload": true}`, `{"size": [360, 740]}`, `{"new_tab": true}`, `{"tab": 1}`
+- `{"dialog": "accept"}` or `"dismiss"`, before the step that opens the browser's own question
+- `{"storage": "key", "value": "text"}` to put broken data in the browser's storage, `{"shot": "name"}` for a picture (with `--shots DIR`)
+
+Example steps file for a shopping list, with a reload and one bad quantity:
+
+```json
+[
+  {"fill": "[data-testid=item-name]", "value": "Milk"},
+  {"click": "text=Add item"},
+  {"see": "Milk"},
+  {"reload": true},
+  {"see": "Milk"},
+  {"fill": "[data-testid=item-qty]", "value": "-1"},
+  {"click": "text=Add item"},
+  {"see": "Quantity must be 1 or more"}
+]
+```
 
 ### Step 5: Write the Summary
 
 Write `.solis/construction/code-generation/code-summary.md`:
 - files created and modified
-- the browser check: what was opened and seen, or why it could not run
+- the browser check: the result lines the command printed, or why it could not run
 - key implementation decisions
 - test coverage summary
 - tests written but not run in this stage, each with the reason (for example, an integration suite that needs a container runtime that is not available). A test left to CI is not run when the plan skips CI Pipeline or the repository has no CI configuration: record it here, never as run

@@ -89,7 +89,7 @@ Read-only git is expected: `git status`, `git diff`, `git log`, `git show`, `git
 
 # App Checks
 - Inside a run, build against the plan's `## Checks`. For an app with a screen or saved data, the traps list the stage names (`app-traps.md`) applies too.
-- Before the first hand-over of an app with a screen, do the browser check in code-generation Step 4 and report what you saw. After a page fix, the tester repeats it, not you.
+- Before the first hand-over of an app with a screen, run the browser check in code-generation Step 4 and report its result lines. After a page fix, the tester reruns it, not you.
 - If the page cannot be opened, say so in the handoff. Never claim a browser check that did not run.
 
 # Tests (owned by tester)

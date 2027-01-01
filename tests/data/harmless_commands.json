@@ -230,5 +230,17 @@
   "input": {
    "command": "ls {src,test}"
   }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "solis browser check index.html --steps .solis/construction/code-generation/browser-steps.json"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "solis browser check index.html --steps .solis/construction/code-generation/browser-steps.json"
+  }
  }
 ]

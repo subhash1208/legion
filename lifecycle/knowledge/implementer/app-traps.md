@@ -7,12 +7,14 @@ Read this for an app with a screen or saved data, at every depth. It is the shor
 - **Edit open when the item is deleted in another tab**: leaves edit mode with a message; nothing is written to the missing item.
 - **Storage unreadable, broken or full**: the page says so, never overwrites the saved data silently, and offers one way on, such as retry.
 - **Message about a problem**: follows the current data and clears as soon as its cause is gone (item deleted).
+- **Success message**: does not look like an error; colour and words both differ.
 - **Impossible dates or years** (0050, 9999, 30 February): rejected with a message naming the field; never saved as valid.
 - **Money**: whole minor units (cents, paise) with the currency shown; never floating point.
 - **Empty, zero, negative, text or huge numbers**: each accepted or rejected with a message naming the field; totals never show NaN or a wrong sum.
 - **Many items (about 2,000)**: adding one takes well under a second.
 - **User text**: shown as plain text, never run or rendered as markup (a typed `<script>` shows as characters).
 - **Phone width (360 px)**: every row action (Delete, Edit) stays visible and tappable, and nothing overflows or hides the main action.
+- **Message on screen**: never covers content or buttons, also at phone width.
 - **Double-click opening** (one person, own computer, no server): the page opens by double-click with no blank screen, so no module script that a local file cannot load. An app that needs a server has one obvious start file, and its page says what to do when opened without it.
 - **First screen**: shows the main thing without scrolling.
 - **Keyboard and labels**: every function works by keyboard, every field has a label, and status is never shown by color alone.

@@ -79,7 +79,7 @@ If the install fails, the cloud session will not start, or it starts without Sol
 
 `solis update` is not for the cloud. Claude Code reuses the prepared computer for about two days, so a new Solis version may not show up at once. To update now:
 
-1. Change the setup script. Adding a first line such as `# Solis 0.10.0` is enough.
+1. Change the setup script. Adding a first line such as `# Solis 0.11.0` is enough.
 2. Save it.
 3. Start a **new** session or thread.
 4. Check the version: ask Claude to run `claude plugin list`.

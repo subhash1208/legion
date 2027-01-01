@@ -8,8 +8,9 @@ description: "Shows and changes Solis's settings: the agent's name, how to addre
 1. Show the current state in plain words, from `solis profile`, `solis security` and (if they ask about speed)
    `solis machine`.
 2. Ask what they want to change, one thing at a time, and save it:
-   - names (`agent_name`, `user_name`), address, plan, approvals, lite mode, project: `solis profile set <name>=<value>`, for example
-     `solis profile set plan=max` or `solis profile set lite=no`. After a plan change, run `solis apply` so the
+   - names (`agent_name`, `user_name`), address, plan, approvals, lite mode, project, and watch (`yes` opens a browser window
+     you can watch when Solis tests an app, `no` keeps it hidden): `solis profile set <name>=<value>`, for example
+     `solis profile set plan=max` or `solis profile set watch=yes`. After a plan change, run `solis apply` so the
      agents use the right models, and tell them the line it prints.
    - security, **stricter** (for example automatic to manual): run `solis security <mode>`. For one project only, add
      `--project <folder>` (stricter only).

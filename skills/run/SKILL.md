@@ -45,6 +45,7 @@ Run every `solis` command from the project folder, on its own, never after a `cd
   agent when it can be continued; otherwise dispatch a new one with the findings. A retry after an API error is the
   same round: do not run `solis run review` again.
 - Run `solis run done <slug>`. If it lists problems, fix them and run it again.
+- Before dispatching a helper whose stage runs the browser check (code-generation, and build-and-test for a page), tell the user one line first, by the `Watch browser checks` line of `solis profile`. Yes: "A browser window will open now so you can watch me test your app. Please don't click in it." No, no such line, or no screen: "I'm testing your app in a hidden browser, so you won't see a window."
 - Show the user one plain line for the stage, then run `solis run next --json` again.
 - Construction runs once for the whole project; units of work are handled inside the stage.
 
@@ -99,3 +100,4 @@ Plain `solis deploy status` prints the same facts in words.
 - `live` is true: show the `url` as a plain line.
 - `declined_this_run` is true: one line that `/solis:deploy` is there whenever they want to go live.
 - `ready_only` is true: point them to `DEPLOY.md` in the project.
+- The project is a page that opens by double-click (an `.html` file that needs no server) and the user has a screen (not a cloud session): ask once, "Want me to open it for you now?" On a yes, run `solis browser open <page>`. Never open it unasked.

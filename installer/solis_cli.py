@@ -22,7 +22,8 @@ NO_PROFILE = 'No Solis profile yet. Open Claude Code and run /solis:start to set
 BAD_PROFILE = ('Your Solis profile could not be read. Run `solis profile set agent_name=... address=... plan=...` '
                'to rewrite it, or /solis:start in Claude Code.')
 LABELS = {'agent_name': "Agent's name", 'user_name': 'Your name', 'address': 'I call you', 'plan': 'Claude plan',
-          'approvals': 'Approval stops', 'lite': 'Lite mode', 'project': 'Project', 'onboarded': 'Set up on'}
+          'approvals': 'Approval stops', 'lite': 'Lite mode', 'watch': 'Watch browser checks', 'project': 'Project',
+          'onboarded': 'Set up on'}
 
 
 def from_claude(env, stdin) -> bool:
@@ -69,6 +70,7 @@ def parse(argv):
     sub.add_parser('run', help='drive a lifecycle run: solis run --help')
     sub.add_parser('setup', help='set up this project for Solis: solis setup --help')
     sub.add_parser('deploy', help='record where this project is live: solis deploy --help')
+    sub.add_parser('browser', help='check a local page in a browser here, or open it: solis browser --help')
     sub.add_parser('apply', help="set Solis's agents and main model for your plan")
     cld = sub.add_parser('cloud', help='print the setup script for Claude Code cloud environments')
     cld.add_argument('--security', choices=['automatic', 'manual', 'sandboxed'], default='automatic',
@@ -253,6 +255,9 @@ def main(argv=None, *, env=None, stdin=None) -> int:
     if argv[:1] == ['deploy']:  # likewise: deploy takes its own subcommands
         from engine import deploy_cli
         return deploy_cli.main(argv[1:], env=env)
+    if argv[:1] == ['browser']:  # likewise: browser takes its own subcommands
+        from engine import browser_cli
+        return browser_cli.main(argv[1:], env=env)
     if argv == []:
         code = show(solis_home(env))
         print('Commands: solis profile, solis projects, solis security, solis machine, solis cloud, solis update, solis uninstall. All of them: solis --help')

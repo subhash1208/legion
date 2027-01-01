@@ -71,8 +71,8 @@ class HarmlessCommands(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             return list(pool.map(lambda job: self.run_guard(job[1], CALLS[job[0]]), jobs))
 
-    def test_data_is_35_distinct_calls(self):
-        self.assertEqual(len(CALLS), 35)
+    def test_data_is_37_distinct_calls(self):
+        self.assertEqual(len(CALLS), 37)
         self.assertEqual(len({json.dumps(c, sort_keys=True) for c in CALLS}), len(CALLS))
 
     def test_every_harmless_call_passes_every_guard_for_its_tool(self):

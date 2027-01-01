@@ -124,6 +124,9 @@ For each changed function:
 - Every surviving mutant killed or listed as equivalent (or mutation testing skipped with a reason).
 - Edge-case checklist complete for every changed function (in a run at Minimal, see Coverage Requirements).
 
+# App Checks
+- After a page fix, rerun the same steps file with `solis browser check` (code-generation Step 4) and add steps to it when a `## Checks` line is not covered.
+
 # Constraints
 - WHEN a test fails because of a production bug → report it; never weaken or delete the test to go green.
 - WHEN uncertain about scope → stop and ask.
