@@ -54,10 +54,9 @@ It is safe to run twice. See `docs/install.md` for what each step does.
 To update later, run `solis update` in your own terminal. You can also ask Claude to update Solis; it asks you every time. Once installed, you can delete the folder you downloaded: Solis runs from its own copy and updates come from GitHub. Plugin-only installs have no `solis` command: update them with `claude plugin marketplace update legion`, then `claude plugin update solis@legion`.
 
 ## Setting up a project
-Run `/solis:setup-project` in a project folder. Solis studies the project and writes its skills: the house
-style the team already follows, the rules it has written down, and safety practice for its stack.
+Every run in a project that is not set up asks first: "This project isn't set up yet. Want me to do that first?" Yes: Solis studies the project, writes its skills (best-practice rules for the tools the project uses, so the code follows them), then does your request. No: this run goes on without setup, and only that run; the next run asks again. Once a project is set up, runs do not ask. You can also run `/solis:setup-project` in a project folder at any time.
 
-- For a new project with no code yet, Solis first asks you to describe the problem and approve a recommended stack, then writes the skills.
+- For a new project, Solis asks you to describe the problem only when your request does not say it. It then recommends a stack for you to approve, and writes the skills.
 - For existing code, Solis asks one question: should these be the project's rules from now on?
 - Skills go in `.claude/skills/`. Solis does not commit them; review the files and commit them yourself.
 - If your team has changed a skill, Solis leaves your version alone and puts the new draft beside it.
@@ -77,7 +76,7 @@ At the end of a build run Solis asks once whether to put the project on the inte
 ## How a run works
 Say `/solis:run` and what you want ("add a login page", "fix the typo in the README"). Solis picks a work type (the kind of job: a small fix, a new feature, a deploy),
 then walks it stage by stage (a stage is one step of the job: requirements, design, code, tests, and a deploy plan). Each stage must write real files
-under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back. An app with a screen is checked in Chrome or Edge on your computer (`solis browser check`), hidden unless you chose to watch.
+under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back. An app with a screen is checked in Chrome or Edge on your computer (`solis browser check`), hidden unless you chose to watch. In a project that is not set up yet, Solis asks first whether to set it up (see [Setting up a project](#setting-up-a-project)).
 
 | Work type | For |
 |---|---|

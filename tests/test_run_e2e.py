@@ -169,7 +169,7 @@ class RunEndToEnd(unittest.TestCase):
         self.assertEqual((info['set_up'], info['kind']), (True, 'greenfield'))
 
     def test_whole_bugfix_run(self):
-        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'fix the typo')[0], 0)
+        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'fix the typo', '--without-setup')[0], 0)
         total = len(state.load(self.project)['stages'])
         self.assertGreater(total, 5)
 
@@ -271,7 +271,7 @@ class RunEndToEnd(unittest.TestCase):
         return json.loads(text)
 
     def start_deploy(self):
-        self.assertEqual(self.cli('start', '--work-type', 'deploy', '--request', 'put this on the internet')[0], 0)
+        self.assertEqual(self.cli('start', '--work-type', 'deploy', '--request', 'put this on the internet', '--without-setup')[0], 0)
         self.done('workspace-scaffold', self.next_stage('workspace-scaffold'))
         self.done('workspace-detection', self.next_stage('workspace-detection'), head='kind: greenfield\n\n')
         self.done('state-init', self.next_stage('state-init'))

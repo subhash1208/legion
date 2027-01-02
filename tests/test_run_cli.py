@@ -21,7 +21,7 @@ class RunCli(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def start(self, wt='bugfix', request='fix the login'):
-        return self.run_('start', '--work-type', wt, '--request', request)
+        return self.run_('start', '--work-type', wt, '--request', request, '--without-setup')
 
     def statuses(self):
         return {s['slug']: s['status'] for s in state.load(self.project)['stages']}
@@ -101,7 +101,7 @@ class RunCli(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('solis run status', out)
         old_id = state.load(self.project)['run_id']
-        code, _, _ = self.run_('start', '--work-type', 'poc', '--request', 'x', '--replace')
+        code, _, _ = self.run_('start', '--work-type', 'poc', '--request', 'x', '--replace', '--without-setup')
         self.assertEqual(code, 0)
         self.assertTrue((self.project / '.solis' / 'runs' / f'{old_id}.yaml').exists())
         self.assertEqual(state.load(self.project)['work_type'], 'poc')
@@ -290,11 +290,11 @@ class RunCli(unittest.TestCase):
                 self.assertEqual(code, 3, (case, argv, out))
                 self.assertNotIn('Traceback', out + err)
                 self.assertIn('could not be read', out)
-            self.run_('start', '--work-type', 'bugfix', '--request', 'r', '--replace')
+            self.run_('start', '--work-type', 'bugfix', '--request', 'r', '--replace', '--without-setup')
 
     def test_start_archive_name_is_safe(self):
         self.edit_state(run_id='../x')
-        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace', '--without-setup')
         runs = self.project / '.solis' / 'runs'
         self.assertFalse((self.project / '.solis' / 'x.yaml').exists())
         self.assertEqual(len(list(runs.iterdir())), 1)
@@ -306,7 +306,7 @@ class RunCli(unittest.TestCase):
         runs = self.project / '.solis' / 'runs'
         runs.mkdir(parents=True)
         (runs / f'{run_id}.yaml').write_text('keep', encoding='utf-8')
-        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+        self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace', '--without-setup')
         self.assertEqual((runs / f'{run_id}.yaml').read_text(encoding='utf-8'), 'keep')
         self.assertEqual(len(list(runs.iterdir())), 2)
 
@@ -393,7 +393,7 @@ class RunCli(unittest.TestCase):
             run['status'] = status
             state.save(self.project, run)
             self.assertEqual(self.start()[0], code, status)
-            self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace')
+            self.run_('start', '--work-type', 'poc', '--request', 'r', '--replace', '--without-setup')
 
     def test_two_active_stages_are_fixed(self):
         self.start()
@@ -414,7 +414,7 @@ class RunCli(unittest.TestCase):
         self.assertIn('--request', err)
 
     def test_request_starting_with_dash(self):
-        self.assertEqual(self.run_('start', '--work-type', 'feature', '--request=-fix')[0], 0)
+        self.assertEqual(self.run_('start', '--work-type', 'feature', '--request=-fix', '--without-setup')[0], 0)
         self.assertEqual(state.load(self.project)['request'], '-fix')
 
     def test_solis_run_from_cli(self):
@@ -425,7 +425,7 @@ class RunCli(unittest.TestCase):
         self.assertIn('no run in progress', out.getvalue())
         out = io.StringIO()
         with redirect_stdout(out):
-            code = solis_cli.main(['run', 'start', '--work-type', 'poc', '--request', 'r'], env=self.env)
+            code = solis_cli.main(['run', 'start', '--work-type', 'poc', '--request', 'r', '--without-setup'], env=self.env)
         self.assertEqual(code, 0)
         self.assertEqual(state.load(self.project)['work_type'], 'poc')
 

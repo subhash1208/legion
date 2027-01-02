@@ -29,7 +29,7 @@ class RunLimits(unittest.TestCase):
         return code, out.getvalue()
 
     def start(self, wt='express'):
-        self.assertEqual(self.run_('start', '--work-type', wt, '--request', 'a small notes page')[0], 0)
+        self.assertEqual(self.run_('start', '--work-type', wt, '--request', 'a small notes page', '--without-setup')[0], 0)
 
     def edit(self, fn):
         run = state.load(self.project)

@@ -212,7 +212,7 @@ class Done(unittest.TestCase):
         self.home = base / 'home'
         self.home.mkdir()
         self.env = {'CLAUDE_PROJECT_DIR': str(self.project), 'SOLIS_HOME': str(self.home)}
-        self.run_('start', '--work-type', 'bugfix', '--request', 'x')
+        self.run_('start', '--work-type', 'bugfix', '--request', 'x', '--without-setup')
 
     def run_(self, *argv):
         out, err = io.StringIO(), io.StringIO()

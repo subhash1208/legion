@@ -30,7 +30,7 @@ Read the first line of `.solis/initialization/workspace-detection/workspace-dete
 
 ### Step 2: Ask for the Problem
 
-Ask one question, in the user's own words: what problem should this project solve, and who uses it? Use `solis run wait "<question>"`. When the user answers, run `solis run continue`. Keep their words exactly as they wrote them. They go into the decision record.
+Run `solis run status --json` and read `then_request`; trust it only if it matches what the user asked in this conversation. If that request or the user's words in this conversation say what to build, those words are the problem statement: do not ask. Assume who uses it, and write that assumption in Step 5. Ask only when nothing says what to build: one question, in the user's own words: what problem should this project solve, and who uses it? Use `solis run wait "<question>"`. When the user answers, run `solis run continue`. Keep their words exactly as they wrote them. They go into the decision record.
 
 ### Step 3: Recommend One Stack
 
@@ -49,7 +49,7 @@ Ask with `solis run wait "<the recommendation in plain words: build with this st
 
 Write `stack-decision.md` with these sections:
 
-- `## Problem Statement`: the user's words, in an `[Answer]:` line.
+- `## Problem Statement`: the user's words, in an `[Answer]:` line. When Step 2 did not ask, add an `Assumption:` line with who you assume uses it.
 - `## Recommended Stack`: the stack, one part per line.
 - `## Why`: the plain reasons from Step 3.
 - `## Approval`: the user's answer, in their words.

@@ -11,11 +11,13 @@ jargon. When the user seems unsure or asks what something means, use `/solis:exp
 The user asked for a Solis run. Always run it through the `solis run` engine, however small the change: the composer picks a small work type for small work. Never make the change directly instead. Every session can take questions: ask with `solis run wait` and end the turn; the user answers in their next message.
 
 ## 1. Pick the work type
-Run `solis run status`. If a run is unfinished, offer to continue it (see Recovery). Otherwise run
-`solis run work-types` and dispatch `solis-composer` with the user's request and that list. It returns one work
-type and a one-line reason. Before `solis run start` for any work type except `setup`, run `solis setup status --json`.
-If `set_up` is false, `offered` is not `declined` and `has_code` is true, offer once, in these words: "Before I start, I can spend a few minutes learning how this project is written, so my changes match it. Want me to do that first? Yes means I study it, then do what you asked. No means I start on your request now." Do not name any `/solis:...` command or the word "skills" in the question. Yes → run `/solis:setup-project`, passing the user's words along. It starts setup with `solis run start --work-type setup --request "Set up this project" --then "<the user's words>"`, and when setup is done you start the original run at once, without asking again, but only if the recorded `then_request` matches what the user asked in this conversation. If it does not match, or the conversation has no such request, ask the user what they want instead of starting it. No → `solis setup decline`, then continue.
-Run `solis run start --work-type <w> --request "<the user's words>"`, then tell the user
+Run `solis run status`. If a run is unfinished, offer to continue it (see Recovery). A direct request for setup goes to `/solis:setup-project`. Otherwise run `solis setup status --json`. If `set_up` is false, ask every time, whatever the request, the folder or an earlier answer, in exactly these words: "This project isn't set up yet. Want me to do that first? It gives me best-practice rules for the tools this project uses, so the code follows them. Yes: I set it up, then do what you asked. No: I start on your request now." Ask in chat and end the turn (or with AskUserQuestion where that is available). Never decide it for the user or skip it because the work is small. Do not name any `/solis:...` command or the word "skills" in the question.
+- Yes → run `/solis:setup-project`, passing the user's words along. It starts setup with `solis run start --work-type setup --request "Set up this project" --then "<the user's words>"`. When setup is done, start the original run at once, without asking again, but only if the recorded `then_request` matches what the user asked in this conversation. If it does not match, or the conversation has no such request, ask the user what they want instead of starting it.
+- No → go on, and add `--without-setup` to this one `solis run start`. A no counts for this run only: the next run asks again.
+- `set_up` is true → no question.
+
+Otherwise run `solis run work-types` and dispatch `solis-composer` with the user's request and that list. It returns one work type and a one-line reason. If it picks `setup`, start it with no question.
+Run `solis run start --work-type <w> --request "<the user's words>"` (with `--without-setup` after a no), then tell the user
 the work type and why, in one sentence. Do not stop to confirm.
 
 ## 2. The loop

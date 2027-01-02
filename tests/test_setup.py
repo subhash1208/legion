@@ -83,16 +83,17 @@ class Setup(unittest.TestCase):
         self.touch(f, 'Classification\nkind: greenfield\n')
         self.assertIsNone(setup.kind_from_detection(self.project))
 
-    def test_status_json_and_decline(self):
+    def test_status_json_has_no_offered_and_decline_is_gone(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = setup_cli.main(['status', '--json'], env=self.env)
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue()), {'set_up': False, 'kind': None, 'answer': None,
-                                                      'offered': None, 'has_code': False})
-        with redirect_stdout(io.StringIO()):
-            self.assertEqual(setup_cli.main(['decline'], env=self.env), 0)
-        self.assertEqual(setup.load(self.project)['offered'], 'declined')
+                                                      'has_code': False})
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(setup_cli.main(['decline'], env=self.env), 2)
+            self.assertEqual(solis_cli.main(['setup', 'decline'], env=self.env), 2)
+        self.assertFalse(setup.path(self.project).exists())
 
     def test_solis_cli_reaches_setup(self):
         with redirect_stdout(io.StringIO()):
