@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tmpdir import TempDir  # noqa: E402
+from browser_note import ran, skipped  # noqa: E402
 
 from engine import browser, browser_cli  # noqa: E402
 
@@ -124,6 +125,7 @@ class RealBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if FOUND is None:
+            skipped(__file__, REASON)
             raise unittest.SkipTest(REASON)
         cls.tmp = TempDir()
         base = Path(cls.tmp.name)
@@ -141,7 +143,10 @@ class RealBrowser(unittest.TestCase):
         if cls.probe[0] == 3:
             lines = cls.probe[1]
             cls.tmp.cleanup()
-            raise unittest.SkipTest(' '.join(lines) or 'the browser could not start in this environment')
+            reason = ' '.join(lines) or 'the browser could not start in this environment'
+            skipped(__file__, f'browser found but would not start: {reason}')
+            raise unittest.SkipTest(reason)
+        ran(__file__, FOUND)
 
     @classmethod
     def tearDownClass(cls):

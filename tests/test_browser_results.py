@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tmpdir import TempDir  # noqa: E402
+from browser_note import ran, skipped  # noqa: E402
 from fake_devtools import FakeBrowser, handshake, read_frame, reply  # noqa: E402
 
 from engine import browser, browser_cli  # noqa: E402
@@ -120,7 +121,9 @@ class Results(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if FOUND is None:
+            skipped(__file__, 'SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here')
             raise unittest.SkipTest('SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here')
+        ran(__file__, FOUND)
         cls.tmp = TempDir()
         base = Path(cls.tmp.name)
         cls.root, cls.temp = base / 'project', base / 'temp'
@@ -148,6 +151,9 @@ class Results(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out), mock.patch.object(tempfile, 'tempdir', str(self.temp)):
             code = browser_cli.main(argv, env=self.env)
+        if code == 3:
+            skipped(__file__, 'browser found but would not start')
+            raise unittest.SkipTest('browser found but would not start')
         self.assertEqual(list(self.temp.glob('solis-browser-*')), [], 'a browser profile folder was left behind')
         return code, out.getvalue().splitlines()
 
@@ -210,8 +216,9 @@ class Results(unittest.TestCase):
     def test_page_with_outside_font_and_image_works_and_lists_both_blocked(self):
         code, lines = self.run_check('outside.html')
         self.assertEqual(code, 0)
-        blocked = [line for line in lines if line.startswith('Blocked requests (not sent):')]
-        self.assertTrue(blocked and 'fonts.example.net' in blocked[0] and 'example.com' in blocked[0], lines)
+        blocked = [line for line in lines if line.startswith('Blocked requests (not sent): ')]
+        self.assertEqual(len(blocked), 1, lines)
+        self.assertEqual(sorted(blocked[0].split(': ', 1)[1].split(', ')), ['example.com', 'fonts.example.net'], lines)
 
     def test_uncaught_fetch_error_makes_exit_1(self):
         code, lines = self.run_check('fetch.html')

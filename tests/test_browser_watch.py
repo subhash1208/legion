@@ -5,6 +5,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tmpdir import TempDir  # noqa: E402
+from browser_note import ran, skipped  # noqa: E402
 
 from engine import browser, browser_watch  # noqa: E402
 
@@ -80,10 +81,14 @@ class Watcher(unittest.TestCase):
                 self.assertTrue(folder.is_dir())
 
 
-@unittest.skipIf(FOUND is None, 'SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here')
 class RealWatch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if FOUND is None:
+            reason = 'SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here'
+            skipped(__file__, reason)
+            raise unittest.SkipTest(reason)
+        ran(__file__, FOUND)
         cls.tmp = TempDir()
         base = Path(cls.tmp.name)
         cls.root, cls.temp, cls.other = base / 'project', base / 'temp', base / 'other'

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os, shutil, stat, tempfile
+from pathlib import Path
 
 
 def _unlock(func, path, _exc):
@@ -14,6 +15,10 @@ def _unlock(func, path, _exc):
 
 
 class TempDir(tempfile.TemporaryDirectory):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = str(Path(self.name).resolve())  # the long spelling: Windows TEMP may be a short name such as RUNNER~1
+
     def cleanup(self):
         self._finalizer.detach()
         if os.path.exists(self.name):

@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tmpdir import TempDir  # noqa: E402
+from browser_note import ran, skipped  # noqa: E402
 
 from engine import browser, browser_cli  # noqa: E402
 
@@ -39,7 +40,9 @@ class Visibility(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if FOUND is None:
+            skipped(__file__, 'SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here')
             raise unittest.SkipTest('SOLIS_TEST_NO_BROWSER is set' if OFF else 'no Chrome, Edge or Chromium is installed here')
+        ran(__file__, FOUND)
         cls.tmp = TempDir()
         base = Path(cls.tmp.name)
         cls.root, cls.temp = base / 'project', base / 'temp'
@@ -62,6 +65,9 @@ class Visibility(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out), mock.patch.object(tempfile, 'tempdir', str(self.temp)):
             code = browser_cli.main(['check', *argv], env=self.env)
+        if code == 3:
+            skipped(__file__, 'browser found but would not start')
+            raise unittest.SkipTest('browser found but would not start')
         self.assertEqual(list(self.temp.glob('solis-browser-*')), [], 'a browser profile folder was left behind')
         return code, out.getvalue().splitlines()
 

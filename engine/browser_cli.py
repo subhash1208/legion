@@ -2,7 +2,7 @@
 from __future__ import annotations
 import argparse, os, sys, tempfile, webbrowser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from urllib.request import url2pathname
 
 from engine import browser_check, browser_steps, state
@@ -51,16 +51,30 @@ HTML = ('.html', '.htm')
 SHOTS_MSG = '--shots must be a folder inside the project or the temp folder'
 
 
+def local_url(text: str) -> str | None:
+    """The address rebuilt from its checked parts, or None: http to this computer only, no user part, spaces, backslashes or controls."""
+    if any(c <= ' ' or c == '\x7f' or c == '\\' for c in text):  # browsers read a backslash as a slash: the host would differ
+        return None
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:  # a broken address, such as an unclosed bracket or a bad port
+        return None
+    host = parts.hostname or ''
+    if parts.scheme != 'http' or host not in LOCAL_HOSTS or '@' in parts.netloc or port == 0:
+        return None
+    netloc = (f'[{host}]' if ':' in host else host) + (f':{port}' if port else '')
+    return urlunsplit(('http', netloc, parts.path or '/', parts.query, parts.fragment))
+
+
 def page_target(text: str, root: Path) -> tuple[str | None, str]:
     """The URL to check, or (None, why) when the page is not a local one."""
     if '://' in text or text.startswith('//'):
-        parts = urlsplit(text)
-        try:
-            port_ok = parts.port is None or 0 < parts.port < 65536
-        except ValueError:
-            port_ok = False
-        if parts.scheme == 'http' and parts.hostname in LOCAL_HOSTS and port_ok:
-            return text, ''
+        url = local_url(text)
+        if url is not None:
+            return url, ''
+        if any(c in text for c in ' \\'):
+            return None, 'a page address cannot have spaces or backslashes'
         return None, 'only http://localhost, http://127.0.0.1 or http://[::1] pages can be checked'
     if is_network(text):  # refused before any path call: resolving it would open a network share
         return None, 'a network path cannot be checked; only .html files inside the project folder can be checked'
@@ -74,9 +88,12 @@ def page_target(text: str, root: Path) -> tuple[str | None, str]:
 
 def shot_dir(text: str, root: Path) -> Path:
     """The --shots folder, created; ValueError unless it is inside the project or the temp folder."""
-    real = real_local(text if os.path.isabs(text) else os.path.join(root, text))
-    if real is None or not any(inside(real, base) for base in (root, Path(tempfile.gettempdir()))):
+    if is_network(text):  # checked as written: joining a \\server path to the project would hide it from the check
         raise ValueError(SHOTS_MSG)
+    temp = tempfile.gettempdir()
+    real = real_local(text if os.path.isabs(text) else os.path.join(root, text))
+    if real is None or not any(inside(real, base) for base in (root, Path(temp), Path(os.path.realpath(temp)))):
+        raise ValueError(SHOTS_MSG)  # TEMP may be a short 8.3 name: both spellings of the folder count
     try:
         real.mkdir(parents=True, exist_ok=True)
     except OSError:  # a file of that name is in the way

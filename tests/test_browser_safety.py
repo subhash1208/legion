@@ -72,10 +72,10 @@ class Safety(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def test_network_pages_refused_before_any_file_access(self):
+        parsed = [(text, browser_cli.parser().parse_args(['check', text])) for text in NETWORK_TEXTS]  # argparse reads files too
         self.forbid_file_access()
-        for text in NETWORK_TEXTS:
+        for text, args in parsed:
             with self.subTest(text=text), redirect_stdout(io.StringIO()):
-                args = browser_cli.parser().parse_args(['check', text])
                 self.assertEqual(browser_cli.check(args, self.root, self.env), 2)
                 self.assertIsNone(browser_cli.page_target(text, self.root)[0])
 

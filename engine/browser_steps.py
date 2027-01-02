@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, os, re
 from pathlib import Path
 
-from engine.browser_paths import inside, real_local
+from engine.browser_paths import inside, is_network, real_local
 
 MAX_STEPS = 60
 MAX_BYTES = 200_000
@@ -66,7 +66,7 @@ def _step(n: int, step) -> dict:
 
 def load(path: str, root: Path) -> list[dict]:
     """The checked steps from a JSON file inside the project; ValueError with a plain message when they are not."""
-    file = real_local(path if os.path.isabs(path) else os.path.join(root, path))  # a network path is refused here, unread
+    file = None if is_network(path) else real_local(path if os.path.isabs(path) else os.path.join(root, path))  # unread when refused
     if file is None or not inside(file, root):
         raise ValueError('the steps file must be inside the project folder')
     try:
