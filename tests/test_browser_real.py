@@ -173,7 +173,7 @@ class RealBrowser(unittest.TestCase):
 
     def test_blank_page_is_a_failure_and_the_run_is_cleaned_up(self):
         code, lines, started, errors = self.probe
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(lines[0].startswith('Testing in a hidden browser'))
         self.assertIn('FAIL page is blank: nothing is visible', lines)
         self.assertIn('Console errors: none', lines)
@@ -184,40 +184,40 @@ class RealBrowser(unittest.TestCase):
 
     def test_steps_that_hold_exit_0(self):
         code, lines = self.check('check', 'app.html', '--steps', 'hold.json')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertFalse([line for line in lines if line.startswith('FAIL')])
         self.assertEqual(len([line for line in lines if line.startswith('ok  ')]), len(HOLD))
 
     def test_steps_that_fail_exit_1_and_later_steps_still_run(self):
         code, lines = self.check('check', 'app.html', '--steps', 'fail.json')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.startswith('FAIL 4 see "Total: 99.99"') for line in lines))
         self.assertIn('ok   5 see "Coffee"', lines)
 
     def test_console_error_fails_the_check(self):
         code, lines = self.check('check', 'console.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertIn('Console errors (text from the page):', lines)
         self.assertIn('  - boom from page', lines)
 
     def test_cut_off_button_at_360_px_is_listed(self):
         code, lines = self.check('check', 'cut.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.endswith('cut off: "Far away"') for line in lines), lines)
 
     def test_outside_image_is_blocked_and_listed(self):
         code, lines = self.check('check', 'outside.html')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertIn('Blocked requests (not sent): example.com', lines)
 
     def test_two_tabs_share_storage(self):
         code, lines = self.check('check', 'app.html', '--steps', 'tabs.json')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertFalse([line for line in lines if line.startswith('FAIL')])
 
     def test_dialogs_are_dismissed_then_accepted_and_reported(self):
         code, lines = self.check('check', 'app.html', '--steps', 'dialog.json')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertTrue(any('was dismissed' in line for line in lines), lines)
         self.assertTrue(any('was accepted' in line for line in lines), lines)
 
@@ -266,7 +266,7 @@ class RealBrowser(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         code, lines = self.check('check', f'http://localhost:{server.server_address[1]}/ok.html')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertIn('ok   page shows content', lines)
         self.assertIn('Blocked requests: none', lines)
 

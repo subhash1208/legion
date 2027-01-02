@@ -170,80 +170,80 @@ class Results(unittest.TestCase):
         v = verdicts(lines)
         self.assertIn('use click', v[1][1])
         self.assertIn('₹12', v[11][1])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
 
     def test_see_looks_only_at_the_chosen_option_and_visible_text(self):
         code, lines = self.run_check('see.html', 'see.json')
         self.expect(lines, {1: False, 2: True, 3: True, 4: False, 5: False})
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
 
     def test_page_without_viewport_tag_fails_360_px_and_names_phones(self):
         code, lines = self.run_check('noviewport.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.startswith('FAIL') and 'phone' in line.lower() for line in lines), lines)
 
     def test_error_200_ms_after_load_makes_exit_1(self):
         code, lines = self.run_check('late-load.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any('late boom' in line for line in lines), lines)
 
     def test_error_200_ms_after_last_step_makes_exit_1(self):
         code, lines = self.run_check('late-step.html', 'late-step.json')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any('after step boom' in line for line in lines), lines)
 
     def test_content_drawn_1_second_after_load_is_not_blank(self):
         code, lines = self.run_check('delayed.html')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertIn('ok   page shows content', lines)
 
     def test_click_far_down_page_with_smooth_scroll_holds(self):
         code, lines = self.run_check('smooth.html', 'smooth.json')
         self.expect(lines, {1: True, 2: True})
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
 
     def test_click_waits_for_enable_and_overlay_and_value_waits_for_change(self):
         code, lines = self.run_check('wait.html', 'wait.json')
         self.expect(lines, {1: True, 2: True, 3: True})
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
 
     def test_skip_link_off_screen_is_not_cut_off_but_edge_button_is(self):
         code, lines = self.run_check('cut.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.endswith('cut off: "Far away"') for line in lines), lines)
         self.assertFalse(any('Skip' in line for line in lines), lines)
 
     def test_page_with_outside_font_and_image_works_and_lists_both_blocked(self):
         code, lines = self.run_check('outside.html')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         blocked = [line for line in lines if line.startswith('Blocked requests (not sent): ')]
         self.assertEqual(len(blocked), 1, lines)
         self.assertEqual(sorted(blocked[0].split(': ', 1)[1].split(', ')), ['example.com', 'fonts.example.net'], lines)
 
     def test_uncaught_fetch_error_makes_exit_1(self):
         code, lines = self.run_check('fetch.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertIn('Console errors (text from the page):', lines)
 
     def test_localhost_page_without_favicon_makes_exit_0(self):
         code, lines = self.run_check(f'http://localhost:{self.server.server_address[1]}/nofav.html')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         self.assertIn('Console errors: none', lines)
 
     def test_text_selector_names_ambiguous_matches_exact_wins_button_beats_label(self):
         code, lines = self.run_check('labels.html', 'labels.json')
         self.expect(lines, {1: False, 2: True, 3: True, 4: True})
         self.assertTrue('Add item' in verdicts(lines)[1][1] and 'Address' in verdicts(lines)[1][1], lines)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
 
     def test_exact_text_selector_clicks_the_exact_match(self):
         code, lines = self.run_check('exact.html', 'exact.json')
         self.expect(lines, {1: True, 2: True})
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
 
     def test_localhost_address_with_nothing_running_says_to_start_the_app(self):
         code, lines = self.run_check(f'http://localhost:{free_port()}/')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any('start the app' in line.lower() for line in lines), lines)
 
 
@@ -262,7 +262,7 @@ class ConnectionLost(unittest.TestCase):
                 mock.patch.object(browser, 'launch', side_effect=lambda exe, watch: fake_session(fake.url)):
             code = browser_cli.main(['check', 'p.html', '--steps', 'broken.json'], env=env)
         lines = out.getvalue().splitlines()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertNotIn('Traceback', out.getvalue())
         self.assertEqual(lines[1:], [CLOSED], lines)  # after the mode line, the one plain line and nothing else
 

@@ -85,7 +85,7 @@ class Visibility(unittest.TestCase):
         for n in (1, 2, 3):
             self.assertIn(n, v, lines)
             self.assertTrue(v[n][0], v[n][1])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
         code, lines = self.run_check('wrapcut.html')
         self.assertEqual(code, 1)
         self.assertTrue(any(line.endswith('cut off: "Far away"') for line in lines), lines)
@@ -102,7 +102,7 @@ class Visibility(unittest.TestCase):
         v = self.verdicts(lines)
         self.assertTrue(v[1][0], v[1][1])
         self.assertTrue(v[2][0], v[2][1])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, lines)
 
 
 if __name__ == '__main__':
