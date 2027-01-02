@@ -1,5 +1,5 @@
 """Installs the skills Solis drafted for this project. A file the team changed is never overwritten: the new draft goes beside it as SKILL.proposed.md."""
-import hashlib, os, re, shutil, stat
+import hashlib, os, re, shutil
 from pathlib import Path
 
 from engine import miniyaml, setup, state
@@ -22,17 +22,6 @@ def drafts_rel(project) -> str:
 
 def report_rel(project) -> str:
     return f'{state.folder_name(project)}/inception/skill-generation/generated-skills.md'
-
-
-def _is_junction(path) -> bool:
-    """A Windows junction (os.path.isjunction needs 3.12): a reparse point that is not a symlink. False elsewhere."""
-    if os.name != 'nt':
-        return False
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) and not stat.S_ISLNK(st.st_mode)
 
 
 class InstallError(Exception):
@@ -106,7 +95,7 @@ def clear_drafts(project) -> bool:
     if not (path.is_symlink() or path.exists()):
         return False
     _inside(project, path)  # refuses a link that resolves outside the project
-    junction = _is_junction(path)  # a Windows junction is not a symlink, and rmtree refuses it
+    junction = setup.is_junction(path)  # a Windows junction is not a symlink, and rmtree refuses it
     if path.is_symlink():
         path.unlink()  # removes the link itself, never what it points to
     elif junction:

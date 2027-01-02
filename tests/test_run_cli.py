@@ -2,7 +2,7 @@ import io, json, os, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from engine import graph, run_cli, state
+from engine import documents, graph, run_cli, state
 from installer import solis_cli
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,7 +131,8 @@ class RunCli(unittest.TestCase):
             if wanted:
                 self.assertEqual(info['consumes'], [])
                 art = wanted[0]['artifact'] if isinstance(wanted[0], dict) else wanted[0]
-                path = run_cli._artifact_path(self.project, stages, art)
+                producer = next((s for s in stages.values() if art in s.produces), None)
+                path = documents.artifact_path(self.project, producer, art) if producer else None
                 if path:
                     (self.project / path).parent.mkdir(parents=True, exist_ok=True)
                     (self.project / path).write_text('x', encoding='utf-8')
@@ -264,11 +265,12 @@ class RunCli(unittest.TestCase):
 
     def test_next_json_has_reviewer_max_iterations(self):
         stages = graph.load_stages(ROOT / 'lifecycle')
+        run = {'run_id': 'r1', 'documents': []}
         for slug, want in (('code-generation', 2),):
-            info = run_cli.describe(self.project, {}, slug, stages, ROOT / 'lifecycle')
+            info = run_cli.describe(self.project, run, slug, stages, ROOT / 'lifecycle')
             self.assertEqual(info['reviewer_max_iterations'], want)
         for slug, s in stages.items():
-            info = run_cli.describe(self.project, {}, slug, stages, ROOT / 'lifecycle')
+            info = run_cli.describe(self.project, run, slug, stages, ROOT / 'lifecycle')
             self.assertEqual(info['reviewer_max_iterations'] is None, s.reviewer is None, slug)
 
     def edit_state(self, drop=None, **change):

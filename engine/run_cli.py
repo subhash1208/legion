@@ -3,7 +3,7 @@
 import datetime, json, os, re, shutil, sys
 from pathlib import Path
 
-from engine import approvals, gate, graph, miniyaml, setup, state
+from engine import approvals, documents, documents_gate, documents_view, gate, graph, miniyaml, setup, state
 from engine.cli_common import Quiet, utf8_console
 from installer import paths, profile
 
@@ -68,6 +68,23 @@ def _counts(run):
     return done, len(run['stages'])
 
 
+def _docs(step, *args):
+    """Run a document-check step; any failure is one warning line on stderr and the run goes on."""
+    try:
+        return step(*args)
+    except Exception as exc:  # the document check never stops a run
+        print(f'Warning: the document check could not finish ({exc}).', file=sys.stderr)
+        return None
+
+
+def _changed_note(paths, count=None) -> str:
+    """'changed: a, b, c and N more' for a list of changed paths (None: the code version is unknown)."""
+    if paths is None:
+        return 'changed: unknown, no earlier record'
+    extra = (count if count is not None else len(paths)) - 3
+    return 'changed: ' + (', '.join(paths[:3]) or 'no file') + (f' and {extra} more' if extra > 0 else '')
+
+
 def start(project, args, root) -> int:
     types = graph.load_work_types(root)
     if args.work_type not in types:
@@ -114,14 +131,17 @@ def start(project, args, root) -> int:
             dest = runs / f'{name}-{i}.yaml'
         shutil.move(str(raw), str(dest))
     n = 1 + len(list(runs.glob(today + '-*.yaml'))) if runs.exists() else 1
-    state.save(project, {
+    run = {
         'schema': state.SCHEMA, 'run_id': f'{today}-{n}', 'request': args.request, 'work_type': args.work_type,
         'then_request': args.then or None,
         'status': 'running', 'waiting_for': None,
         'stages': [{'slug': s, 'phase': stages[s].phase, 'status': 'pending', 'reason': None, 'reviews': 0, 'reopens': 0}
                    for s in order],
         'current': None, 'approvals': old['approvals'] if placeholder else [], 'nudges': 0, 'progress_mark': '', 'paused': None,
-        'stuck_reason': None, 'started_at': state.now()})
+        'stuck_reason': None, 'started_at': state.now(), 'documents': None}
+    state.save(project, run)  # saved first: an interrupt before the list leaves every document unknown
+    _docs(documents.begin, project, run, order, stages, documents.read_code(project))
+    state.save(project, run)
     print(f'Started a {args.work_type} run with {len(order)} stages. Next: solis run next')
     return 0
 
@@ -143,13 +163,6 @@ def work_types(root) -> int:
     return 0
 
 
-def _artifact_path(project, stages, artifact):
-    """The project-relative path an artifact lives at, from the stage that produces it (None if no stage does)."""
-    for s in stages.values():
-        if artifact in s.produces or artifact in s.optional_produces:
-            return f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(artifact)}'
-
-
 def _reviewed(run, stage, root) -> bool:
     """True when the stage has a reviewer in this run: the work type may drop it (no_review)."""
     return bool(stage.reviewer) and stage.slug not in graph.no_review(graph.load_work_types(root), run.get('work_type'))
@@ -158,20 +171,19 @@ def _reviewed(run, stage, root) -> bool:
 def describe(project, run, slug, stages, root) -> dict:
     s = stages[slug]
     reviewed = _reviewed(run, s, root)
-    produces = [{'artifact': a, 'path': f'{state.folder_name(project)}/{s.phase}/{s.slug}/{graph.artifact_file(a)}'}
-                for a in s.produces]
-    consumes = []
-    for c in s.consumes:
-        name = c.get('artifact') if isinstance(c, dict) else c
-        rel = _artifact_path(project, stages, name)
-        if rel and (project / rel).exists():
-            consumes.append({'artifact': name, 'path': rel})
     lead = s.lead or 'conductor'
-    return {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
+    info = {'stage': slug, 'phase': s.phase, 'file': str(s.path.resolve()),
             'lead': lead if lead == 'conductor' else f'solis-{lead}', 'mode': s.mode,
             'reviewer': s.reviewer if reviewed else None,
             'reviewer_max_iterations': s.reviewer_max_iterations if reviewed else None,
-            'produces': produces, 'consumes': consumes, 'plugin_root': str(Path(root).resolve().parent)}
+            'produces': [documents_view.item(project, run, a, documents.artifact_path(project, s, a)) for a in s.produces],
+            'consumes': documents_view.consumed(project, run, stages, s),
+            'outdated_outputs': documents_view.optional_items(project, run, stages, slug),
+            'plugin_root': str(Path(root).resolve().parent)}
+    if slug == 'state-init':
+        info.update(run_id=run['run_id'], outdated_documents=run.get('documents') or [],
+                    check='failed' if run.get('documents') is None else 'ok')
+    return info
 
 
 def _stuck_line(run) -> str:
@@ -220,6 +232,12 @@ def next_stage(project, run, as_json, root) -> int:
         for label, items in (('Writes', info['produces']), ('Reads', info['consumes'])):
             if items:
                 print(f'{label}: ' + ', '.join(i['path'] for i in items))
+        for i in info['consumes'] + info['produces'] + info['outdated_outputs']:
+            if 'changed_since' in i:
+                print(f'Changed since it was written: {i["path"]} ({_changed_note(i["changed_since"], i["changed_count"])})')
+        if info.get('outdated_documents'):
+            print('Outdated documents: ' + '; '.join(
+                f'{e["path"]} ({_changed_note(e.get("changed"), e.get("changed_count"))})' for e in info['outdated_documents']))
     return 0
 
 
@@ -251,6 +269,7 @@ def skip(project, run, args, root) -> int:
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
         run.update(status='running', nudges=0, stuck_reason=None)
     state.save(project, run)
+    _docs(documents.wrap_up, project, run)
     for slug in slugs:
         print(f'Skipped {slug}: {args.reason}')
     return 0
@@ -289,13 +308,21 @@ def done(project, run, args, root, env) -> int:
         print(f'The stage {args.slug} is {stage["status"]}, and only the active stage can be marked done. '
               'Run: solis run next')
         return 1
-    problems = gate.check(project, graph.load_stages(root)[args.slug], root)
+    stages = graph.load_stages(root)
+    problems = gate.check(project, stages[args.slug], root)
+    if args.slug == 'state-init':
+        gate_problems = _docs(documents_gate.check_problems, project, run)
+        if gate_problems is None:  # the check failed: nothing is settled, so every document reads as unknown
+            run['documents'] = None
+        problems += gate_problems or []
     if problems:
         print(f'The stage {args.slug} is not done yet:')
         for p in problems:
             print(f'- {p}')
         return 1
+    line = _docs(documents_gate.settled_line, project, run) if args.slug == 'state-init' else None
     stage['status'] = 'done'
+    _docs(documents.done, project, run, args.slug, stages)
     _clear_marks(run)
     run.update(current=None, nudges=0)
     if run['status'] == 'stuck':  # progress: the stop hook may nudge again
@@ -304,6 +331,9 @@ def done(project, run, args, root, env) -> int:
     if strict:
         run.update(status='waiting', waiting_for=f'Stage {args.slug} is done. Say continue to go on, or tell me what to change.')
     state.save(project, run)
+    _docs(documents.wrap_up, project, run)
+    if line:
+        print(f'Tell the user now, in this one line: "{line}"')
     if strict:
         print(f'The stage {args.slug} is done. The run is now waiting for the user: '
               'ask them to say continue or what to change, then run: solis run continue')
@@ -370,7 +400,7 @@ def _clear_marks(run) -> None:
         s.pop('reopen_put', None)
 
 
-def reopen(project, run, args) -> int:
+def reopen(project, run, args, root) -> int:
     stage = _find(run, args.slug)
     if stage is None:
         print(f'There is no stage "{args.slug}" in this run.')
@@ -396,6 +426,7 @@ def reopen(project, run, args) -> int:
     stage['reason'] = args.reason
     dropped = {s['slug'] for s in run['stages'][run['stages'].index(stage):]}  # a second pass asks again
     run['approvals'] = [a for a in run['approvals'] if not isinstance(a, dict) or a.get('stage') not in dropped]
+    _docs(documents.reopened, project, run, graph.load_stages(root), dropped)
     run.update(current=None, status='running', waiting_for=None, paused=None)
     state.save(project, run)
     print(f'Sent the work back to {args.slug}. Next: solis run next')
@@ -497,7 +528,7 @@ def main(argv, *, env=None, root=None) -> int:
         if args.cmd == 'continue':
             return resume(project, run)
         if args.cmd == 'reopen':
-            return reopen(project, run, args)
+            return reopen(project, run, args, root)
     except state.StateError as exc:
         print(f'{exc} Start over with: solis run start --replace ...')
         return 3
