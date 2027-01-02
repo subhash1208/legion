@@ -64,8 +64,9 @@ class TextMatching(unittest.TestCase):
             skipped(__file__, 'browser found but would not start')
             raise unittest.SkipTest('browser found but would not start')
         self.assertEqual(list(self.temp.glob('solis-browser-*')), [], 'a browser profile folder was left behind')
+        self.report = out.getvalue()
         verdicts = {}
-        for line in out.getvalue().splitlines():
+        for line in self.report.splitlines():
             parts = line.split(maxsplit=2)
             if len(parts) >= 2 and parts[0] in ('ok', 'FAIL') and parts[1].isdigit():
                 verdicts[int(parts[1])] = (parts[0] == 'ok', line)
@@ -76,20 +77,20 @@ class TextMatching(unittest.TestCase):
         for n in range(1, 6):
             self.assertIn(n, v, f'no line for step {n}')
             self.assertTrue(v[n][0], v[n][1])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, self.report)
 
     def test_text_selector_on_a_link_around_one_button_clicks_it(self):
         code, v = self.run_check('link.html', 'link.json')
         self.assertTrue(v[1][0], v[1][1])
         self.assertTrue(v[2][0], v[2][1])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, self.report)
 
     def test_text_selector_with_two_separate_matches_fails_naming_both(self):
         code, v = self.run_check('two.html', 'two.json')
         self.assertFalse(v[1][0], v[1][1])
         self.assertIn('Add item', v[1][1])
         self.assertIn('Add list', v[1][1])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, self.report)
 
 
 if __name__ == '__main__':

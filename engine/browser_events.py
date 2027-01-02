@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 from engine.browser_paths import inside
+from engine.browser_storage import WORLD
 
 LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
 MAX_LINES = 20
@@ -77,6 +78,9 @@ class Events:
             else:
                 self._blocked(url)
                 self.cdp.send('Fetch.failRequest', {'requestId': rid, 'errorReason': 'BlockedByClient'}, sess)
+        elif method == 'Runtime.executionContextCreated' and params.get('context', {}).get('name') == WORLD:
+            aux = params['context'].get('auxData', {})  # the start-of-document world of one frame; a reload replaces it
+            self.worlds[(sess, aux.get('frameId'))] = params['context']['id']
         elif method == 'Target.targetCreated':
             self._popup(params.get('targetInfo', {}))
         elif method == 'Runtime.consoleAPICalled' and params.get('type') == 'error':

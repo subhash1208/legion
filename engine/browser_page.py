@@ -6,6 +6,7 @@ from pathlib import Path
 from engine.browser_events import MAX_LINES, Events, safe  # MAX_LINES is re-exported for the report limits
 from engine.browser_js import ACT_JS
 from engine.browser_paths import inside, link_target
+from engine.browser_storage import START_JS, WORLD, forget, fresh, settled
 from engine.browser_ws import Cdp, CdpError, ConnectionLost
 
 PRESS = {'Tab': (9, ''), 'Enter': (13, '\r'), 'Escape': (27, ''), 'Space': (32, ' '),
@@ -30,6 +31,7 @@ class Page(Events):
         self.notes: list[str] = []
         self.dialog_next = 'accept'
         self.sent = False  # True once a step has sent an action to the page; such a step is never repeated
+        self.worlds: dict = {}  # (session, frame) -> the start-of-document world's context id, see browser_storage
         cdp.on_event = self._on_event
 
     def start(self) -> str | None:
@@ -49,6 +51,7 @@ class Page(Events):
         for method, params in (('Page.enable', {}), ('Runtime.enable', {}), ('Log.enable', {}),
                                ('Fetch.enable', {'patterns': [{'urlPattern': '*'}]})):
             self.cdp.call(method, params, sess)
+        self.cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': START_JS, 'worldName': WORLD}, sess)
         self._size(sess)
 
     def _size(self, sess: str) -> None:
@@ -64,11 +67,13 @@ class Page(Events):
 
     def navigate(self, url: str) -> str | None:
         self.cdp.forget()
+        forget(self)
         res = self.cdp.call('Page.navigate', {'url': url}, self.current)
         return res.get('errorText') or self._loaded()
 
     def reload(self) -> str | None:
         self.cdp.forget()
+        forget(self)
         self.cdp.call('Page.reload', {}, self.current)
         return self._loaded()
 
@@ -139,7 +144,8 @@ class Page(Events):
 
     def do_reload(self, _: None, __: None) -> tuple[bool, str]:
         self.sent = True
-        err = self.reload()
+        before = settled(self)
+        err = fresh(self, before, self.reload(), 'reload')
         return (err is None), err or ''
 
     def do_size(self, wh: list, _: None) -> tuple[bool, str]:
@@ -148,8 +154,9 @@ class Page(Events):
 
     def do_new_tab(self, _: None, __: None) -> tuple[bool, str]:
         self.sent = True
+        before = settled(self)  # this tab's data, before the new one opens
         self._attach(self.cdp.call('Target.createTarget', {'url': 'about:blank'})['targetId'])
-        err = self.navigate(self.url)
+        err = fresh(self, before, self.navigate(self.url), 'tab')
         return (err is None), err or ''
 
     def do_tab(self, n: int, _: None) -> tuple[bool, str]:

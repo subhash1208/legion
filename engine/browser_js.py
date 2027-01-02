@@ -2,7 +2,7 @@
 
 # One function, chosen by op. Returns a plain object: { missing: true } when the element is not there yet,
 # { retry: why } while it is hidden, covered, disabled or moving, { error: why } when the step cannot be done.
-ACT_JS = r"""function (op, arg, extra) {
+ACT_BODY = r"""function (op, arg, extra) {
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const label = (e) => norm(e.innerText || e.value || e.getAttribute('aria-label') || e.textContent).slice(0, 60);
   const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -93,6 +93,7 @@ ACT_JS = r"""function (op, arg, extra) {
       return { sideways, cut: cut.slice(0, 20), width: root.clientWidth };
     }
     if (op === 'storage') { localStorage.setItem(arg, extra); return { ok: true }; }
+    if (op === 'storage_dump') { return { data: __STORE_HASH__ }; }  // length and hash of all saved data: no values leave the page
     const found = find(arg);
     if (found.missing) return { missing: true };
     if (found.ambiguous) return { error: 'more than one match; write the exact text, such as: ' + found.ambiguous.map((s) => JSON.stringify(s)).join(', ') };
@@ -149,3 +150,17 @@ ACT_JS = r"""function (op, arg, extra) {
     return { error: 'the page script failed' };
   }
 }"""
+
+# The saved data as "<origin> <length>:<hash>": a djb2 hash of every key and value, keys sorted, so two processes agree.
+# The page and the start-of-document script share it.
+STORE_HASH_JS = r"""(() => {
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+  keys.sort();
+  let s = '';
+  for (const k of keys) s += k + '\u0000' + localStorage.getItem(k) + '\u0001';
+  let x = 5381;
+  for (let i = 0; i < s.length; i++) x = (Math.imul(x, 33) ^ s.charCodeAt(i)) >>> 0;
+  return location.origin + ' ' + s.length + ':' + x.toString(16);
+})()"""
+ACT_JS = ACT_BODY.replace('__STORE_HASH__', STORE_HASH_JS)

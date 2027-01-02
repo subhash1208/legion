@@ -11,6 +11,7 @@ from tmpdir import TempDir  # noqa: E402
 from browser_note import ran, skipped  # noqa: E402
 
 from engine import browser, browser_cli  # noqa: E402
+from engine.browser_storage import CHANGED, LATE, RELOADED  # noqa: E402
 
 OFF = os.environ.get('SOLIS_TEST_NO_BROWSER')
 FOUND = None if OFF else browser.find(os.environ)
@@ -169,6 +170,9 @@ class RealBrowser(unittest.TestCase):
         self.assertTrue(all(p.poll() is not None for p in started), 'a browser process is still running')
         self.assertEqual(list(self.temp.glob('solis-browser-*')), [], 'a browser profile folder was left behind')
         self.assertNotIn('could not delete', errors)
+        for line in lines:  # GitHub's log shows these even when the test passes
+            if line.strip().startswith((LATE, RELOADED, CHANGED)):
+                print(f'[browser tests] {line.strip()}', file=sys.stderr, flush=True)
         return code, lines
 
     def test_blank_page_is_a_failure_and_the_run_is_cleaned_up(self):
@@ -211,9 +215,11 @@ class RealBrowser(unittest.TestCase):
         self.assertIn('Blocked requests (not sent): example.com', lines)
 
     def test_two_tabs_share_storage(self):
-        code, lines = self.check('check', 'app.html', '--steps', 'tabs.json')
-        self.assertEqual(code, 0, lines)
-        self.assertFalse([line for line in lines if line.startswith('FAIL')])
+        for run in range(5):  # one new check each: a run that shows old data in the second tab fails here
+            with self.subTest(run=run):
+                code, lines = self.check('check', 'app.html', '--steps', 'tabs.json')
+                self.assertEqual(code, 0, lines)
+                self.assertFalse([line for line in lines if line.startswith('FAIL')])
 
     def test_dialogs_are_dismissed_then_accepted_and_reported(self):
         code, lines = self.check('check', 'app.html', '--steps', 'dialog.json')

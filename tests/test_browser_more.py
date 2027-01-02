@@ -85,7 +85,8 @@ class MoreChecks(unittest.TestCase):
             skipped(__file__, 'browser found but would not start')
             raise unittest.SkipTest('browser found but would not start')
         self.assertEqual(list(self.temp.glob('solis-browser-*')), [], 'a browser profile folder was left behind')
-        return code, out.getvalue()
+        self.report = out.getvalue()
+        return code, self.report
 
     def steps(self, page, steps, held_by_step):
         code, text = self.run_check(page, '--steps', steps)
@@ -103,14 +104,14 @@ class MoreChecks(unittest.TestCase):
         self.steps('details.html', 'details.json', {1: False, 2: True, 3: False, 4: True, 5: True, 6: True})
 
     def test_text_in_inline_flex_counts_and_canvas_video_textarea_text_does_not(self):
-        self.assertEqual(self.steps('text.html', 'text.json', {1: True, 2: True, 3: True, 4: True}), 0)
+        self.assertEqual(self.steps('text.html', 'text.json', {1: True, 2: True, 3: True, 4: True}), 0, self.report)
 
     def test_fill_with_text_selector_on_a_label_fills_its_field(self):
         self.steps('label.html', 'label.json', {1: True, 2: True})
 
     def test_button_cut_off_1_second_after_load_fails_360_px_audit(self):
         code, text = self.run_check('late-cut.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, self.report)
         self.assertTrue(any(line.endswith('cut off: "Far away"') for line in text.splitlines()), text)
 
     def test_closed_menu_parked_off_the_right_edge_is_not_listed(self):
@@ -119,7 +120,7 @@ class MoreChecks(unittest.TestCase):
 
     def test_viewport_width_1024_fails_with_not_set_up_for_phones(self):
         code, text = self.run_check('width.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, self.report)
         self.assertTrue(any(line.startswith('FAIL') and 'not set up for phones' in line for line in text.splitlines()), text)
 
 

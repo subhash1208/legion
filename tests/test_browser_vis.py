@@ -87,7 +87,7 @@ class Visibility(unittest.TestCase):
             self.assertTrue(v[n][0], v[n][1])
         self.assertEqual(code, 0, lines)
         code, lines = self.run_check('wrapcut.html')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.endswith('cut off: "Far away"') for line in lines), lines)
 
     def test_visible_child_of_hidden_parent_is_seen_and_parent_text_is_not(self):
@@ -95,7 +95,7 @@ class Visibility(unittest.TestCase):
         v = self.verdicts(lines)
         self.assertTrue(v[1][0], v[1][1])
         self.assertFalse(v[2][0], v[2][1])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 1, lines)
 
     def test_text_selector_clicks_the_visible_one_of_two_same_text_buttons(self):
         code, lines = self.run_check('dup.html', '--steps', 'dup.json')
