@@ -100,6 +100,7 @@ class Page(Events):
 
     def run(self, step: dict) -> tuple[bool, str]:
         """Run one checked step; returns (held, reason). A step that hit a page change is tried once more, but only before it acted."""
+        self._remember()  # the state before the step, which includes a page's opening state before its first click
         self.sent = False
         try:
             held = self._step(step)
@@ -109,11 +110,10 @@ class Page(Events):
             self.cdp.pump(0.3)
             self.sent = False
             held = self._step(step)
-        self._remember()
         return held
 
     def _remember(self) -> None:
-        """Record the saved data after a step, so a later page that starts with it counts as an old state."""
+        """Record the saved data the browser shows now, so a later page that starts with it counts as an old state."""
         try:
             data = self.act('storage_dump').get('data')
         except ConnectionLost:
