@@ -11,11 +11,12 @@ from installer.floor import write_atomic
 SCHEMA = 1
 NEW, OLD = '.solis', '.legion'
 # what Solis keeps in its project folder; a .legion without any of these is not ours
-OWN = ('state.yaml', 'setup.yaml', 'deploy.yaml', 'runs', 'memory', 'initialization', 'ideation', 'inception',
-       'construction', 'operation')
+OWN = ('state.yaml', 'setup.yaml', 'deploy.yaml', 'documents.json', 'code-versions', 'runs', 'memory', 'initialization',
+       'ideation', 'inception', 'construction', 'operation')
 STATUSES = ('running', 'waiting', 'paused', 'stuck', 'done')
 STAGE_STATUSES = ('pending', 'active', 'done', 'skipped')
 COUNTS = ('reviews', 'reopens', 'reopen_limit')  # per stage, see run_cli
+DOC_KEYS = {'path', 'artifact', 'kind', 'stage', 'changed', 'changed_count', 'written_again_by', 'sha'}  # a run's document entry
 MARKS = ('reopen_asked', 'reopen_put')  # a send-back was refused; then the user was asked about it (see run_cli)
 
 
@@ -113,7 +114,21 @@ def load(project) -> dict | None:
         _check(data)
     except (OSError, ValueError, miniyaml.YamlError) as exc:
         raise StateError(f'The run state ({p}) could not be read ({exc}).') from exc
+    if not _documents_ok(data.get('documents')):  # a damaged list reads as unknown
+        data['documents'] = None
     return data
+
+
+def _entry_ok(e) -> bool:
+    if not (isinstance(e, dict) and DOC_KEYS <= e.keys() and isinstance(e['path'], str)):
+        return False
+    changed, count = e['changed'], e['changed_count']
+    return (changed is None or (isinstance(changed, list) and all(isinstance(p, str) for p in changed))) \
+        and (count is None or (isinstance(count, int) and not isinstance(count, bool)))
+
+
+def _documents_ok(value) -> bool:
+    return value is None or (isinstance(value, list) and all(_entry_ok(e) for e in value))
 
 
 def save(project, data) -> None:

@@ -4,7 +4,7 @@ import hashlib, os, re, subprocess, sys
 from pathlib import Path
 
 from engine import miniyaml, skill_install, state
-from engine.skill_install import _is_junction
+from engine.setup import is_junction
 from installer import paths
 
 GIT_BUSY = ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply')
@@ -39,7 +39,7 @@ def _plan(project: Path, env) -> dict:
     homes = {Path(h).resolve() for h in (*paths.default_homes(), paths.solis_home(env))}
     if paths.custom_home(env):
         homes.add(Path(paths.custom_home(env)).resolve())
-    if project.resolve() in homes | {home} or not legion.is_dir() or legion.is_symlink() or _is_junction(legion):
+    if project.resolve() in homes | {home} or not legion.is_dir() or legion.is_symlink() or is_junction(legion):
         raise _Stop()
     if legion.resolve() in homes or os.path.lexists(project / state.NEW):
         raise _Stop()
@@ -86,7 +86,7 @@ def _exclude(git: Path) -> Path:
 
 
 def _linked(p: Path) -> bool:
-    return p.is_symlink() or _is_junction(p)
+    return p.is_symlink() or is_junction(p)
 
 
 def _rewrite(f: Path, old: str, new: str):
@@ -110,7 +110,7 @@ def _skills(project: Path) -> list:
         return []
     out = []
     for d in sorted(root.iterdir()):
-        if not d.name.startswith('legion-') or not d.is_dir() or d.is_symlink() or _is_junction(d):
+        if not d.name.startswith('legion-') or not d.is_dir() or d.is_symlink() or is_junction(d):
             continue
         new = 'solis-' + d.name[len('legion-'):]
         if not skill_install.NAME.match(new) or os.path.lexists(root / new):

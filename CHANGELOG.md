@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0
+
+- **Solis checks its notes against the code before every run.** If the code changed since Solis last wrote about it, by you or by an earlier run, it opens the changed files first and updates only the notes the change touches. It tells you in one line.
+- **It asks when the code seems to break something you asked for.** Solis says what you asked for and what the code does now, and asks which is right before any other work starts. It never changes your requirement on its own.
+- When Solis cannot tell whether a note is current, it treats it as unknown and checks it. That includes notes from older versions and plans from a run you dropped halfway.
+- A request right after a build also starts with this check, because that build changed the code. In our test it took about 17 seconds on a small app.
+- Files that look like keys or passwords are never opened for this check, and nothing runs in the background.
+- Solis keeps the records for this in your project, in `.solis/documents.json` and `.solis/code-versions/`. They hold file names and fingerprints, not your code.
+
 ## 0.12.0
 
 - **Solis always asks about project setup first.** When a project isn't set up yet, every Solis run asks one short question before work starts, in empty folders and for small fixes too. Setup gives Solis best-practice rules for the tools the project uses, so the code follows them.

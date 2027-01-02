@@ -1,6 +1,6 @@
 {
   "name": "solis-full",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Legion Solis with its three helper plugins, in one install.",
   "author": { "name": "Subhash Medaka", "url": "https://github.com/subhash1208" },
   "license": "Apache-2.0",

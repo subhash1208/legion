@@ -23,6 +23,7 @@ the work type and why, in one sentence. Do not stop to confirm.
 ## 2. The loop
 Run `solis run next --json`. It gives `stage`, `phase`, `file`, `lead`, `mode`, `reviewer`, `reviewer_max_iterations`, `produces`,
 `consumes` and `plugin_root`. `lead` is `solis-<role>`, or `conductor` for the main chat. Paths like `lifecycle/...` inside a stage file are relative to `plugin_root`.
+`outdated_documents`, `outdated_outputs`, `changed_since` (on `consumes`, `produces` and `outdated_outputs`) and `changed_count` say what the code changed since a document was written: a `changed_since` that is null, or a `changed_count` higher than the paths listed, means unknown, so treat it as a full rescan. Open each changed file first; then bring the affected parts of such a document up to date before you use it, or write "still fits" in the stage summary. While a changed file is unopened, no document can be marked "still fits". As an input, never change an `asked` document; only the stage that produces it writes it. Ask the user about it only when the code seems to break what it says.
 If a `solis-<role>` agent is not listed, dispatch `solis:<role>` instead: the same agent from the plugin (see Roles in `rules/core.md`).
 Run every `solis` command from the project folder, on its own, never after a `cd`: a `cd` next to `.solis` makes Solis stop and ask. Read, search and count files with the Read, Grep and Glob tools, not the shell.
 - **`mode: inline`** (or lead `conductor`): read the stage file, the lead's agent template body as your voice

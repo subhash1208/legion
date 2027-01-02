@@ -219,6 +219,7 @@ the main model if you have not picked one yourself. The plugin also lists its ag
 In a project folder, open Claude Code and say `/solis:run fix the typo in the README`. Solis picks a work type (here
 `bugfix`), tells you in one sentence, and starts. Each stage prints one plain line as it finishes; the files it writes
 are under `.solis/` in your project. You do not need to answer anything unless it asks.
+If the code changed since Solis last wrote its notes, the next run checks them against the code first. Which notes were written against which code is recorded in `.solis/documents.json`, and the code fingerprints are in `.solis/code-versions/`.
 
 - Where it is: `solis run status`.
 - It stops for a question, or before it spends money, deploys or does something that cannot be undone. Answer in your

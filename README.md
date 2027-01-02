@@ -76,7 +76,7 @@ At the end of a build run Solis asks once whether to put the project on the inte
 ## How a run works
 Say `/solis:run` and what you want ("add a login page", "fix the typo in the README"). Solis picks a work type (the kind of job: a small fix, a new feature, a deploy),
 then walks it stage by stage (a stage is one step of the job: requirements, design, code, tests, and a deploy plan). Each stage must write real files
-under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back. An app with a screen is checked in Chrome or Edge on your computer (`solis browser check`), hidden unless you chose to watch. In a project that is not set up yet, Solis asks first whether to set it up (see [Setting up a project](#setting-up-a-project)).
+under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back. If the code changed since Solis last wrote about it, the next run checks its notes first and updates only the ones the change touches. An app with a screen is checked in Chrome or Edge on your computer (`solis browser check`), hidden unless you chose to watch. In a project that is not set up yet, Solis asks first whether to set it up (see [Setting up a project](#setting-up-a-project)).
 
 | Work type | For |
 |---|---|

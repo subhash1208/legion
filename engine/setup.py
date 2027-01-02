@@ -1,6 +1,6 @@
 """The setup record: <project>/.solis/setup.yaml. What Solis set up for this project and what the user answered."""
 from __future__ import annotations
-import os, re
+import os, re, stat
 from pathlib import Path
 
 from engine import miniyaml, state
@@ -39,16 +39,34 @@ def save(project, data: dict) -> None:
     write_atomic(path(project), miniyaml.dump({**data, 'schema': SCHEMA}))
 
 
-def code_files(project):
+def is_junction(path) -> bool:
+    """A Windows junction (os.path.isjunction needs 3.12): a reparse point that is not a symlink. False elsewhere."""
+    if os.name != 'nt':
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) and not stat.S_ISLNK(st.st_mode)
+
+
+def _linked(path) -> bool:
+    return path.is_symlink() or is_junction(path)
+
+
+def code_files(project, keep=None, skip=SKIP_DIRS, depth=MAX_DEPTH):
+    """The files under the project that keep(name) accepts, not under the folders named in skip, down to depth folders.
+    Linked folders, junctions included, are never entered."""
     root = Path(project)
+    keep = keep or (lambda name: Path(name).suffix in CODE_SUFFIXES)
     for dirpath, dirnames, filenames in os.walk(root):
-        depth = len(Path(dirpath).relative_to(root).parts)
-        if depth > MAX_DEPTH:
+        level = len(Path(dirpath).relative_to(root).parts)
+        if level > depth:
             dirnames[:] = []
             continue
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        dirnames[:] = [d for d in dirnames if d not in skip and not _linked(Path(dirpath) / d)]
         for f in filenames:
-            if Path(f).suffix in CODE_SUFFIXES:
+            if keep(f):
                 yield Path(dirpath) / f
 
 
