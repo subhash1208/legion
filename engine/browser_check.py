@@ -1,15 +1,19 @@
-"""`solis browser check` run: the default audit or a steps file in one browser, then the report and the exit code."""
+"""`solis browser check` run: the default audit or a steps file in one browser, then the report and the exit code.
+A steps file on a project page whose saved data never arrived is run again in a fresh browser (the last attempt's report is printed)."""
 from __future__ import annotations
 import json, time
 from pathlib import Path
 
 from engine import browser
 from engine.browser_page import PAGE_CHANGED, Page, safe
+from engine.browser_storage import SaveLost
 from engine.browser_ws import Cdp, CdpError, ConnectionLost
 
 CHECK_LIMIT, WATCH_LIMIT, STEP_LIMIT, PACE = 60, 180, 10, 0.6  # seconds; PACE is the pause between watched steps
+RETRY_MIN, ATTEMPTS = 30, 3  # a new attempt needs RETRY_MIN seconds left; all attempts together get 2.5 hidden checks (150 s)
 OUT_LIMIT, LINE_LIMIT, TITLE_LIMIT = 20_000, 400, 200  # characters of report in all, in one line, and of the page title
 CLOSED = 'the browser window was closed'
+LOST = 'note: the browser lost saved data, so the check was started again in a fresh browser'
 CONTENT_WAIT = 3.0  # seconds the audit waits for a blank page to draw something
 AUDIT_SETTLE = 1.5  # seconds the 360 px audit keeps reading the layout; a problem still there at the end fails
 NO_BROWSER = ('No Chrome, Edge or Chromium was found on this computer. Install Chrome or Edge, or set SOLIS_BROWSER '
@@ -22,9 +26,10 @@ SETTLE = {True: 2.0, False: 0.5}  # seconds after the steps for late errors to a
 
 
 class Report:
-    """Prints report lines up to OUT_LIMIT characters, then says the rest was left out."""
+    """Report lines up to OUT_LIMIT characters, then says the rest was left out. Printed at once, or kept for flush() when collecting."""
 
-    def __init__(self) -> None:
+    def __init__(self, collect: bool = False) -> None:
+        self.collect, self.lines = collect, []
         self.used, self.full = 0, False
 
     def line(self, text: str) -> None:
@@ -32,11 +37,21 @@ class Report:
             return
         text = text[:LINE_LIMIT]
         if self.used + len(text) > OUT_LIMIT:
-            print('(the rest of the report was left out: it is longer than 20 KB)')
+            self._add('(the rest of the report was left out: it is longer than 20 KB)')
             self.full = True
             return
         self.used += len(text) + 1
-        print(text)
+        self._add(text)
+
+    def _add(self, text: str) -> None:
+        if self.collect:
+            self.lines.append(text)
+        else:
+            print(text)
+
+    def flush(self) -> None:
+        for text in self.lines:
+            print(text)
 
 
 def run(url: str, steps: list | None, shots: Path | None, watch: bool, note: str, root: Path, env) -> int:
@@ -49,12 +64,32 @@ def run(url: str, steps: list | None, shots: Path | None, watch: bool, note: str
     if exe is None:
         print(NO_BROWSER)
         return 3
-    out = Report()
-    out.line(' '.join(filter(None, [MODE[watch], note])))
-    deadline = time.monotonic() + (WATCH_LIMIT if watch else CHECK_LIMIT)
+    started = time.monotonic()
+    total_end = started + (WATCH_LIMIT if watch else 2.5 * CHECK_LIMIT)  # read now, so a patched CHECK_LIMIT counts too
+    attempts = ATTEMPTS if steps is not None and url.startswith('file:') else 1  # only a saved-data check on a project file repeats
+    lost = False
+    for attempt in range(attempts):
+        last = attempt == attempts - 1
+        out = Report(collect=True)
+        out.line(' '.join(filter(None, [MODE[watch], note])))
+        deadline = min(time.monotonic() + (WATCH_LIMIT if watch else CHECK_LIMIT), total_end)
+        try:
+            code = _attempt(out, exe, url, steps, shots, watch, root, deadline,
+                            lambda: not last and time.monotonic() + RETRY_MIN < total_end)
+        except SaveLost:
+            lost = True  # the browser did not pass the data on: this attempt is dropped, its browser and profile are gone
+            continue
+        if lost:
+            print(LOST)
+        out.flush()
+        return code
+    return 1  # not reached: the last attempt never raises SaveLost
+
+
+def _attempt(out: Report, exe: str, url: str, steps, shots, watch: bool, root: Path, deadline: float, may_retry) -> int:
     try:
         with browser.launch(exe, watch) as (ws_url, label):
-            return _session(out, ws_url, label, url, steps, shots, watch, root, deadline)
+            return _session(out, ws_url, label, url, steps, shots, watch, root, deadline, may_retry)
     except browser.BrowserError as exc:
         out.line(str(exc))
         return 3
@@ -69,10 +104,11 @@ def run(url: str, steps: list | None, shots: Path | None, watch: bool, note: str
         return 1
 
 
-def _session(out: Report, ws_url, label, url, steps, shots, watch, root, deadline) -> int:
+def _session(out: Report, ws_url, label, url, steps, shots, watch, root, deadline, may_retry) -> int:
     cdp = Cdp(ws_url, deadline)
     try:
         page = Page(cdp, root, url, watch, shots)
+        page.may_retry = may_retry
         err = page.start()
         if err:
             _say(out, False, _load_text(err))

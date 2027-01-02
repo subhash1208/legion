@@ -41,6 +41,13 @@ STEPS = {
 }
 
 
+PAGES['wipe.html'] = HEAD + '<title>Wipe</title></head><body><button id="add" onclick="localStorage.setItem(\'rows\', \'Coffee\'); ' \
+                            'document.getElementById(\'list\').textContent = \'Coffee\'">Add</button><p id="list"></p>' \
+                            '<script>window.addEventListener(\'beforeunload\', function () { localStorage.clear(); });' \
+                            'document.getElementById(\'list\').textContent = localStorage.getItem(\'rows\') || \'empty\';</script></body></html>'
+STEPS['wipe.json'] = [{'click': 'text=Add'}, {'reload': True}, {'see': 'Coffee'}]
+
+
 class StorageApps(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -96,6 +103,12 @@ class StorageApps(unittest.TestCase):
             self.assertIn(n, v, report)
             self.assertTrue(v[n][0], report)
         self.assertEqual(code, 0, report)
+
+    def test_app_that_deletes_its_data_on_unload_still_fails_and_leaves_nothing_behind(self):
+        code, v, report = self.run_check('wipe.html', 'wipe.json')
+        self.assertTrue(v[1][0], report)
+        self.assertFalse(v[3][0], report)
+        self.assertEqual(code, 1, report)
 
     def test_app_that_clears_on_load_once_keeps_its_data_after_reload_and_new_tab(self):
         code, v, report = self.run_check('once.html', 'once.json')

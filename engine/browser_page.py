@@ -6,7 +6,8 @@ from pathlib import Path
 from engine.browser_events import MAX_LINES, Events, safe  # MAX_LINES is re-exported for the report limits
 from engine.browser_js import ACT_JS
 from engine.browser_paths import inside, link_target
-from engine.browser_storage import START_JS, WORLD, forget, fresh, settled
+from engine.browser_storage import START_JS, WORLD, forget
+from engine.browser_tabs import new_tab_step, reload_step, switch_tab_step
 from engine.browser_ws import Cdp, CdpError, ConnectionLost
 
 PRESS = {'Tab': (9, ''), 'Enter': (13, '\r'), 'Escape': (27, ''), 'Space': (32, ' '),
@@ -159,9 +160,7 @@ class Page(Events):
 
     def do_reload(self, _: None, __: None) -> tuple[bool, str]:
         self.sent = True
-        before = settled(self)
-        err = fresh(self, before, self.reload(), 'reload')
-        return (err is None), err or ''
+        return reload_step(self)
 
     def do_size(self, wh: list, _: None) -> tuple[bool, str]:
         self.set_size(*wh)
@@ -169,17 +168,10 @@ class Page(Events):
 
     def do_new_tab(self, _: None, __: None) -> tuple[bool, str]:
         self.sent = True
-        before = settled(self)  # this tab's data, before the new one opens
-        self._attach(self.cdp.call('Target.createTarget', {'url': 'about:blank'})['targetId'])
-        err = fresh(self, before, self.navigate(self.url), 'tab')
-        return (err is None), err or ''
+        return new_tab_step(self)
 
     def do_tab(self, n: int, _: None) -> tuple[bool, str]:
-        if n > len(self.tabs):
-            return False, f'there are only {len(self.tabs)} tabs open'
-        self.current = self.tabs[n - 1]
-        self.cdp.call('Page.bringToFront', {}, self.current)  # the watched window shows the tab that was asked for
-        return True, ''
+        return switch_tab_step(self, n)
 
     def do_dialog(self, choice: str, _: None) -> tuple[bool, str]:
         self.dialog_next = choice
