@@ -142,7 +142,7 @@ Solis is Legion under its new name. How you move depends on how you installed it
   The list must show `solis@legion` as enabled. The old `legion` entry may still show as disabled once; it is gone the next time. If you had `legion-full`, use `solis-full` in line two.
   Your settings stay in `~/.legion`, and Solis keeps using them there.
 - **Added on claude.ai (project threads):** open Customize, then Plugins, and add `solis` **first**. Until you do, project threads can be
-  without safety checks. Then remove `legion` there.
+  without safety checks. Then remove `legion` there. If you already added the marketplace there, turn on **Sync automatically** for it (see [cloud.md](cloud.md)); without it, press **Check for updates** after a release. Start a new chat to get a new version.
 
 What moves with the installer or `legion update`:
 
@@ -163,6 +163,8 @@ After the update:
 ## Optional extras
 Add them with `--with`, for example `--with superpowers,pstack` (Windows: `-With superpowers,pstack`). The extras are
 `superpowers@claude-plugins-official` and `pstack@legion`. In a terminal the installer also offers them as yes/no questions.
+
+**Optional tip: Claude in Chrome.** With Anthropic's "Claude in Chrome" extension and `claude --chrome`, Claude can also work in a browser window you can watch. It is optional, needs a paid Claude plan, does not work inside WSL, and it uses the browser you are signed in to, so approve sites with care. Solis never installs it or switches it on. Details: https://code.claude.com/docs/en/chrome
 
 ## The three security modes
 You pick one in the terminal. Nothing is chosen for you; with no terminal the choice is left open and the installer
@@ -198,13 +200,14 @@ When the memory helper is installed (it needs Node 24 or newer), every answer is
 |---|---|
 | `solis` | Shows your answers and the main commands |
 | `solis profile` | Shows your answers |
-| `solis profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `project`) |
+| `solis profile set plan=max` | Changes one answer (`agent_name`, `user_name`, `address`, `plan`, `approvals`, `lite`, `watch`, `project`) |
 | `solis machine` | Checks memory and disk; `--save` stores the lite-mode suggestion |
 | `solis projects` | Lists the folders where Solis has been used and what it left there. Read-only. |
 | `solis security` | Shows the security mode; `solis security <mode>` changes it |
 | `solis apply` | Updates Solis's agents and main model after a plan change |
 | `solis update` | Updates Solis: the plugin, then the installer. Ask Claude, or run it in your own terminal. See [Updating](#updating). |
 | `solis cloud` | Prints the setup script for Claude Code cloud environments |
+| `solis browser check PAGE` | Checks a local page in a hidden Chrome or Edge on this computer (content, console errors, cut-off buttons at 360 px). `--steps FILE` runs a steps file (its actions are listed by `solis browser check --help`), `--watch` shows the window, `--hidden` forces no window. `solis browser open PAGE` opens it in your own browser. `solis browser --help` lists the rest |
 | `solis run` | Drives a lifecycle run from your terminal (`start`, `status`, `pause`, ...). `solis run --help` lists them |
 | `solis uninstall` | Removes what Solis installed, asking about each part. `--all` removes every part without asking about each one, but still asks about the tools and waits for a typed yes; `--dry-run` only shows. Run it in your own terminal. See [Uninstalling](#uninstalling). |
 | `solis --version` | Shows which Solis version you have |

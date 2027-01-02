@@ -51,9 +51,14 @@ ASSIGNED_MKTEMP = rf"((?:^|[;&|(\n])[^\S\n]*(?:(?:export|local|readonly|declare|
 # A cd whose target could be the home folder or above it: none, ~, a variable, an absolute path or a .. step.
 BARE_CD = r"(?:^\s*|[;&|(\n][^\S\n]*)(?:cd|pushd|chdir|set-location|sl)\s*(?:$|[;&|\n])"  # no argument: certainly home
 HOME_CD = r"(?:^\s*|[;&|(\n][^\S\n]*)(?:cd|pushd|chdir|set-location|sl)(?:\s+[\"']?(?:[~$%/\\]|[a-z]:|\S*\.\.)|\s*(?:$|[;&|\n]))"
-# A cd that leads the command and is joined to the rest by && (the only shape that is pinned), and any cd word at all.
-CD_LEAD = r"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+("[^"]*"|'[^']*'|[^\s;&|<>()"']+)[ \t]*&&(?!&)"""
-CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl)(?![\w.-])"
+# A cd that leads the command, or `cd A || cd B`, joined to the rest by && ; or a newline (the shapes that are pinned), and any cd word at all.
+CD_ARG = r"""("[^"]*"|'[^']*'|[^\s;&|<>()"']+)"""
+CD_LEAD = (rf"""\s*(?:cd|pushd|chdir|set-location|sl)[ \t]+{CD_ARG}[ \t]*(?:2>[ \t]*/dev/null[ \t]*)?"""
+           rf"""(?:\|\|[ \t]*(?:cd|pushd|chdir|set-location|sl)[ \t]+{CD_ARG}[ \t]*(?:2>[ \t]*/dev/null[ \t]*)?)?"""
+           r"""(?:&&(?!&)|;|\n)""")
+CD_ANY = r"(?<![\w.-])(?:cd|pushd|popd|chdir|set-location|sl|push-location|pop-location)(?![\w-])"  # PowerShell's cd.. and cd\ count too
+# a pinned rest that could compute its own location (pwd, dirname, $(..)): kept on the strict reading when its target is below home
+PIN_UNSAFE = re.compile(r"(?i)\$\{?(?:old)?pwd|get-location|\bgl\b|\bpwd\b|cwd|split-path|parent|dirname|\$\(|`|%[#/~]")
 # Commands that make links, junctions or hard links: a path in the project could then lead into a protected folder.
 LINKS = r"\bln\b|mklink|fsutil|junction|symlink|(?:\bni\b|new-item)(?=.*(?:sym|hard|link))"
 SPECIAL_PARAM = r"\$(?:[?#$!@*-]|\d)"  # $? $# $$ $! $@ $* $- $0..$9: shell variables, not wildcards
@@ -339,32 +344,41 @@ def transcript_shell(command, cwd):
     return None
 
 
-def pin_cd(command, cwd):
-    """([folders], command) to judge: a command that leads with one cd to a literal absolute folder and `&&` is judged against
-    that folder and the payload cwd, and the cd is dropped from the scan only when both are ordinary folders (not home or
-    above, a Solis home, .claude, the plugin or the solis shim). Anything else keeps today's strict reading: a cd that does
-    not lead or is not joined by &&, a second cd, a command that makes links, a path that is not a plain drive path."""
-    m = re.match(CD_LEAD, command, re.I)
-    # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
-    # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes
-    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", without_heredocs(command)), re.I)) != 1 or re.search(LINKS, command, re.I) or (
-            "\\" in m.group(1) and m.group(1)[0] not in "\"'"):
-        return [cwd], command
-    target = m.group(1).strip("\"'")
+def literal_folder(raw):
+    """The path a cd argument names when it is a literal absolute folder (not ~, $, .. or relative), else None."""
+    target = raw.strip("\"'")
     # shortcut: only a literal absolute path counts (C:\x, C:/x, a Unix /x, or /c/x from Git Bash on Windows); ~ or $ keeps the strict reading
     # (a ~ expands only at the start of a word; inside a name it is literal, as in RUNNER~1)
     if re.search(r"^~|[$%`*?\[\]{}!^]|(?:^|[\\/])\.\.(?:[\\/]|$)", target):
-        return [cwd], command
+        return None
     if re.match(r"[a-z]:[\\/]", target, re.I) and os.name == "nt":
-        target = ntpath.normpath(windows_name(target))
-    elif target.startswith("/") and os.name == "nt":
+        return ntpath.normpath(windows_name(target))
+    if target.startswith("/") and os.name == "nt":
         drive = re.fullmatch(r"/([a-z])(/.*)?", target, re.I)  # /c/rest is C:\rest; any other /path is not pinned on Windows
-        if not drive:
-            return [cwd], command
-        target = ntpath.normpath(windows_name(drive.group(1) + ":" + (drive.group(2) or "/")))
-    elif target.startswith("/"):
-        target = posixpath.normpath(target)
-    else:
+        return ntpath.normpath(windows_name(drive.group(1) + ":" + (drive.group(2) or "/"))) if drive else None
+    return posixpath.normpath(target) if target.startswith("/") else None
+
+
+def below_home(path):
+    """True when a folder lies strictly below the home folder (its parent may then be home)."""
+    home = os.path.normpath(os.path.expanduser("~")).replace("\\", "/").casefold().rstrip("/") + "/"
+    return any(p.replace("\\", "/").casefold().startswith(home) for p in (os.path.normpath(path), real(path)))
+
+
+def pin_cd(command, cwd, bash=True):
+    """([folders], command) to judge: a command that leads with one cd, or `cd A || cd B`, to literal absolute folders and then
+    &&, ; or a newline is judged against those folders and the payload cwd, and the cd is dropped from the scan only when every
+    folder is ordinary (not home or above, a Solis home, .claude, the plugin or the solis shim). Anything else keeps today's
+    strict reading: a cd that does not lead, a third cd, a command that makes links, a path that is not a plain drive path."""
+    m = re.match(CD_LEAD, command, re.I)
+    targets = [t for t in m.groups() if t] if m else []
+    # every cd counts, also one split by quotes or escapes (c""d, c\d); an unquoted target with a backslash is Bash escaping
+    # (C:/d\ir is C:/dir), so only a quoted target may carry backslashes (PowerShell has no such escape)
+    if not m or len(re.findall(CD_ANY, re.sub(r"[\"'\\]", "", without_heredocs(command)), re.I)) != len(targets) or re.search(
+            LINKS, command, re.I) or any(bash and "\\" in t and t[0] not in "\"'" for t in targets):
+        return [cwd], command
+    folders = [literal_folder(t) for t in targets]
+    if None in folders:
         return [cwd], command
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     lexical = {ntpath.normpath(ntpath.join(cwd, os.path.expanduser(root)))} if root else set()
@@ -377,8 +391,18 @@ def pin_cd(command, cwd):
                     full == o or full.startswith(o + "\\") or o.startswith(full + "\\") for o in others):
                 return False
         return True
-    folders = list(dict.fromkeys([target, cwd]))
-    return folders, (command[m.end():].lstrip() if all(map(ordinary, folders)) else command)
+    rest = command[m.end():].lstrip()
+    # a form HEAD did not pin (; newline, a redirect, ||, an unquoted backslash) below home keeps the strict reading when the rest
+    # could compute its own location (dirname $(pwd)): the parent of such a folder can be home
+    lead = m.group(0).rstrip(" \t")
+    new_form = not lead.endswith("&&") or "2>" in lead or "||" in lead or any("\\" in t and t[0] not in "\"'" for t in targets)
+    # OLDPWD is the folder the shell was in before this cd, which can be home whatever the target is
+    # a failed cd runs the rest in cwd, so cwd counts too; PowerShell has no way to write a rest without $ or ( that computes a path
+    if new_form and ((PIN_UNSAFE.search(rest) and (any(below_home(f) for f in folders + [cwd]) or re.search(r"oldpwd", rest, re.I)))
+                     or not bash and re.search(r"[($]", rest)):
+        return [cwd], command
+    folders = list(dict.fromkeys(folders + [cwd]))
+    return folders, (rest if all(map(ordinary, folders)) else command)
 
 
 
@@ -543,9 +567,18 @@ def shim_reason(masked, cwd):
     return ask
 
 
-def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
+PLAIN_SKILLS_GLOB = re.compile(r"\.claude/(?:skills|agents|commands)/[^$%`{}\\?\[\]()|]*", re.I)  # ? [..] and extglob ( ) | can match a .. name
+
+
+def plain_skills_glob(token):
+    """True for a glob under .claude/skills, agents or commands: no variable, brace, escape, class or .. (or a name .* that could be one)."""
+    return PLAIN_SKILLS_GLOB.fullmatch(token) is not None and ".." not in token and ".*" not in token
+
+
+def touched(text, cwd, masked=None, trust_quotes=True, globs=None, skills_ok=True):
     """The block reason (or an Ask) if the command names a protected file or runs inside a protected folder.
-    globs: (text, masked) for the wildcard checks, with grep patterns blanked."""
+    globs: (text, masked) for the wildcard checks, with grep patterns blanked.
+    skills_ok: False for an expanded text, where a {..,x} brace has already become a * that the glob check cannot see through."""
     # shortcut: $SOLIS_HOME by name, globs and expansions are caught; a variable spliced into a name
     # (v=.le; cp x ~/${v}gion/python builds .legion) or a copy of $SOLIS_HOME is not, since catching it blocks every write
     # with $VAR in a path. Guards catch accidents and common shapes; the sandbox is the wall against a hostile session.
@@ -616,7 +649,8 @@ def touched(text, cwd, masked=None, trust_quotes=True, globs=None):
         bare = not re.search(r"[\\/]", token)
         if (not bare or token.casefold() in FOLDER_NAMES) and (reason := protected(token, cwd)):  # a bare folder name can be a custom home
             return reason
-        if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token):
+        if not bare and re.search(r"\.claude[\\/]", token, re.I) and re.search(r"[*?\[$%]", token) and not (
+                skills_ok and plain_skills_glob(token)):
             return MESSAGE  # a glob or variable under .claude could expand to a settings file
         # shortcut: a bare settings name only counts when the command names .claude (cd ~/.claude && ...);
         # cd via a variable ($CLAUDE_CONFIG_DIR) gets through, upgrade to real cd tracking if that shows up.
@@ -664,7 +698,7 @@ def read_only(command):
 
 
 def shell_reason(command, cwd, bash=True):
-    folders, scanned = pin_cd(command, cwd)
+    folders, scanned = pin_cd(command, cwd, bash)
     reasons = [shell_scan(scanned, folder, bash) for folder in folders]
     reason = pick(reasons)
     return None if reason is None or read_only(command) else reason
@@ -677,10 +711,14 @@ def pick(found):
 
 # A message that is one plain quoted literal is prose, not a path, so it is blanked before the checks read the command.
 # The scanner reads quotes, parentheses and redirect &/| as the shell does: ANSI-C $'.., heredocs, here-strings, backticks, \' and (..) bail.
-BAIL_TEXT = ("$'", "<<", "@'", '@"', "<#")
+BAIL_TEXT = ("<<", "@'", '@"', "<#")  # $' is checked where it is unquoted, in split_words (inside quotes it is plain text)
 QUOTES = ("'", '"')
 GIT_FLAGS = (r"-[a-zA-Z]*m|--message", r"--message=")
 GH_FLAGS = (r"-[btn]|--(?:body|title|notes|subject)", r"--(?:body|title|notes|subject)=")
+RUN_FLAGS = (r"--(?:reason|request|then|said)", r"--(?:reason|request|then|said)=")  # solis run's text options
+# what could make the text of a solis run a command: a variable, a redirect, another name or a name for a program
+RUN_BAD = re.compile(r"\w+=|\\|[<>`$]|\b(?:export|declare|typeset|local|set|alias|function|source|eval|xargs|env|printf|read|"
+                     r"shopt|trap|hash|command|builtin|sudo)\b", re.I)
 GH_VERBS = ("pr", "issue", "release")
 GH_ACTIONS = ("create", "edit", "comment", "review", "merge")
 # A quoted end word, so nothing in the body expands. No body line may start with it: bash ends the heredoc there (also at X)).
@@ -737,7 +775,7 @@ def split_words(command):
             if end is None:
                 return None
             add_part(word, c, i, end, command[i + 1:end - 1])
-        elif c == "`":
+        elif c == "`" or c == "$" and command[i + 1:i + 2] == "'":  # ANSI-C $'..' is decoded by bash, so the scanner bails
             return None
         elif c == "#" and not word:
             end = command.find("\n", i)  # a comment runs to the newline, which still ends the command
@@ -797,6 +835,25 @@ def message_spans(words):
     return []
 
 
+def run_text_spans(words):
+    """(start, end) of the question text of a bare `solis run ...` (options, or wait's one literal); see without_messages."""
+    word = plain_word(words[0])  # a bare name only: ./solis or a full path is another program
+    if word is None or not re.fullmatch(rf"{CLI_NAME}(?:\.cmd)?", word.casefold()) or len(words) < 2 or plain_word(words[1]) != "run":
+        return []
+    texts = [plain_word(w) for w in words]
+    spans = option_spans(words, *RUN_FLAGS)
+    if texts[2:3] == ["wait"] and len(words) == 4 and literal(words[3]):
+        spans.append((words[3][0][1], words[3][0][2]))
+    return spans
+
+
+def blank_spans(text, spans):
+    """text with each (start, end) span replaced by empty quotes."""
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + '""' + text[end:]
+    return text
+
+
 def bash3_safe(body):
     """False when macOS's bash 3.2, which counts quotes and parentheses in a heredoc inside $(..), might end it elsewhere:
     anything left open, $', a ) after a quote or backslash, or a quote or parenthesis after a # comment start."""
@@ -854,6 +911,10 @@ def without_messages(command, platform=sys.platform, tool="PowerShell"):
     if commands is None:
         return command
     spans = sorted((span for words in commands for span in message_spans(words)), reverse=True)
+    runs = [span for words in commands for span in run_text_spans(words)
+            if not re.search(r"[&|<>^\"\n]|%\w+%", text[span[0] + 1:span[1] - 1])]  # text that could still be read as shell is kept
+    if runs and len(commands) == 1 and not RUN_BAD.search(blank_spans(text, runs)):  # one bare solis run, nothing else that could run it
+        spans = sorted(spans + runs, reverse=True)
     if sum(text[start:end] == '"\0"' for start, end in spans) != heredocs or spans and renames(commands, set(spans)):
         return command
     for start, end in spans:
@@ -1031,7 +1092,7 @@ def scan_text(command, cwd, bash=True):
         raw_globs = strip(blanked), strip(mask_quoted(blanked, bash))
         expanded_globs = expand(blanked)[2], mask_quoted(expand(blanked, EXPANSION_STAR)[2], bash).replace(EXPANSION_STAR, "*")
     found = [touched(strip(command), cwd, strip(mask_quoted(command, bash)), trust, raw_globs),
-             touched(expanded, cwd, masked_expanded, trust, expanded_globs)]
+             touched(expanded, cwd, masked_expanded, trust, expanded_globs, skills_ok=expanded == command)]
     reason = pick(found)
     # unsure, so ask: a substitution it could not parse, in a command that names home anywhere, could build any path
     if not reason and unparsed and (re.search(HOME_CD, command, re.I) or re.search(home_ref(), command, re.I)
@@ -1058,14 +1119,20 @@ def security_reason(command):
         current = None
     floor = RANK.get(current, RANK["manual"])  # unrecorded counts as strictest: Claude can only tighten
     flat = re.sub(r"[\"'`\\]", "", command)  # quotes, escapes
+    flat = re.sub(r"\$\{\w+:?[-=+?/#%]", "{ ", flat)  # ${x:-solis}: the default may be the CLI name, so it reads as a word
     # `security` as a whole word only, so file names like installer/security.py do not count
     # fail closed: a security command with a shell expansion ($X, $(..), {a,b}, %X%) has a target the guard can't read
     words = list(re.finditer(r"(?<![\w./\\-])security(?![\w./\\-])", flat, re.I))
     # $? is only a number, so it is ignored when no `security` is given a mode or anything else, by the line or by xargs
     bare = not re.search(r"\b(?:xargs|parallel)\b", flat, re.I) and all(
         re.compile(r"[ \t]*(?:$|[;&|\n])").match(flat, m.end()) for m in words)
-    if re.search(rf"\b{CLI_NAME}(?:\.cmd)?\b|\b{CLI_NAME}_cli\b", flat, re.I) and words and \
-            re.search(r"[$`{%]|\(", command.replace("$?", "") if bare else command):
+    # the CLI name as a whole word: solis-shop and my-solis are other names (a folder or .cmd around it still counts)
+    named = re.search(rf"(?<![\w-]){CLI_NAME}(?:\.cmd)?(?![\w-])|\b{CLI_NAME}_cli\b", flat, re.I)
+    # solis $X: the word may be `security`, and what follows may be a mode or a second unreadable word
+    after = re.sub(r"^[ \t]+\S+", "", flat[named.end():]) if named else ""
+    if named and (words and re.search(r"[$`{%]|\(", command.replace("$?", "") if bare else command)
+                  or re.match(r"[ \t]+[$`{%(]", flat[named.end():]) and re.search(
+                      r"[$`{%(]|\b(?:automatic|sandboxed|manual)\b", after, re.I)):
         return Ask(SECURITY_ASK_MESSAGE)
     for target in re.findall(SOLIS_SECURITY, flat, re.I):
         if RANK[target.lower()] < floor:

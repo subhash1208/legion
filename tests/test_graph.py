@@ -81,6 +81,15 @@ class Graph(unittest.TestCase):
         for ok in ('none', 'two', 'norev'):
             self.assertNotIn(f'{ok}: reviewer_max_iterations', found)
 
+    def test_no_review_must_name_a_stage_of_the_work_type(self):
+        stage(self.root, 'inception', 'a', scopes=('feature',))
+        stage(self.root, 'inception', 'b', scopes=('bugfix',))
+        wts = {'feature': {'no_review': ['a', 'b', 'ghost']}, 'bugfix': {}}
+        found = '\n'.join(graph.problems(graph.load_stages(self.root), wts, {'lead'}))
+        self.assertIn("feature: no_review names 'b', which is not a stage of this work type", found)
+        self.assertIn("feature: no_review names 'ghost'", found)
+        self.assertNotIn("names 'a'", found)
+
     def test_clean_graph_has_no_problems(self):
         stage(self.root, 'inception', 'a', reviewer='lead')
         self.assertEqual(graph.problems(graph.load_stages(self.root), {'feature': {}}, {'lead'}), [])

@@ -77,7 +77,7 @@ At the end of a build run Solis asks once whether to put the project on the inte
 ## How a run works
 Say `/solis:run` and what you want ("add a login page", "fix the typo in the README"). Solis picks a work type (the kind of job: a small fix, a new feature, a deploy),
 then walks it stage by stage (a stage is one step of the job: requirements, design, code, tests, and a deploy plan). Each stage must write real files
-under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back.
+under `.solis/` before it counts as done, and a stage with a leftover `TODO` is sent back. An app with a screen is checked in Chrome or Edge on your computer (`solis browser check`), hidden unless you chose to watch.
 
 | Work type | For |
 |---|---|
@@ -102,7 +102,7 @@ the run pauses; say continue later and it picks up where it was. If Claude stops
 to work, and after 3 tries with no progress the run is marked stuck and you are told.
 
 Check on it any time with `solis run status`. Other commands: `solis run start`, `work-types`, `next`, `done`, `skip`,
-`wait`, `continue`, `pause`, `reopen`, `approve`. The run file `.solis/state.yaml` is never edited by hand; a guard blocks it.
+`wait`, `continue`, `pause`, `review`, `reopen`, `approve`. The run file `.solis/state.yaml` is never edited by hand; a guard blocks it.
 
 ## What Solis changes on your computer
 - **Claude settings** (`settings.json` in your Claude folder): safety rules, the helper setting (`CLAUDE_CODE_FORK_SUBAGENT`, so helpers finish before Claude carries on), your security mode, and the main model and effort once you pick a plan. Solis keeps a backup copy first.

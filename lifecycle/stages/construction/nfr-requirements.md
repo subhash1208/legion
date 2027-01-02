@@ -116,7 +116,7 @@ Write `traceability.json` in the same folder. It lists in `upstream_ids` every i
 
 ### Step 5: Review
 
-The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability. Each round starts with `solis run review nfr-requirements`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- **Small apps are built faster.** In our tests the same small app took 17 to 20 minutes instead of 25 to 37, with a little over half the usage. Solis gives its builder a list of common mistakes first, tests and reviews side by side, and sends only real problems back.
+- **Solis tries your app in a real browser before handing it over.** It uses the Chrome or Edge you already have and installs nothing. Your own tabs, logins and history are never touched, and the page being tested cannot reach the internet.
+- **You choose whether to watch.** `/solis:start` asks once: a window you can watch, or a hidden browser. Change it any time with `/solis:settings`. Solis always says which one it is using.
+- When a finished app is a page on your computer, Solis asks whether to open it for you.
+- **Fewer needless safety questions.** Going into a project folder and reading files there, listing `.json` files, everyday PowerShell with variables and searching for ordinary text no longer stop Solis. Commands that could change settings, deploy, delete or install are still checked.
+- Two gaps in the safety checks are closed: a hidden change to a looser security mode (`solis $X automatic`), and a key file named inside a list (`cat {a,server.key}`).
+- Solis counts its own review rounds and retries, and asks you before it tries the same work a fourth time.
+- New commands: `solis browser check` and `solis browser open`. `solis run skip` takes several stages at once.
+- Setup and the install guide mention Anthropic's Claude in Chrome extension as an optional extra. Solis never installs it or turns it on.
+- Text files in the Solis repository use LF line endings on every system, and a check makes sure the public plugin list names the right version.
+
 ## 0.10.0
 
 - On a Mac without Homebrew, the installer asks first, then installs Homebrew with Homebrew's own installer. It explains what happens, including the Mac password and Apple's command line tools. A no installs nothing and shows the command to run yourself.

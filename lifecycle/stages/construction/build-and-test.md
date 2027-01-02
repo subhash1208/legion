@@ -48,7 +48,7 @@ outputs: build-instructions.md, build-and-test-summary.md, build-test-results.md
 <!-- import-hash: 1860db5ca8ed0c986bda9dd24e710de537a7b2d4 -->
 # Build and Test
 
-Lead: `tester`, supported by `solis-devsecops`, reviewed by `solis-reviewer`. This stage runs inline: the conductor dispatches the support agent and the reviewer. Build the whole project, run every test, and check the result against the quality targets. Only `solis-tester` edits tests.
+Lead: `tester`, supported by `solis-devsecops` when security tests apply, reviewed by `solis-reviewer`. This stage runs inline: the conductor dispatches `solis-devsecops` only when security tests apply, and the reviewer as Step 7 says. Build the whole project, run every test, and check the result against the quality targets. Only `solis-tester` edits tests.
 
 ## Steps
 
@@ -96,7 +96,7 @@ Write `.solis/construction/build-and-test/build-and-test-summary.md`:
 
 ### Step 5: Run the Build and Tests
 
-Run the commands you documented:
+Run the commands you documented, each once. Do not repeat a check code-generation already ran on unchanged code: for the browser check (`solis browser check` with its steps file, code-generation Step 4) of an app with a screen, point to its line in `code-summary.md`, which code-generation keeps current for the final code.
 
 1. **Build**: run the build commands from `build-instructions.md` and capture the output.
 2. **Unit tests**: collect every command from `unit-test-instructions.md`, remove duplicates, and run each distinct command once. Report pass and fail without double counting. When a coverage floor applies to the whole project (from the Testing Contract, a team rule, or the project's coverage configuration), run the project's full-suite coverage command once on the whole project and record its command, exit code and report in `build-test-results.md`. That run, never a scoped one, is the evidence for a project-wide coverage floor. A scoped command whose only cause of a non-zero exit is the whole-project floor's threshold, with every selected test passing, counts as passed: record its exit code and this reason. That holds only when the exit stopped no later step of the command (a chained `&& lint`, a hook, a later task). Any other non-zero exit is a failed command. A coverage target for one unit needs its own check on that unit's scope.
@@ -108,7 +108,7 @@ Run the commands you documented:
    - failure details (test name, assertion, stack trace)
    - the coverage report, if the framework supports it
    - the finished Target Verification Matrix: actual value, evidence (a path or command output), owning stage, and exactly one verdict per applicable target: `Met`, `Not Met` or `Unverified`. No `Pending` may remain.
-   - wherever you report browser behavior as tested, name where the check ran: Node, a DOM emulator (jsdom, Happy DOM), or a real browser engine (for example Chromium driven by Playwright). Node and DOM-emulator runs are integration evidence, not browser evidence. Only a run in a real browser engine makes a browser-behavior target `Met`; otherwise it is `Unverified`.
+   - wherever you report browser behavior as tested, name where the check ran: Node, a DOM emulator (jsdom, Happy DOM), or a real browser engine (for example Chrome driven by `solis browser check`). Node and DOM-emulator runs are integration evidence, not browser evidence. Only a run in a real browser engine makes a browser-behavior target `Met`; otherwise it is `Unverified`.
    - a `## Loop-Back Log`, only when you loop back (rung 3 below): one `### Loop-back N - <ISO timestamp>` entry per attempt with Diagnosis, Root-cause stage, Planned fix, and Estimated impact. It is append-only and must survive re-runs.
 
 **Failure rule.** The stage has failed when any build or test command fails, or any applicable target is `Not Met` or `Unverified`. One exception: a browser target whose only gap is that no real browser ran it is stated in the summary, not handled as a failure. Finalize the matrix and summary with all the evidence you have before handling a failure. Weakening, relaxing, lowering or disabling a quality target is never an acceptable fix.
@@ -117,8 +117,8 @@ Run the commands you documented:
 
 1. **Fix it here (at most 2 attempts).** For causes inside this stage (test configuration, build scripts, environment, an executable target check): read the evidence, fix it, re-run the step, and refresh the matrix.
 2. **Classify and estimate.** When those attempts are used up, or the cause is upstream, decide whether the cause is in the generated code or tests (any size) or in an approach chosen at code generation (library or version, container image, instance type, algorithm, flag). Look for a fix in a swappable dimension (a newer image, driver or flag) and estimate its impact: effort, money, risk. Never rule out a feasible path without estimating it.
-3. **Loop back, up to 3 times.** When a fix with an estimated impact exists and fewer than 3 entries are in the Loop-Back Log, record the diagnosis and fix plan in the log (add to the results file; never rewrite it, so the log survives). For a defect in the code, the conductor then runs `solis run reopen code-generation --reason "<the diagnosed defect>"`, which sets code-generation and every later stage back to pending; when code-generation is done again, this stage runs again. For a defect only in the tests, the conductor sends it to `solis-tester` and no reopen is needed. A fix that spends money needs an approval first.
-4. **Ask.** When there is no estimated fix, or the 3 loop-backs are used up, write the failure to `build-test-results.md` and ask the user with `solis run wait "<question>"`, listing every candidate fix with its estimated impact. When no fix exists, say so and drop the "retry with a fix" option. Giving up is the user's decision, never yours.
+3. **Loop back.** When a fix with an estimated impact exists, record the diagnosis and fix plan in the log (add to the results file; never rewrite it, so the log survives). For a defect in the code, the conductor then runs `solis run reopen code-generation --reason "<the diagnosed defect>"`, which sets code-generation and every later stage back to pending; when code-generation is done again, this stage runs again. The engine refuses a reopen after 3 send-backs of a stage. For a defect only in the tests, the conductor sends it to `solis-tester` and no reopen is needed. A fix that spends money needs an approval first.
+4. **Ask.** When there is no estimated fix, or the engine refuses the reopen, write the failure to `build-test-results.md` and ask the user with `solis run wait "<question>"`, listing every candidate fix with its estimated impact. When no fix exists, say so and drop the "retry with a fix" option. Giving up is the user's decision, never yours.
 
 **On success**: only when every command passed and every applicable target is `Met` (or the single explanatory `N/A` row stands), mark the summary's readiness as successful.
 
@@ -128,7 +128,7 @@ Write `.solis/construction/build-and-test/cross-unit-traceability.md`. Read ever
 
 ### Step 7: Review
 
-The reviewer (`solis-reviewer`, read-only) checks the results and the matrix, at most twice. Fix what it finds.
+This step runs only when `next --json` names a reviewer for this stage; a work type can drop it (express does). The reviewer (`solis-reviewer`, read-only) checks the results and the matrix. Each round starts with `solis run review build-and-test`; the engine refuses at `reviewer_max_iterations`, and then you fix what is clear, list what is open, and go on. Fix what it finds.
 
 ### Last Step: Finish
 

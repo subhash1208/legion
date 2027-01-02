@@ -1,0 +1,246 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "timeout 90 \"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe\" --headless=new --disable-gpu --no-sandbox --user-data-dir=\"$TEMP/edge-csp-check-$$\" --enable-logging=stderr --v=0 --virtual-time-budget=3000 --dump-dom \"file:///D:/work/solis-shop/app/index.html\" > \"$TEMP/edge-dom-$$.html\" 2> \"$TEMP/edge-err-$$.txt\"; echo \"exit=$?\"; grep -o 'data-testid=\"month-label\"[^<]*<' \"$TEMP/edge-dom-$$.html\" | head -2; grep -o '<h2 id=\"month-title\"[^<]*' \"$TEMP/edge-dom-$$.html\" | head -2; grep -o 'id=\"no-limits\"[^>]*' \"$TEMP/edge-dom-$$.html\"; grep -o 'data-testid=\"category-total\"' \"$TEMP/edge-dom-$$.html\" | wc -l; grep -i -E \"content security|Content-Security|CONSOLE\" \"$TEMP/edge-err-$$.txt\" | head -20; echo \"---stderr lines: $(wc -l < \"$TEMP/edge-err-$$.txt\")\"",
+   "description": "Load index.html from file:// in headless Edge and check DOM and CSP errors",
+   "timeout": 120000
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; find . -type f -not -path './node_modules/*' | xargs wc -c; cat .solis/inception/requirements-analysis/requirements.md index.html README.md"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; cat styles.css; find .solis/construction/code-generation -type f | xargs tail -n +1; ls .claude/skills"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "find . -type f -not -path '*/node_modules/*' | xargs wc -l; ls -d .claude/skills/solis-* 2>&1",
+   "description": "List project files with line counts"
+  }
+ },
+ {
+  "tool": "Glob",
+  "input": {
+   "pattern": "**/*.{js,css,html,md,json}"
+  }
+ },
+ {
+  "tool": "Grep",
+  "input": {
+   "pattern": "\\.message|\\.error|node --test|\\.notice",
+   "path": "D:\\work\\solis-shop\\app",
+   "output_mode": "content",
+   "-A": 4,
+   "glob": "*.{css,md,json}"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$t = \"{HOME_WIN}\\AppData\\Local\\Temp\\ledger-page-check\\app\"; New-Item -ItemType Directory -Force $t | Out-Null; Copy-Item index.html, styles.css, logic.js, app.js $t",
+   "description": "Copy the app to a temp folder"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; find . -type f -not -path './node_modules/*' | xargs wc -c; for f in .solis/construction/build-and-test/*.md .solis/inception/requirements-analysis/requirements.md; do echo \"=== $f\"; cat -n \"$f\"; done"
+  }
+ },
+ {
+  "still_asks": "lists the temp folder under home and loops over .solis files; the guard asks until it can tell these apart from a delete",
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; for f in $(find .solis/construction/code-generation -type f); do echo \"=== $f\"; cat \"$f\"; done; ls -laR {HOME}/AppData/Local/Temp/ledger-page-check | grep -v node_modules | head -60; cat -n {HOME}/AppData/Local/Temp/ledger-page-check/app/probe.js"
+  }
+ },
+ {
+  "tool": "Glob",
+  "input": {
+   "pattern": "**/*.{js,html,css,json,mjs,cjs}"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "solis run wait \"Should the app be a page that opens in your browser on this computer, with your data saved only there (recommended, free, no account)? It would warn you when you reach 80% of a monthly limit you set, and again when you pass it.\"",
+   "description": "Pause to ask where the app should run"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "node --check js/rules.js && node --check js/storage.js && node --check js/dom.js && node --check js/app.js && echo SYNTAX_OK && wc -l js/*.js && node -e \"\nconst R=require('./js/rules.js');const S=require('./js/storage.js');\nconst mem={m:new Map(),getItem(k){return this.m.has(k)?this.m.get(k):null},setItem(k,v){this.m.set(k,v)}};\nconsole.log(R.parseAmount('12.5'),R.parseAmount('0'),R.parseAmount('1.234'),R.parseAmount('-1'),R.parseAmount('1e3'),R.parseAmount('0.01'));\nconst l=S.loadData(mem);console.log('load empty',l.ok,l.revision);\nlet r=S.saveData(mem,l.data,0);console.log('save1',r.ok,r.revision);\nlet r2=S.saveData(mem,l.data,0);console.log('stale save',r2.reason);\nconst b=R.buildExpense({amount:'99.9',category:'Food',date:'2026-02-28',note:' x '},'a1');console.log('build',b.ok,b.expense&&b.expense.amountPaise);\nconsole.log('bad date',R.buildExpense({amount:'1',category:'Food',date:'2026-02-30',note:''},'a').error);\nconst st=R.limitStatus('Food',8000,10000),st2=R.limitStatus('Food',10000,10000),st3=R.limitStatus('Food',10001,10000);console.log(st.level,st2.level,st3.level,st3.over);\nmem.setItem(S.KEY,'{bad');console.log('unreadable',S.loadData(mem).reason,mem.getItem(S.KEY));\nconsole.log('save over unreadable',S.saveData(mem,R.emptyData(),0).reason);\nconsole.log(R.formatMoney(123456789,'₹'), R.shiftMonth('2026-12',1), R.shiftMonth('2026-01',-1));\nconsole.log(R.parseDocumentText('{\\\"format\\\":\\\"ledger-tracker\\\",\\\"version\\\":1,\\\"currency\\\":\\\"€\\\",\\\"expenses\\\":[{\\\"id\\\":\\\"x\\\",\\\"amountPaise\\\":5,\\\"category\\\":\\\"Food\\\",\\\"date\\\":\\\"2026-01-01\\\",\\\"note\\\":\\\"\\\"},{\\\"id\\\":\\\"y\\\",\\\"amountPaise\\\":0,\\\"category\\\":\\\"Food\\\",\\\"date\\\":\\\"2026-01-01\\\",\\\"note\\\":\\\"\\\"}],\\\"limits\\\":{\\\"total\\\":null,\\\"categories\\\":{}}}'));\n\"",
+   "description": "Syntax-check JS files and smoke-run pure modules"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$paths = @(\"$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe\", \"${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\msedge.exe\", \"$env:ProgramFiles\\Microsoft\\Edge\\Application\\msedge.exe\", \"$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe\"); $paths | Where-Object { Test-Path $_ }; node --version",
+   "description": "Locate installed Chrome or Edge and Node version"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "Set-Location D:\\work\\solis-shop\\app; node --test --experimental-test-coverage tests/rules.test.js tests/storage.test.js 2>&1 | Select-String -Pattern \"rules.js|storage.js|all files|tests [0-9]|pass |fail \"",
+   "description": "Run unit tests with line coverage and filter the summary"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; find . -type f -not -path './node_modules/*' | xargs wc -c; ls .claude/skills 2>/dev/null; cat .solis/inception/requirements-analysis/requirements.md; cat index.html"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; for f in js/*.js; do echo \"=== $f\"; cat -n $f; done"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$n = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('D:/work/solis-shop/temp/app/profiles') -or ($_.CommandLine -and $_.CommandLine.Contains('D:\\work\\solis-shop\\temp\\app\\profiles')) }); \"remaining harness processes: $($n.Count)\"; Get-ChildItem 'D:/work/solis-shop/app' -Recurse -File | Where-Object { $_.LastWriteTime -gt (Get-Date).AddHours(-2) } | Select-Object FullName, LastWriteTime | Format-Table -AutoSize | Out-String",
+   "description": "Confirm harness browsers stopped and project files untouched"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('D:\\work\\solis-shop\\temp\\app\\') -and $_.Name -match 'chrome|msedge' }; \"leftover: \" + @($p).Count; cd D:\\work\\solis-shop\\app; git status --short 2>&1",
+   "description": "Check for leftover harness browser processes and git status"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; cat css/styles.css tests/storage.test.js .solis/inception/requirements-analysis/requirements.md README.md .solis/construction/code-generation/code-summary.md; date; ls -l --time-style=full-iso js"
+  }
+ },
+ {
+  "still_asks": "an md5 loop with sleep on a folder held in a variable; the guard asks until it reads the variable safely",
+  "tool": "Bash",
+  "input": {
+   "command": "P=/d/work/solis-shop/app; for i in 1 2 3 4 5 6 7 8; do a=$(md5sum $P/js/*.js $P/tests/*.js); sleep 12; b=$(md5sum $P/js/*.js $P/tests/*.js); [ \"$a\" = \"$b\" ] && [ $i -ge 4 ] && break; done; date; ls -l --time-style=full-iso $P/js $P/tests; cat $P/js/expense-form.js; sed -n 85,200p $P/js/app.js; wc -l $P/js/app.js"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$paths = @(\"$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe\",\"${env:ProgramFiles(x86)}\\Google\\Chrome\\Application\\chrome.exe\",\"$env:ProgramFiles\\Microsoft\\Edge\\Application\\msedge.exe\",\"${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\msedge.exe\"); $paths | ForEach-Object { \"$_ : \" + (Test-Path $_) }; node --check D:\\work\\solis-shop\\temp\\app\\cdp-check.js; \"syntax exit: $LASTEXITCODE\"",
+   "description": "Locate Chrome and Edge executables and syntax-check harness"
+  }
+ },
+ {
+  "still_asks": "lists ../temp/app and loops over .solis files; the guard asks until it reads the ../ folder safely",
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; ls -R .solis .claude js tests temp 2>/dev/null | head -100; ls -la . ../temp/app; for f in .solis/construction/build-and-test/*; do echo \"=== $f\"; cat -n \"$f\"; done"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; cat -n js/rules.js; echo =====DOM; cat -n js/dom.js; grep -c \"test(\" tests/*.test.js"
+  }
+ },
+ {
+  "still_asks": "a node -e script with a __proto__ string; the guard asks until it reads the script's strings safely",
+  "tool": "Bash",
+  "input": {
+   "command": "node --check src/core.js && node --check src/store.js && node --check src/app.js && echo SYNTAX_OK && node -e \"\nconst C=require('./src/core.js'); const S=require('./src/store.js');\nconst t=(n,v,e)=>console.log((v===e?'PASS ':'FAIL ')+n, JSON.stringify(v));\nt('amt 12.5', C.parseAmount(' 12.5 '), 1250);\nt('amt 0', C.parseAmount('0'), null);\nt('amt 3dec', C.parseAmount('1.234'), null);\nt('amt neg', C.parseAmount('-1'), null);\nt('amt comma', C.parseAmount('1,000'), null);\nt('amt max', C.parseAmount('999999999.99'), 99999999999);\nt('amt over', C.parseAmount('1000000000'), null);\nt('sum', C.parseAmount('0.10')+C.parseAmount('0.20'), 30);\nt('fmt', C.formatAmount(123450,'\\$'), '\\$1234.50');\nt('date feb30', C.isValidDate('2026-02-30'), false);\nt('date ok', C.isValidDate('2024-02-29'), true);\nt('date 0050', C.isValidDate('0050-01-01'), true);\nt('limit 79.99', C.limitStatus(7999,10000).level, 'none');\nt('limit 80', C.limitStatus(8000,10000).level, 'close');\nt('limit 100', C.limitStatus(10000,10000).level, 'close');\nt('limit 100.01', JSON.stringify(C.limitStatus(10001,10000)), '{\\\"level\\\":\\\"over\\\",\\\"remaining\\\":-1}');\nt('limit null', JSON.stringify(C.limitStatus(5,null)), '{\\\"level\\\":\\\"none\\\",\\\"remaining\\\":null}');\nconst d=C.defaultData(); t('valid default', C.validateData(d), true);\nt('reserved cat', C.isValidCategoryName('__proto__', []), false);\nt('dup cat', C.isValidCategoryName('food', ['Food']), false);\nt('limit bad key', C.validateData({...d, categoryLimits:{Nope:5}}), false);\nconst exp=[{id:'a',amount:1,date:'2026-03-01',category:'Food',note:''},{id:'b',amount:2,date:'2026-03-05',category:'Food',note:''},{id:'c',amount:3,date:'2026-03-05',category:'Rent',note:''}];\nt('order', C.monthExpenses(exp,'2026-03').map(e=>e.id).join(''), 'cba');\nt('totals', C.monthTotals(exp,'2026-03').total, 6);\nconst mem={store:{}, getItem(k){return k in this.store?this.store[k]:null}, setItem(k,v){this.store[k]=v}};\nt('load empty', S.load(mem).error, null);\nmem.store[S.KEY]='{bad';\nt('load bad', S.load(mem).error !== null, true);\nt('save ok', S.save(mem, d), true);\nt('load after save', S.load(mem).error, null);\nt('save null storage', S.save(null, d), false);\nt('parse backup bad', S.parseBackup('nope'), null);\n\" && node --test --experimental-test-coverage --test-coverage-lines=80 tests/*.test.js; echo \"EXIT $?\"",
+   "description": "Syntax-check JS, run contract examples through Node, and probe test command"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "$paths = @(\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\",\"C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe\",\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\",\"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe\"); foreach ($p in $paths) { \"$p => $(Test-Path $p)\" }; \"TEMP=$env:TEMP\"; node --version",
+   "description": "Locate Edge or Chrome and print temp folder"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; cat package.json README.md; find . -type f -not -path './node_modules/*' | head -100; find .solis/construction -type f -name '*.md' -exec sh -c 'echo \"=== $1\"; cat \"$1\"' _ {} \\;; ls .claude/skills 2>&1"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app 2>/dev/null || cd D:/work/solis-shop/app; wc -l src/*.js; node --check src/core.js && node --check src/store.js && node --check src/view.js && node --check src/app.js && echo CHECK_OK; npm test 2>&1 | tail -n 40",
+   "description": "Count lines, syntax-check sources, and run npm test"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; cat -n index.html; cat package.json; grep -rn \"shiftMonth\" tests README.md .solis; grep -nE \"0026|1899|1900|2100|2101|stale|categories: \\[\\]\" tests/*; cat tests/store-save.test.js; ls -a .claude 2>&1; grep -rnE \"Store\\.save|save\\(\" README.md .solis | head -20"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/solis-shop/app; ls -R src tests .solis .claude 2>/dev/null | head -120; ls -a; wc -l src/* tests/*; for f in .solis/construction/build-and-test/*; do echo \"=== $f\"; cat -n \"$f\"; done"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/shop; grep -n \"x\" docs/*.md"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd /d/work/shop && git log --oneline -3; ls docs/*.md"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo ${VAR}"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "awk '{print $1}' f.txt"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "echo '{ \"key\": 1 }'"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "ls {src,test}"
+  }
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "solis browser check index.html --steps .solis/construction/code-generation/browser-steps.json"
+  }
+ },
+ {
+  "tool": "PowerShell",
+  "input": {
+   "command": "solis browser check index.html --steps .solis/construction/code-generation/browser-steps.json"
+  }
+ }
+]

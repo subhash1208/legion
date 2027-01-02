@@ -5,6 +5,7 @@ keywords:
   - express
   - lightweight
 description: "Lightest run: requirements to deploy, no design pass"
+no_review: [build-and-test]
 ---
 
 <!-- Adapted from AWS AI-DLC b79f431 (MIT-0) by tools/import_aidlc.py; hand edits below this line are kept -->
@@ -23,8 +24,7 @@ see or go over the plan at any time.
 
 Requirements Analysis establishes the contract, Code Generation implements
 it, Build and Test verifies it, and the go-live tail can deploy and watch the
-result. Minimal testing still
-requires requirement-driven unit tests with a happy-path floor per component.
+result. Its testing follows code-generation Step 2 (Minimal: the `## Checks` lines and one test per requirement).
 
 `express` skips Units Generation, so no unit breakdown exists. Reverse Engineering remains CONDITIONAL
 to provide brownfield understanding when existing code is present. The deploy

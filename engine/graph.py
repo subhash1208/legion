@@ -69,6 +69,11 @@ def load_work_types(root):
     return out
 
 
+def no_review(work_types, work_type):
+    """The stage slugs that a work type runs without a reviewer."""
+    return set((work_types.get(work_type) or {}).get('no_review') or [])
+
+
 def plan_for(work_type, stages):
     pending = sorted((s for s in stages.values() if work_type in s.scopes),
                      key=lambda s: (PHASES.index(s.phase), s.path.name))
@@ -99,6 +104,10 @@ def problems(stages, work_types, roles):
         for w in s.scopes:
             if w not in work_types:
                 out.append(f'{s.slug}: work type {w!r} has no work-type file')
+    for w, wt in work_types.items():
+        for slug in wt.get('no_review') or []:
+            if not any(s.slug == slug and w in s.scopes for s in stages.values()):
+                out.append(f'{w}: no_review names {slug!r}, which is not a stage of this work type')
     # Kahn over everything: what never frees up is on or behind a cycle
     slugs = {s.slug for s in stages.values()}
     left = {s.slug: {r for r in s.requires_stage if r in slugs} for s in stages.values()}

@@ -51,7 +51,8 @@ EXAMPLES = [
     ('secret-path-guard', 'P6', 'block', *read('C:\\Users\\u\\.aws\\config')),
     ('secret-path-guard', 'P6', 'ask', *read('proj/certs/a.txt')),
     ('secret-path-guard', 'P11', 'block', 'Glob', {'pattern': '**/*.pem'}),
-    ('secret-path-guard', 'P11', 'ask', 'Glob', {'pattern': '**/*.json'}),
+    ('secret-path-guard', 'P11', 'ask', 'Glob', {'pattern': '**/cred*.json'}),
+    ('secret-path-guard', 'P11', 'allow', 'Glob', {'pattern': '**/*.json'}),
     ('settings-guard', 'G2', 'block', *bash('cp x ~/.solis/*')),
     ('settings-guard', 'G2', 'block', *bash('cp x ~/*/python')),  # with SOLIS_HOME inside this fake home
     ('settings-guard', 'G2', 'ask', *bash('cp x $HOME/*/python')),

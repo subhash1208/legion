@@ -77,8 +77,10 @@ class RunGuard(unittest.TestCase):
         heredoc = ('TS=$(date -u +%Y-%m-%dT%H:%M:%SZ) && echo "Discovered: $TS" > notes.md' + nl +
                    "cat > team-practices.md <<'E'" + nl + "It's a team's note" + nl + 'E')
         self.allowed(self.run_('Bash', command=heredoc))
-        ps = (r'Set-Location C:/p; $t = $env:TEMP; python report.py > "$t\before.txt" 2>&1; Get-Content "$t\before.txt"')
-        self.asked(self.run_('PowerShell', command=ps), 'cannot check')
+        old = (r'Set-Location C:/p; $t = $env:TEMP; python report.py > "$t\before.txt" 2>&1; Get-Content "$t\before.txt"')
+        self.allowed(self.run_('PowerShell', command=old))  # a plain assignment of a variable to a value is not a command
+        ps = r'$t = @(Get-Tool); & $t report'  # the value is a command, so Solis cannot tell what it runs
+        self.asked(self.run_('PowerShell', command=ps), 'Solis check:')
         git = ('git show HEAD:report.py > "$TEMP/head_report.py" && python -I -c "import sys; sys.path.insert(0,r\'$TEMP\'); '
                'import head_report as h" && rm -rf __pycache__')
         self.asked(self.run_('Bash', command=git), 'cannot check')

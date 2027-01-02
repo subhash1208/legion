@@ -29,7 +29,7 @@ If it is empty, or a required detail cannot be inferred, ask the user what to pl
 - A planning-only request ends with the plan. Do not implement, edit, or write code or config.
 - Implement only when the user explicitly asks to build or change something. Then run:
   research → `solis-implementer` → `solis-tester` (must report `EDGE CASES: ALL COVERED`)
-  → `solis-reviewer` (once, after tester sign-off, only for a larger code change; otherwise the main chat reviews it)
+  → `solis-reviewer` (outside a run: once, after tester sign-off, only for a larger code change; otherwise the main chat reviews it)
   → `solis-memory-updater` (only if durable facts exist).
 - Docs (specs, ADRs, plans written to disk) go to `solis-scribe`.
 - Memory writes go only to `solis-memory-updater`, batched into one final stage.

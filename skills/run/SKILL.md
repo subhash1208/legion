@@ -27,20 +27,25 @@ Run every `solis` command from the project folder, on its own, never after a `cd
   (`agent-templates/<role>.md` under `plugin_root`, where `<role>` is the lead without the `solis-` prefix) and the knowledge packs the stage names. Do the stage yourself.
   If the stage fans out, dispatch the `solis-<role>` support agents it names.
   Write and change files with the Write and Edit tools, one file per call. Never write files through the shell (heredocs, echo or cat with >), because Solis cannot check those commands and has to stop and ask.
-- **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths and the produces
-  paths. Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
-  (subagents cannot spawn subagents): you dispatch any support agents and reviewers.
+- **`mode: subagent`**: dispatch the `lead` agent with the stage file path, the consumes paths, the produces
+  paths and `plugin_root` (the paths inside the stage file are relative to it). Subagents cannot see the chat, so pass everything they need. A subagent lead never dispatches other agents
+  (subagents cannot spawn subagents): you dispatch any support agents and reviewers, and pass them the same
+  `plugin_root` and paths.
 - If a helper comes back as started in the background, run `solis run wait --helper` and end your turn. Never sleep to
-  wait for a helper: when it reports, run `solis run continue`.
+  wait for a helper: when it reports, run `solis run continue`; with two background helpers, do that only after both have reported.
 - If a helper ends with an API error, or a safety filter stops it, dispatch it once more with the same prompt; for `solis-reviewer`, pass `model: "sonnet"` on that retry. Only if the retry fails too, stop and ask the user, in plain words, without the error text or any request ID.
 - When a tool call is blocked with a `Solis check:` message, call AskUserQuestion with Solis's exact input, then follow the user's choice. Without that tool, send Solis's message word for word, even though it shows a command, and wait for the user's reply.
 - Write every `produces` file at its path.
 - Only `solis-tester` writes or edits tests. In `code-generation`, dispatch `solis-tester` before
-  `solis-implementer` for test-first methods and after it for test-after, and dispatch `solis-reviewer` once the
-  code exists.
-- If there is a `reviewer`, dispatch `solis-<reviewer>` on the outputs and fix what it finds, up to
-  `reviewer_max_iterations` rounds (from `next --json`; see `lifecycle/protocols/reviewer.md`).
+  `solis-implementer` for test-first methods. For test-after, dispatch `solis-tester` and `solis-reviewer` together (two Agent calls in one message) once
+  the code exists, and say in the reviewer's dispatch that the tester runs beside it (code-generation Step 6); for test-first, dispatch `solis-reviewer` once the code exists.
+- If `next --json` names a `reviewer`, run `solis run review <slug>` before each review and dispatch
+  `solis-<reviewer>` on the outputs. The engine refuses once `reviewer_max_iterations` rounds are used: then fix what is clear,
+  list what is open in the stage summary, and go on (see `lifecycle/protocols/reviewer.md`). Send fixes to the same builder
+  agent when it can be continued; otherwise dispatch a new one with the findings. A retry after an API error is the
+  same round: do not run `solis run review` again.
 - Run `solis run done <slug>`. If it lists problems, fix them and run it again.
+- Before dispatching a helper whose stage runs the browser check (code-generation, and build-and-test for a page), tell the user one line first, by the `Watch browser checks` line of `solis profile`. Yes: "A browser window will open now so you can watch me test your app. Please don't click in it." No, no such line, or no screen: "I'm testing your app in a hidden browser, so you won't see a window."
 - Show the user one plain line for the stage, then run `solis run next --json` again.
 - Construction runs once for the whole project; units of work are handled inside the stage.
 
@@ -72,12 +77,13 @@ Under `approvals=strict`, `solis run done` leaves the run `waiting`: show the st
 When the user replies, run `solis run continue`.
 
 ## 5. Stages that do not apply
-`solis run skip <slug> --reason "<plain reason>"`.
+Skip every later stage already known not to apply in one `solis run skip <slug> [<slug> ...] --reason "<plain reason>"`:
+it skips all of them or none.
 
 ## 6. Loop-back
 If a defect in earlier work shows up later (for example a code bug found in build-and-test), run
 `solis run reopen <slug> --reason "<what is wrong>"` for the stage that owns it (a code defect reopens
-`code-generation`), then continue with `solis run next --json`. Never use `solis run wait` for a defect. See
+`code-generation`), then continue with `solis run next --json`. Never use `solis run wait` for a defect; ask the user with `solis run wait` only when `solis run reopen` refuses (3 send-backs used) or no fix exists; after the user's answer, run `solis run continue` in every case, and reopen again only on a yes. See
 `lifecycle/protocols/loopback.md`.
 
 ## 7. Recovery
@@ -94,3 +100,4 @@ Plain `solis deploy status` prints the same facts in words.
 - `live` is true: show the `url` as a plain line.
 - `declined_this_run` is true: one line that `/solis:deploy` is there whenever they want to go live.
 - `ready_only` is true: point them to `DEPLOY.md` in the project.
+- The project is a page that opens by double-click (an `.html` file that needs no server) and the user has a screen (not a cloud session): ask once, "Want me to open it for you now?" On a yes, run `solis browser open <page>`. Never open it unasked.

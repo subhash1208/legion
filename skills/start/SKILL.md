@@ -23,8 +23,9 @@ settings files or anything in Solis's folder yourself.
      because loosening security can only be done by them, never from chat. Wait until they say it's done, then
      check again with `solis security`.
    - If the session start said only the plugin is installed, do not tell them to type `solis security <mode>` in their own terminal: that command is not there. Say a security mode comes with the full setup, give the installer command from the session start text, and go on.
-6. **Approval rules.** Say as a statement: "I always stop before spending money, deploying, or anything that can't be undone, and otherwise only where I truly need you. You can change that any time with /solis:settings." Save `solis profile set approvals=needed` without asking.
-7. **First project.** In two or three sentences, say Solis is best for long tasks, building something from a single prompt, and steering from the phone while it works. Then ask: "If you have a project folder or repo to start with, tell me; if not, say skip." Say the basic setup is done in both cases.
+6. **Watch the browser.** Skip this where there is no screen (a Claude Code cloud session). Ask: "When I test an app I built for you, do you want to watch? Yes: a browser window opens and you see me click through your app. No: I test it in a hidden browser, and you will not see a window." Save `solis profile set watch=yes` or `watch=no`. Say they can change it any time with /solis:settings. Wait for the answer.
+7. **Approval rules.** Say as a statement: "I always stop before spending money, deploying, or anything that can't be undone, and otherwise only where I truly need you. You can change that any time with /solis:settings." Save `solis profile set approvals=needed` without asking.
+8. **First project.** In two or three sentences, say Solis is best for long tasks, building something from a single prompt, and steering from the phone while it works. Then ask: "If you have a project folder or repo to start with, tell me; if not, say skip." Say the basic setup is done in both cases.
    - If they named a project: save it with `solis profile set project=<folder or repo>`, then offer, in one line: "Want me to study this project and write its Solis skills now? Type /solis:setup-project when you are ready."
    - If they said skip: do not save a project, and do not make that offer. Say instead: "You can run /solis:setup-project in any project folder later."
 
@@ -32,4 +33,4 @@ Then run `solis apply` and tell the user the one line it prints, if any. Finally
 agent to record every answer, one short fact each: agent_name, user_name, address, plan, lite mode (and why), the
 security mode, approvals, and the first project. The profile file stays the source of truth; memory is so later
 sessions and agents can recall them. Tell them that `/solis:settings` changes any of these answers later.
-Say as the last line of setup: "Solis was designed by Subhash Medaka. Enjoy."
+Once, in the last message, and only when there is a screen, add this optional tip in plain words: "If you want to watch Claude work in a browser window, you can also install Anthropic's Claude in Chrome extension and start Claude with `claude --chrome`. It is optional, needs a paid Claude plan, does not work inside WSL, and uses the browser you are signed in to, so approve sites with care. Solis never installs it or switches it on. Details: https://code.claude.com/docs/en/chrome". Say as the last line of setup: "Solis was designed by Subhash Medaka. Enjoy."

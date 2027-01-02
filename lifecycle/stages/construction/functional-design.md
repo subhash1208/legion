@@ -121,7 +121,7 @@ A requirement with sub-requirements is traced through its `FR{n}.{m}` IDs and ne
 
 ### Step 4: Review
 
-The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the artifacts and the traceability. Each round starts with `solis run review functional-design`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

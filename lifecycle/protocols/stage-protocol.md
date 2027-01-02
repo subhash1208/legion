@@ -14,7 +14,7 @@ How every stage runs, from start to gate. The conductor (main chat) drives the r
 4. Write each artifact from its template in `lifecycle/templates/<artifact>.md`, keeping the `##` headings, to `.solis/<phase>/<slug>/<artifact>.md`.
 5. If the stage has a reviewer, follow the reviewer protocol.
 6. Run `solis run done <slug>` and follow the checkpoint protocol.
-7. A stage that does not apply is skipped with `solis run skip <slug> --reason "<why>"`, never silently.
+7. A stage that does not apply is skipped with `solis run skip <slug> [<slug> ...] --reason "<why>"` (several slugs in one command, all or none), never silently.
 
 ## Questions
 

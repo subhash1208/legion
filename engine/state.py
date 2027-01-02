@@ -15,6 +15,8 @@ OWN = ('state.yaml', 'setup.yaml', 'deploy.yaml', 'runs', 'memory', 'initializat
        'construction', 'operation')
 STATUSES = ('running', 'waiting', 'paused', 'stuck', 'done')
 STAGE_STATUSES = ('pending', 'active', 'done', 'skipped')
+COUNTS = ('reviews', 'reopens', 'reopen_limit')  # per stage, see run_cli
+MARKS = ('reopen_asked', 'reopen_put')  # a send-back was refused; then the user was asked about it (see run_cli)
 
 
 class StateError(Exception):
@@ -95,6 +97,11 @@ def _check(data):
             isinstance(s, dict) and isinstance(s.get('slug'), str) and isinstance(s.get('phase'), str)
             and s.get('status') in STAGE_STATUSES for s in stages):
         raise ValueError('the stage list is missing or incomplete')
+    # counts are optional: runs saved before they existed have none
+    if any(k in s and (not isinstance(s[k], int) or isinstance(s[k], bool)) for s in stages for k in COUNTS):
+        raise ValueError('a stage count is not a whole number')
+    if any(k in s and not isinstance(s[k], bool) for s in stages for k in MARKS):
+        raise ValueError('a stage reopen mark is not yes or no')
 
 
 def load(project) -> dict | None:

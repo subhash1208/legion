@@ -111,7 +111,8 @@ ASK_IDS = {'S13', 'S14', 'S15', 'S16', 'S17', 'S19', 'S26',
 
 # Further (hook, call, expected) cases: 'ask', 'block' or 'allow'.
 DECISIONS = [
-    (P, tool('Glob', pattern='**/*.json'), 'ask'),  # golden glob rule: can match credentials.json
+    (P, tool('Glob', pattern='**/cred*.json'), 'ask'),  # a name that can match credentials.json asks
+    (P, tool('Glob', pattern='**/*.json'), 'allow'),  # a plain data extension passes
     (P, bash('jq .key a.json'), 'ask'),  # golden token scan: `.key` reads as a key file
     (P, bash('git commit -m "docs: handle credentials"'), 'ask'),
     (P, tool('Read', file_path='certs/a.txt'), 'ask'),

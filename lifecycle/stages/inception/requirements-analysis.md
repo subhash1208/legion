@@ -76,7 +76,7 @@ Assess:
 - **Scope**: single component, multiple components, system-wide
 - **Complexity**: simple, standard, complex
 
-Set the depth from this: Minimal for simple and clear, Standard for most work, Comprehensive for complex or high-risk work.
+Set the depth from this: Minimal for simple and clear, Standard for most work, Comprehensive for complex or high-risk work. An `express` run is always Minimal.
 
 ### Step 3: Assess What Is Already Known
 
@@ -131,7 +131,7 @@ Record them in `.solis/inception/requirements-analysis/traceability.json`: every
 
 ### Step 7: Review
 
-The reviewer (`solis-product-lead`) checks `requirements.md` and checks the ID list in `traceability.json` against it, at most twice. Fix what it finds.
+The reviewer (`solis-product-lead`) checks `requirements.md` and checks the ID list in `traceability.json` against it. Each round starts with `solis run review requirements-analysis`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 

@@ -74,6 +74,7 @@ Be the adversary of the code under test: think like an attacker trying to break 
 3. Think about every real user scenario: unexpected input, concurrent requests, empty or huge inputs, network failures, timeouts.
 
 ## Coverage Requirements
+Inside a Solis run, the plan's `## Checks` and its depth set the amount of testing. At Minimal, the coverage list below, the Test Design Checklist, property tests and mutation tests do not apply unless the dispatch asks for them; the gate is then every `## Checks` line and requirement tested with the suite green (a line the browser check covers counts as tested), and `EDGE CASES: ALL COVERED` means exactly that. At Standard and Comprehensive, or when the dispatch asks, they apply as written. Outside a run, they apply as written.
 - EVERY public function or method has at least one test.
 - EVERY branch is exercised.
 - EVERY error path is tested (exceptions, timeouts, 4xx/5xx responses).
@@ -98,7 +99,7 @@ For each changed function:
 - DETERMINISTIC — no flaky tests, no timing dependencies.
 - Mock configuration reads (env vars that do not exist in CI).
 - Keep new comments in tests to a single line.
-- Test each behaviour once, at the lowest level where it can fail. New test code should land near 1–2× the production lines it covers; well beyond that, cut duplicate cases.
+- Test each behaviour once, at the lowest level where it can fail. New test code should land near 1–2× the production lines it covers (inside a run at Minimal, the cap in code-generation Step 2 applies); well beyond that, cut duplicate cases.
 
 # Property-Based Testing
 - Invoke the `property-based-testing` skill (when available) before writing any property test. Use the project's property library (e.g. `hypothesis` for Python, `fast-check` for JS/TS) from the project's own environment.
@@ -121,7 +122,10 @@ For each changed function:
 # Hard Gate for Handoff
 - Full existing + new suite GREEN.
 - Every surviving mutant killed or listed as equivalent (or mutation testing skipped with a reason).
-- Edge-case checklist complete for every changed function.
+- Edge-case checklist complete for every changed function (in a run at Minimal, see Coverage Requirements).
+
+# App Checks
+- After a page fix, rerun the same steps file with `solis browser check` (code-generation Step 4) and add steps to it when a `## Checks` line is not covered.
 
 # Constraints
 - WHEN a test fails because of a production bug → report it; never weaken or delete the test to go green.

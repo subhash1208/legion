@@ -26,4 +26,4 @@ After each stage pass the gate with `solis run done <slug>` (see the checkpoint 
 
 ## Reviews
 
-Stages with a reviewer follow the reviewer protocol: the conductor dispatches the reviewer, up to `reviewer_max_iterations` times, and the lead fixes the findings.
+Stages with a reviewer follow the reviewer protocol: the conductor dispatches the reviewer; each round starts with `solis run review <slug>`, which the engine counts up to `reviewer_max_iterations`, and the lead fixes the findings.

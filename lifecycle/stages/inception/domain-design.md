@@ -163,7 +163,7 @@ Write `.solis/inception/domain-design/traceability.json`. List every upstream ID
 
 ### Step 6: Review
 
-The reviewer (`solis-architecture-reviewer`) checks the catalogue, the ADRs and the traceability, at most twice. Fix what it finds.
+The reviewer (`solis-architecture-reviewer`) checks the catalogue, the ADRs and the traceability. Each round starts with `solis run review domain-design`, which the engine counts (see the reviewer protocol). Fix what it finds.
 
 ### Last Step: Finish
 
