@@ -13,6 +13,8 @@ REOPEN_MAX = 3  # send-backs per stage before the user is asked
 BUSY = ('running', 'waiting', 'paused')
 HELPER_WAIT = 'a helper agent to report'
 NO_RUN = 'There is no run in progress. Start one with: solis run start --work-type NAME --request "TEXT"'
+SETUP_FIRST = ('This project is not set up for Solis yet. Ask the user the setup question first (/solis:run, step 1). '
+               'Yes: run /solis:setup-project. No: run this again with --without-setup.')
 
 
 def parser():
@@ -23,6 +25,8 @@ def parser():
     s.add_argument('--request', required=True)
     s.add_argument('--then', help='with --work-type setup: the original request, to start once setup is done')
     s.add_argument('--replace', action='store_true', help='move the current run aside and start again')
+    s.add_argument('--without-setup', action='store_true',
+                   help='the user said no to setting this project up first, for this run only')
     sub.add_parser('work-types', help='list the work types')
     n = sub.add_parser('next', help='make the next stage active and show it')
     n.add_argument('--json', action='store_true')
@@ -75,6 +79,9 @@ def start(project, args, root) -> int:
     if args.then is not None and len(args.then) > MAX_THEN:
         print(f'--then is too long ({len(args.then)} characters; the most is {MAX_THEN}). Shorten it.')
         return 2
+    if args.without_setup and args.work_type == 'setup':
+        print('--without-setup does not go with --work-type setup: setup is the run that sets the project up.')
+        return 2
     stages = graph.load_stages(root)
     order = graph.plan_for(args.work_type, stages)
     if not order:
@@ -92,6 +99,9 @@ def start(project, args, root) -> int:
         print(f'A run is already {old["status"]} ({old.get("run_id")}). See it with: solis run status. '
               'To drop it and start again, add --replace.')
         return 1
+    if args.work_type != 'setup' and not args.without_setup and not setup.load(project).get('set_up_at'):
+        print(SETUP_FIRST)
+        return 2
     today = datetime.date.today().isoformat()
     placeholder = old is not None and not old['stages']  # made by `approve`: keep its approvals, archive nothing
     if raw.exists() and not placeholder:

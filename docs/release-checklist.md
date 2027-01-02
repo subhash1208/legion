@@ -28,4 +28,4 @@ Old installs and links still use these, so nothing else may take them:
 - Every release changes the public list, because claude.ai fetches a new Solis only when the list changes. Right after the merge, on an up-to-date `main`, with a clone of `subhash1208/legion-marketplace` next to this folder, run `python tools/product_list.py ../legion-marketplace/.claude-plugin/marketplace.json`, look at the difference, and bring it to that repo's `main` by pull request.
 - Then run `python tools/product_list.py --check`; the release is not done until it passes and names the new version.
 - Repeat the claude.ai step in item 11, so the `solis` plugin there is current. If **Sync automatically** is off for the marketplace, press **Check for updates** first. Then start a new chat to get a new version.
-- Change the first line of the cloud setup script to the new version, for example `# Solis 0.11.0`, so cloud environments install it. See [cloud.md](cloud.md#update-solis-in-the-cloud).
+- Change the first line of the cloud setup script to the new version, for example `# Solis 0.12.0`, so cloud environments install it. See [cloud.md](cloud.md#update-solis-in-the-cloud).

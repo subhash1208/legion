@@ -229,8 +229,10 @@ are under `.solis/` in your project. You do not need to answer anything unless i
 - Stuck: say continue, and Solis runs `solis run continue` to try again. To start over instead: `solis run start --work-type NAME --request "TEXT" --replace` moves the old run aside.
 
 ## Setting up a project
-`/solis:setup-project` in a project folder studies that project and writes its skills. The steps and the one question
-it asks are in the [README](../README.md#setting-up-a-project).
+In a project that is not set up yet, every run asks first whether to set it up: yes studies the project and writes its
+skills, then does your request; no counts for that run only, and the next run asks again. Once set up, runs do not ask. For a new project, Solis asks for the idea only when your request does not say it.
+You can also run `/solis:setup-project` in a project folder at any time. The steps and the question are in the
+[README](../README.md#setting-up-a-project).
 
 ## What the installer never does
 - It never asks for, reads or prints a password, key or token.

@@ -297,7 +297,7 @@ class RunGuard(unittest.TestCase):
         self.asked(self.run_('Write', file_path=str(self.project / '.mcp.json') + '::$DATA'), "I can't tell")
 
     def test_approval_in_a_run_ends_with_the_stage(self):
-        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
+        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x', '--without-setup'), 0)
         self.cli('next')
         stage = state.load(self.project)['current']
         self.say('yes')
@@ -363,7 +363,7 @@ class RunGuard(unittest.TestCase):
         self.assertEqual(self.cli('approve', 'spend', '--said', 'ok, 5 dollars'), 0)
         self.assertEqual(self.cli('status'), 0)
         self.assertEqual(self.cli('next'), 1)  # no run yet
-        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x'), 0)
+        self.assertEqual(self.cli('start', '--work-type', 'bugfix', '--request', 'x', '--without-setup'), 0)
         run = state.load(self.project)
         self.assertEqual([a['kind'] for a in run['approvals']], ['spend'])  # the earlier yes is kept
         self.assertEqual(run['status'], 'running')
@@ -451,7 +451,7 @@ class RunGuard(unittest.TestCase):
                 self.assertEqual(sg(tool, **args).returncode, 2)
 
     def test_reopen_drops_approvals_of_that_stage_and_later(self):
-        self.cli('start', '--work-type', 'bugfix', '--request', 'x')
+        self.cli('start', '--work-type', 'bugfix', '--request', 'x', '--without-setup')
         run = state.load(self.project)
         a, b, c = [s['slug'] for s in run['stages']][:3]
         run['stages'][0]['status'] = run['stages'][1]['status'] = 'done'

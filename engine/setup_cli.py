@@ -10,7 +10,6 @@ def parser():
     sub = p.add_subparsers(dest='cmd', required=True, parser_class=Quiet)
     st = sub.add_parser('status', help='show whether this project is set up')
     st.add_argument('--json', action='store_true')
-    sub.add_parser('decline', help='record that the user does not want the setup offered again')
     ins = sub.add_parser('install-skills', help='install the skills Solis drafted for this project')
     ins.add_argument('--answer', required=True, choices=['yes', 'no'])
     ins.add_argument('--said', default='', help="the user's own words, kept in the setup record")
@@ -21,19 +20,13 @@ def parser():
 def status(project, as_json) -> int:
     data = setup.load(project)
     info = {'set_up': bool(data.get('set_up_at')), 'kind': data.get('kind'), 'answer': data.get('answer'),
-            'offered': data.get('offered'), 'has_code': setup.has_code(project)}
+            'has_code': setup.has_code(project)}
     if as_json:
         print(json.dumps(info))
     elif info['set_up']:
         print(f'This project is set up for Solis ({info["kind"] or "kind unknown"}).')
     else:
         print('This project is not set up for Solis yet.')
-    return 0
-
-
-def decline(project) -> int:
-    setup.save(project, {**setup.load(project), 'offered': 'declined'})
-    print('Noted. Solis will not offer the setup again for this project.')
     return 0
 
 
@@ -90,9 +83,7 @@ def main(argv, *, env=None) -> int:
         return status(project, args.json)
     if args.cmd == 'install-skills':
         return install_skills(project, args.answer, args.said)
-    if args.cmd == 'clear-drafts':
-        return clear_drafts(project)
-    return decline(project)
+    return clear_drafts(project)
 
 
 if __name__ == '__main__':

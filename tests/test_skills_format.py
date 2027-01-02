@@ -6,6 +6,9 @@ from pathlib import Path
 from installer import solis_cli, profile
 
 ROOT = Path(__file__).resolve().parents[1]
+SETUP_QUESTION = ("This project isn't set up yet. Want me to do that first? It gives me best-practice rules for the tools "
+                  "this project uses, so the code follows them. Yes: I set it up, then do what you asked. "
+                  "No: I start on your request now.")
 
 
 class SkillsFormat(unittest.TestCase):
@@ -45,13 +48,34 @@ class SkillsFormat(unittest.TestCase):
         for s in ('short sentences', 'What this means for you:', 'what something means'):
             self.assertIn(s, text)
 
-    def test_run_offers_setup(self):
+    def test_run_offers_setup_before_the_composer(self):
         text = self.read('run')
-        for s in ('`solis setup status --json`', '`set_up` is false', '`has_code` is true', '`solis setup decline`',
-                  'except `setup`', 'Before I start, I can spend a few minutes learning how this project is written, so my changes match it. Want me to do that first? '
-                  'Yes means I study it, then do what you asked. No means I start on your request now.', '--then "<the user',
-                  '`/solis:setup-project`'):
+        step = text[text.find('## 1.'):text.find('## 2.')]
+        for s in (SETUP_QUESTION, '`solis setup status --json`', '`set_up` is false', '`--without-setup`',
+                  '--then "<the user', '`/solis:setup-project`', '`then_request`', 'the next run asks again'):
+            self.assertIn(s, step)
+        self.assertTrue('except `setup`' in step or 'picks `setup`' in step)
+        self.assertLess(step.find('`solis setup status --json`'), step.find('solis-composer'))
+        self.assertNotIn('has_code', step)
+        self.assertNotIn('declined', step)
+        self.assertNotIn('offered', step)
+        self.assertNotIn('solis setup decline', text)
+
+    def test_deploy_offers_setup_before_its_run(self):
+        text = self.read('deploy')
+        for s in ('`solis setup status --json`', '`--without-setup`', '`/solis:setup-project`', '`/solis:run`'):
             self.assertIn(s, text)
+        self.assertTrue(SETUP_QUESTION in text or 'question in `/solis:run` step 1' in text)
+        self.assertLess(text.find('`solis setup status --json`'), text.find('`solis run start --work-type deploy'))
+        self.assertNotIn('has_code', text)
+        self.assertNotIn('declined', text)
+
+    def test_no_text_offers_a_setup_decline(self):
+        files = [*ROOT.glob('skills/**/*.md'), *ROOT.glob('lifecycle/**/*.md'), *ROOT.glob('docs/**/*.md'),
+                 *ROOT.glob('rules/*.md'), ROOT / 'README.md']
+        for path in files:
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertNotIn('solis setup decline', path.read_text(encoding='utf-8'))
 
     def test_deploy_skill(self):
         text = self.read('deploy')
