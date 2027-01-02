@@ -163,6 +163,7 @@ def _content(page: Page) -> dict:
 
 
 def _steps(out: Report, page: Page, steps: list, deadline: float, watch: bool) -> bool:
+    page.check_deadline = deadline  # a new tab or reload may use the time up to the whole check's limit
     held = True
     for n, step in enumerate(steps, 1):
         text = f'{n} {describe(step)}'

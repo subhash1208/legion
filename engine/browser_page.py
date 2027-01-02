@@ -32,6 +32,8 @@ class Page(Events):
         self.dialog_next = 'accept'
         self.sent = False  # True once a step has sent an action to the page; such a step is never repeated
         self.worlds: dict = {}  # (session, frame) -> the start-of-document world's context id, see browser_storage
+        self.seen: set = set()  # saved-data states this check has seen: a page that starts with one of them is an old state
+        self.check_deadline: float | None = None  # the whole check's limit; a new tab or reload may use the time up to it
         cdp.on_event = self._on_event
 
     def start(self) -> str | None:
@@ -99,13 +101,26 @@ class Page(Events):
         """Run one checked step; returns (held, reason). A step that hit a page change is tried once more, but only before it acted."""
         self.sent = False
         try:
-            return self._step(step)
+            held = self._step(step)
         except CdpError as exc:
             if not PAGE_CHANGED.search(str(exc)) or self.sent:
                 raise
             self.cdp.pump(0.3)
             self.sent = False
-            return self._step(step)
+            held = self._step(step)
+        self._remember()
+        return held
+
+    def _remember(self) -> None:
+        """Record the saved data after a step, so a later page that starts with it counts as an old state."""
+        try:
+            data = self.act('storage_dump').get('data')
+        except ConnectionLost:
+            raise
+        except CdpError:
+            return  # the page is changing; the next step reads it again
+        if data:
+            self.seen.add(data)
 
     def _step(self, step: dict) -> tuple[bool, str]:
         return getattr(self, 'do_' + step['do'])(step['arg'], step['extra'])
