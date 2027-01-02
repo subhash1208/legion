@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- **Solis always asks about project setup first.** When a project isn't set up yet, every Solis run asks one short question before work starts, in empty folders and for small fixes too. Setup gives Solis best-practice rules for the tools the project uses, so the code follows them.
+- A yes sets the project up and then goes straight on to what you asked. A no starts your request at once and counts for that run only, so the next one asks again. Once a project is set up, Solis doesn't ask.
+- A no you gave in an earlier version is no longer remembered.
+- In a new project, setup no longer asks what you want to build when your request already says it.
+- Setup adds time: in our one test build, about 3.5 minutes to a small app that took 17 minutes without it.
+- For scripts: `solis run start` stops in a project that isn't set up, unless you add `--without-setup`. The `solis setup decline` command is gone.
+
 ## 0.11.0
 
 - **Small apps are built faster.** In our tests the same small app took 17 to 20 minutes instead of 25 to 37, with a little over half the usage. Solis gives its builder a list of common mistakes first, tests and reviews side by side, and sends only real problems back.
